@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 문서: Cloudflare 없이 Cloud Run 에 — 직접 둔 엣지 (2026-12-01)
 
-`docs/deploy-cloudrun.md` 7절: 직접 운영하는 엣지(nginx 등)를 `edge-secret` 의 엣지로 쓰는 계약(비밀 · 클라이언트 주소 · 나라 헤더 덮어쓰기, 주소는 Cloud Run 앞단이 붙인 `X-Forwarded-For` 끝 항목), 비밀 · SHA-256 만들기, `proxy` 모드가 맞지 않는 까닭. `deploy/cloudrun` terraform 은 여전히 Cloudflare 자원을 늘 만든다. 문서만 바꿨다 — 앱 쪽 헤더 이름 설정은 바로 아래 항목.
+`docs/deploy-cloudrun.md` 7절: 직접 운영하는 엣지(nginx 등)를 `edge-secret` 의 엣지로 쓰는 계약(비밀 · 클라이언트 주소 · 나라 헤더 덮어쓰기, 주소는 Cloud Run 앞단이 붙인 `X-Forwarded-For` 끝 항목 — 앞에 홉이 더 있으면 그만큼 앞, `X-Forwarded-Host` · `-Proto` · `-Port` 는 바깥 값으로 덮어쓰고 `Forwarded` · `X-Forwarded-Prefix` · `X-Real-IP` 는 비우기, 원점 TLS 검사), 비밀 · SHA-256 만들기, `proxy` 모드가 맞지 않는 까닭. `deploy/cloudrun` terraform 은 여전히 Cloudflare 자원을 늘 만든다. 문서만 바꿨다 — 앱 쪽 헤더 이름 설정은 바로 아래 항목.
 
 ### edge-secret 의 헤더 이름을 설정으로 — platform · catalog (2026-12-01)
 

@@ -95,17 +95,18 @@ Cloudflare 영역 없이 앱 앞에 직접 운영하는 엣지(nginx 등, 웹을
 **엣지가 할 일** (API 로 넘기는 모든 요청에):
 
 1. 원점 비밀 헤더(기본 `X-Origin-Auth`)를 **덮어써** 싣는다. 클라이언트가 보낸 값은 남기지 않는다.
-2. 클라이언트 주소 헤더(기본 `CF-Connecting-IP`)를 **덮어쓴다**. 값은 엣지가 본 접속 주소다 — 엣지가 Cloud Run 에서 돌면 Cloud Run 앞단이 `X-Forwarded-For` 의 **끝**에 붙인 주소다(앞쪽 항목은 클라이언트가 지어낼 수 있다). 엣지가 받은 `X-Forwarded-For` 를 그대로 넘기지 않는다.
+2. 클라이언트 주소 헤더(기본 `CF-Connecting-IP`)를 **덮어쓴다**. 값은 엣지가 본 접속 주소다 — 엣지가 Cloud Run 에서 돌면 Cloud Run 앞단이 `X-Forwarded-For` 의 **끝**에 붙인 주소다(앞쪽 항목은 클라이언트가 지어낼 수 있다). **엣지 앞에 LB · 프록시가 하나 더 있으면** 끝 항목은 그 홉의 주소다 — 그 홉이 붙인 만큼 앞의 항목(믿는 홉 수만큼 오른쪽에서 건너뛴 것)을 쓴다. 엣지가 받은 `X-Forwarded-For` 를 그대로 넘기지 않는다.
 3. 나라 헤더(기본 `CF-IPCountry`)도 **덮어쓴다**. 나라를 모르면 빈 값으로 — 클라이언트가 보낸 값이 그대로 가면 결제사 · 통화를 고를 수 있다. Cloud Run 앞단은 나라를 주지 않는다.
-4. `X-Forwarded-Proto` · `X-Forwarded-Host` 는 엣지의 바깥 주소로 둔다(리다이렉트 · 링크용, `ForwardedHeaderFilter`).
-5. `api_prefix` 아래만 넘긴다(`/internal/*` 은 넘기지 않는다 — Worker 와 같다).
+4. 전달 헤더를 정리한다. 앱은 기본으로 `ForwardedHeaderFilter` 를 건다(`skeleton.web.forwarded-headers.enabled`, 기본 켜짐) — 이 필터가 `Forwarded` · `X-Forwarded-Host` · `X-Forwarded-Port` · `X-Forwarded-Proto` · `X-Forwarded-Prefix` 로 요청의 scheme · 호스트 · 포트 · 경로 앞부분을 바꾸므로, 클라이언트가 보낸 값이 닿으면 리다이렉트 · 링크의 주소를 고른다. 필터 뒤의 호스트는 앱이 쓴다(멀티 프로젝트 모드는 호스트로 프로젝트를 고르고, 메일 링크는 바깥 호스트로 만든다) — 그래서 지우지 않고 바깥 값으로 **덮어쓴다**: `X-Forwarded-Host` 는 엣지가 받은 호스트(바깥 호스트), `X-Forwarded-Proto` · `X-Forwarded-Port` 는 바깥 scheme · 포트(`https` · `443`). `Forwarded` · `X-Forwarded-Prefix` · `X-Real-IP` 는 **비운다**.
+5. 원점의 TLS 인증서를 검사한다(이름 · 체인). 비밀이 실린 요청이다.
+6. `api_prefix` 아래만 넘긴다(`/internal/*` 은 넘기지 않는다 — Worker 와 같다).
 
-nginx 라면 대략 이렇다(`map` 은 `http` 블록에). run.app 은 SNI 가 있어야 하고 앞단 주소가 바뀌므로, 이름을 넘기고(`proxy_ssl_server_name`) 변수로 적어 다시 찾게 한다(`resolver` + `set`):
+nginx 라면 대략 이렇다(`map` 은 `http` 블록에). run.app 은 SNI 가 있어야 하고 앞단 주소가 바뀌므로, 이름을 넘기고(`proxy_ssl_server_name`) 변수로 적어 다시 찾게 한다(`resolver` + `set`). CA 묶음 경로는 이미지마다 다르다(Debian 계열 `/etc/ssl/certs/ca-certificates.crt`, Alpine 은 `ca-certificates` 패키지가 있어야 같은 경로):
 
 ```nginx
 map $http_x_forwarded_for $client_ip {
     default                  $remote_addr;
-    "~(?<last>[^,\s]+)\s*$"  $last;          # Cloud Run 앞단이 붙인 끝 항목
+    "~(?<last>[^,\s]+)\s*$"  $last;          # Cloud Run 앞단이 붙인 끝 항목 (엣지 앞에 홉이 더 있으면 바꾼다)
 }
 
 server {
@@ -116,19 +117,25 @@ server {
     proxy_http_version 1.1;
     proxy_ssl_server_name on;
     proxy_ssl_name <원점 run.app 호스트>;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate <시스템 CA 묶음 경로>;
     proxy_set_header Host <원점 run.app 호스트>;
     proxy_set_header Connection "";
     proxy_set_header X-Origin-Auth "<원점 비밀>";
     proxy_set_header CF-Connecting-IP $client_ip;
     proxy_set_header CF-IPCountry "";
     proxy_set_header X-Forwarded-For $client_ip;
+    proxy_set_header X-Forwarded-Host $host;  # 엣지가 받은 바깥 호스트
     proxy_set_header X-Forwarded-Proto https;
-    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Port 443;
+    proxy_set_header Forwarded "";            # 빈 값이면 nginx 는 헤더를 보내지 않는다
+    proxy_set_header X-Forwarded-Prefix "";
+    proxy_set_header X-Real-IP "";
   }
 }
 ```
 
-헤더 이름이 CF 이름이라 어색하면 앱에서 바꾼다: `skeleton.web.client-ip.origin-auth-header` · `client-ip-header` · `country-header`(기본값은 지금 이름 그대로, `docs/client-ip.md`). 바꾸면 CF 이름은 읽지 않는다.
+헤더 이름이 CF 이름이라 어색하거나 쓸 수 없으면(원점 호스트가 Cloudflare 프록시 뒤에 있으면 `CF-Connecting-IP` 를 실은 요청을 Cloudflare 가 거절한다) 앱에서 바꾼다: `skeleton.web.client-ip.origin-auth-header` · `client-ip-header` · `country-header`(기본값은 지금 이름 그대로, `docs/client-ip.md`). 바꾸면 CF 이름은 읽지 않고, 엣지 설정의 이름도 같이 바꾼다. 바로 쓸 nginx 컨테이너 틀은 react-skeleton 에 따로 들어온다(별도 PR).
 
 **비밀과 해시**: 엣지에는 비밀을, 앱에는 그 SHA-256(소문자 16진수 64자)만 준다. 끝에 줄바꿈이 들어가지 않게 한다.
 
