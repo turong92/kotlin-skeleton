@@ -20,6 +20,9 @@ skeleton:
       mode: proxy                     # direct | proxy | cloudflare | edge-secret   (unset = legacy, see above)
       trusted-proxies: ["127.0.0.0/8", "::1/128"]   # peers whose forwarding headers are believed
       # edge-secret-sha256: ["<64 hex>"]            # edge-secret only: SHA-256 of the origin secret, one or two
+      # origin-auth-header: X-Origin-Auth           # edge-secret only: header names (defaults shown) -
+      # client-ip-header: CF-Connecting-IP          #   change them only when the edge is not Cloudflare
+      # country-header: CF-IPCountry
 ```
 
 | mode | use when | client is |
@@ -29,7 +32,7 @@ skeleton:
 | `cloudflare` | only Cloudflare reaches the origin (Tunnel with a private origin port, or an origin that verifies the zone's client certificate) | `CF-Connecting-IP` from a trusted peer; missing/garbage falls back to the `proxy` rule |
 | `edge-secret` | the origin has a public address (Cloud Run) and an edge you run (a Cloudflare Worker) is the only caller that knows a secret | `CF-Connecting-IP` from a request whose `X-Origin-Auth` hashes to one of `edge-secret-sha256`; every other request gets `403` |
 
-In `cloudflare` mode the trusted peer's `CF-IPCountry` (two letters; `XX` and `T1` are no country) is also read - `ClientAddress.country`, which the payment module uses to decide the provider and the refund rules. In every other mode the header is not believed (anyone could send it).
+In `cloudflare` mode the trusted peer's `CF-IPCountry` (two letters; `XX` and `T1` are no country) is also read - `ClientAddress.country`, which the payment module uses to decide the provider and the refund rules. In `edge-secret` mode the country header is read the same way, but only from a request with a valid origin secret (below). In `direct`, `proxy` and unset modes the header is not believed (anyone could send it).
 
 Headers are only read when the socket peer is inside `trusted-proxies`. A Cloudflare-range address alone is **not** trusted
 (Workers `connect()` and WARP reach any origin from Cloudflare addresses). With `cloudflare`/`proxy` and an empty
@@ -41,6 +44,7 @@ The socket peer and `trusted-proxies` are not looked at (a public origin has no 
 
 - `X-Origin-Auth` is hashed with SHA-256 and compared in constant time with the one or two lower-case hex entries of `edge-secret-sha256` (two = both accepted while the secret rotates). It must be present exactly once, non-blank, and at most 8192 characters (longer is rejected without hashing); anything else is `403` with the usual error body. The header value and its hash never reach the response or the logs.
 - A valid secret makes `CF-Connecting-IP` and `CF-IPCountry` believed, by the same rules as `cloudflare`; a missing or garbage `CF-Connecting-IP` falls back to the peer address.
+- The three header names are `origin-auth-header` (default `X-Origin-Auth`), `client-ip-header` (default `CF-Connecting-IP`) and `country-header` (default `CF-IPCountry`). Leave them alone behind the Cloudflare Worker. An edge that is not Cloudflare (your own nginx, say) sets its own names instead of faking Cloudflare's; once renamed, the Cloudflare names are not read at all. They apply to `edge-secret` only - `cloudflare` mode always reads Cloudflare's headers. A blank name fails startup. Responses that vary by country use the configured name in `Vary` (catalog).
 - Modules may exempt an exact **POST** path with an `EdgeSecretExemptPaths` bean (job-queue-jdbc exempts `skeleton.job-queue.wake.path`: the platform calls it directly, `X-Wake-Secret` authenticates it). An exempt request passes without the secret, but its CF headers are **not** believed. `GET`/`HEAD /health` is always exempt the same way — the Cloud Run startup probe calls it without headers (the edge Worker already forwards it publicly).
 - The app refuses to start when the mode is `edge-secret` and `edge-secret-sha256` is empty, has more than two entries, or an entry is not 64 lower-case hex characters. The message names the property only.
 

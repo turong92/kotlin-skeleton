@@ -78,6 +78,12 @@ data class WebProperties(
         val trustedProxies: List<String> = listOf("127.0.0.0/8", "::1/128"),
         /** [ClientIpMode.EDGE_SECRET] 의 원점 비밀(`X-Origin-Auth`)의 SHA-256(소문자 16진수 64자) 1~2개 — 둘이면 비밀을 바꾸는 동안 둘 다 받는다 */
         val edgeSecretSha256: List<String> = emptyList(),
+        /** [ClientIpMode.EDGE_SECRET] 에서 원점 비밀을 싣는 헤더. Cloudflare 가 아닌 엣지(직접 운영하는 nginx 등)가 자기 이름을 쓸 때만 바꾼다 */
+        val originAuthHeader: String = ClientIps.ORIGIN_AUTH,
+        /** [ClientIpMode.EDGE_SECRET] 에서 엣지가 클라이언트 주소를 싣는 헤더 — [ClientIpMode.CLOUDFLARE] 는 늘 `CF-Connecting-IP` */
+        val clientIpHeader: String = ClientIps.CF_CONNECTING_IP,
+        /** [ClientIpMode.EDGE_SECRET] 에서 엣지가 접속 나라(두 글자)를 싣는 헤더 — [ClientIpMode.CLOUDFLARE] 는 늘 `CF-IPCountry` */
+        val countryHeader: String = ClientIps.CF_IP_COUNTRY,
     )
 
     data class RateLimit(
