@@ -129,7 +129,7 @@ class ClientIpsTest {
     }
 
     @Test
-    fun `CF-IPCountry is believed only in cloudflare mode from a trusted proxy peer`() {
+    fun `CF-IPCountry is believed in cloudflare mode only from a trusted proxy peer and never in direct, proxy or unset mode`() {
         assertEquals("KR", cloudflare.of(withCountry("127.0.0.1", "KR")).country)
         assertEquals("US", cloudflare.of(withCountry("127.0.0.1", "us")).country)
         listOf(direct, proxy, ClientIps(WebProperties.ClientIp())).forEach { assertNull(it.of(withCountry("127.0.0.1", "KR")).country) }

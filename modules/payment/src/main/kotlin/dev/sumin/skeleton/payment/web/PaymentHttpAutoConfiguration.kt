@@ -52,7 +52,7 @@ class PaymentHttpAutoConfiguration {
     @ConditionalOnMissingBean
     fun paymentCallers(policy: ObjectProvider<PaymentOperatorPolicy>): PaymentCallers = PaymentCallers(policy.getIfAvailable())
 
-    /** 접속 나라로 결제사 · 해지·환불 정책을 서버가 정한다. 클라이언트 IP 풀이는 플랫폼의 [ClientIps] 를 쓴다(모드가 cloudflare 일 때만 `CF-IPCountry` 를 믿는다). */
+    /** 접속 나라로 결제사 · 해지·환불 정책을 서버가 정한다. 클라이언트 IP 풀이는 플랫폼의 [ClientIps] 를 쓴다(모드가 cloudflare 일 때, 또는 edge-secret 에서 원점 비밀이 맞을 때만 나라 헤더를 믿는다). */
     @Bean
     @ConditionalOnMissingBean
     fun paymentCountryRouting(orders: PaymentOrders, router: PaymentProviderRouter, clientIps: ObjectProvider<ClientIps>): PaymentCountryRouting {
