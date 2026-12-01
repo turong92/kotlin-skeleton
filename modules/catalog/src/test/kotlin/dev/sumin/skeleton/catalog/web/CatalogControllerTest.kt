@@ -116,3 +116,24 @@ class CatalogNoDevSwitchTest {
             .andExpect(header().string("Cache-Control", "max-age=60, private"))
     }
 }
+
+/** Cloudflare 가 아닌 엣지 - edge-secret 의 나라 헤더 이름을 바꾸면 통화도 `Vary` 도 그 헤더를 따른다 */
+@SpringBootTest(
+    classes = [CatalogWebTestApplication::class],
+    properties = ["skeleton.catalog.http.enabled=true", "catalogtest.dev-switch=false", "catalogtest.edge-country-header=X-Client-Country"],
+)
+@AutoConfigureMockMvc
+@Import(CatalogTestBeans::class)
+class CatalogEdgeCountryHeaderTest {
+    @Autowired lateinit var mvc: MockMvc
+
+    @Test
+    fun `the configured country header decides the currency and is the Vary header`() {
+        mvc.perform(get("/api/v1/catalog/products").header("X-Edge-Auth", CatalogTestBeans.EDGE_SECRET).header("X-Client-Country", "KR")).andExpect(status().isOk)
+            .andExpect(jsonPath("$.value.currency").value("KRW"))
+            .andExpect(header().string("Vary", "X-Client-Country"))
+        // CF 이름은 읽지 않는다 - 나라를 모르니 기본 결제사(Paddle) → USD
+        mvc.perform(get("/api/v1/catalog/products").header("X-Edge-Auth", CatalogTestBeans.EDGE_SECRET).header("CF-IPCountry", "KR")).andExpect(status().isOk)
+            .andExpect(jsonPath("$.value.currency").value("USD"))
+    }
+}

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### edge-secret 의 헤더 이름을 설정으로 — platform · catalog (2026-12-01)
+
+`skeleton.web.client-ip.origin-auth-header` · `client-ip-header` · `country-header`(기본 `X-Origin-Auth` · `CF-Connecting-IP` · `CF-IPCountry`)로 `edge-secret` 모드가 읽는 헤더 이름을 바꾼다. Cloudflare 가 아닌 엣지(Cloud Run 앞에 직접 둔 nginx 등)가 CF 이름을 흉내 내지 않아도 된다. 바꾸면 CF 이름은 읽지 않는다. `cloudflare` 모드는 그대로 CF 헤더만 읽는다. 빈 이름은 기동 실패. 카탈로그 공개 읽기의 `Vary` 는 설정한 나라 헤더를 싣는다(`PaymentCountryRouting.countryHeader`). 설정하지 않으면 동작은 그대로다. `docs/client-ip.md` 에서 「나라 헤더는 cloudflare 모드에서만 믿는다」던 문장을 edge-secret 도 읽는다로 바로잡았다.
+
 ### 멈춘 WebP 통과 — storage-image (2026-11-25)
 
 `skeleton.storage.image.webp-passthrough=true`(기본 꺼짐)면 `display` 상자 안의 멈춘 WebP 는 `display` 를 다시 인코딩하지 않고 원본 그대로 쓴다(그림 마디만 있을 때 - EXIF · XMP · 다른 마디가 있으면 지금처럼 다시 인코딩). 지금까지는 브라우저가 이미 줄여 올린 WebP 도 JPEG 로 다시 만들어 오히려 커질 수 있었다. `thumb` 은 그대로 만든다(그 디코드가 내용 확인). 짝: `@skeleton/storage` 업로더의 브라우저 WebP 변환 옵션.
