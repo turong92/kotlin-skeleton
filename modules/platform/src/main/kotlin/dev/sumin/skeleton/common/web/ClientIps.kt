@@ -81,8 +81,16 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
             "skeleton.web.client-ip.mode=edge-secret needs one or two skeleton.web.client-ip.edge-secret-sha256 entries"
         }
         if (mode == ClientIpMode.EDGE_SECRET) {
-            listOf("origin-auth-header" to originAuthHeader, "client-ip-header" to clientIpHeader, "country-header" to edgeCountryHeader).forEach { (name, value) ->
+            // 헤더 이름은 HTTP token(RFC 7230 tchar)이고 셋이 서로 달라야 한다(대소문자 무시) - 같으면 비밀이 주소 · 나라로 읽힌다
+            val names = listOf("origin-auth-header" to originAuthHeader, "client-ip-header" to clientIpHeader, "country-header" to edgeCountryHeader)
+            names.forEach { (name, value) ->
                 require(value.isNotEmpty()) { "skeleton.web.client-ip.$name must not be blank" }
+                require(HEADER_TOKEN.matches(value)) { "skeleton.web.client-ip.$name must be an HTTP header name (RFC 7230 token)" }
+            }
+            names.forEachIndexed { i, (name, value) ->
+                names.drop(i + 1).firstOrNull { it.second.equals(value, ignoreCase = true) }?.let { (other, _) ->
+                    throw IllegalArgumentException("skeleton.web.client-ip.$name and skeleton.web.client-ip.$other must be different headers")
+                }
             }
         }
     }
@@ -200,6 +208,7 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
         const val ORIGIN_AUTH = "X-Origin-Auth"
         private const val MAX_ORIGIN_HEADER = 8192
         private val SHA256_HEX = Regex("[0-9a-f]{64}")
+        private val HEADER_TOKEN = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
         private fun hexBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
         private val COUNTRY = Regex("[A-Z]{2}")
         private val IPV4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")

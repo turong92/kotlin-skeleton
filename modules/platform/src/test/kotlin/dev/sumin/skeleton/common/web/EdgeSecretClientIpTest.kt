@@ -244,6 +244,31 @@ class EdgeSecretClientIpTest {
     }
 
     @Test
+    fun `header names that are not HTTP tokens or that repeat fail startup naming the property`() {
+        val runner = WebApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(WebPolicyAutoConfiguration::class.java))
+            .withBean(ObjectMapper::class.java, { ObjectMapper() })
+        val bad = listOf(
+            listOf("origin-auth-header=X Edge Auth") to listOf("origin-auth-header"),
+            listOf("client-ip-header=X-Client:IP") to listOf("client-ip-header"),
+            listOf("country-header=X-Country(2)") to listOf("country-header"),
+            listOf("client-ip-header=X-Origin-Auth") to listOf("origin-auth-header", "client-ip-header"),
+            listOf("origin-auth-header=X-Edge", "country-header=x-edge") to listOf("origin-auth-header", "country-header"),
+            listOf("client-ip-header=X-Client", "country-header=X-CLIENT") to listOf("client-ip-header", "country-header"),
+        )
+        bad.forEach { (extra, named) ->
+            runner.withPropertyValues(
+                "skeleton.web.client-ip.mode=edge-secret",
+                "skeleton.web.client-ip.edge-secret-sha256=${sha256(secretA)}",
+                *extra.map { "skeleton.web.client-ip.$it" }.toTypedArray(),
+            ).run { context ->
+                val message = generateSequence(context.startupFailure as Throwable?) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
+                named.forEach { assertTrue(message.contains("skeleton.web.client-ip.$it"), "$extra: $message") }
+            }
+        }
+    }
+
+    @Test
     fun `custom header names bind from properties`() {
         WebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(WebPolicyAutoConfiguration::class.java))
