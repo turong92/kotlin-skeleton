@@ -135,7 +135,7 @@ server {
 }
 ```
 
-헤더 이름이 CF 이름이라 어색하거나 쓸 수 없으면(원점 호스트가 Cloudflare 프록시 뒤에 있으면 `CF-Connecting-IP` 를 실은 요청을 Cloudflare 가 거절한다) 앱에서 바꾼다: `skeleton.web.client-ip.origin-auth-header` · `client-ip-header` · `country-header`(기본값은 지금 이름 그대로, `docs/client-ip.md`). 바꾸면 CF 이름은 읽지 않고, 엣지 설정의 이름도 같이 바꾼다. 바로 쓸 nginx 컨테이너 틀은 react-skeleton 에 따로 들어온다(별도 PR).
+헤더 이름이 CF 이름이라 어색하거나 쓸 수 없으면(원점 호스트가 Cloudflare 프록시 뒤에 있으면 `CF-Connecting-IP` 를 실은 요청을 Cloudflare 가 거절한다) 앱에서 바꾼다: `skeleton.web.client-ip.origin-auth-header` · `client-ip-header` · `country-header`(기본값은 지금 이름 그대로, `docs/client-ip.md`). 바꾸면 CF 이름은 읽지 않고, 엣지 설정의 이름도 같이 바꾼다. **앱 설정의 헤더 이름과 엣지가 덮어쓰는 헤더 이름이 어긋나면, 엣지가 덮어쓰지 않은 이름으로 클라이언트가 보낸 헤더가 그대로 믿어져 클라이언트 IP · 나라를 위조할 수 있다 — 둘을 반드시 같게 맞춘다.** 같은 이름 헤더가 요청에 여러 줄이면 앱은 그 헤더를 믿지 않으므로(정확히 하나일 때만 믿는다) 엣지는 덧붙이지 말고 덮어쓴다. 바로 쓸 nginx 컨테이너 틀은 react-skeleton 에 따로 들어온다(별도 PR).
 
 **비밀과 해시**: 엣지에는 비밀을, 앱에는 그 SHA-256(소문자 16진수 64자)만 준다. 끝에 줄바꿈이 들어가지 않게 한다.
 
