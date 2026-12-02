@@ -184,6 +184,7 @@ Flyway 는 기동 때 `Unable to scan location: /db/migration/postgresql (unsupp
 6. **설정 안 한 값을 기동 때 난수로 만든 키**(예: 대기실 서명 키)도 체크포인트에 굳어 **모든 인스턴스가 같은 값**을 쓴다 — 인스턴스마다 달라야 하는 키는 CRaC 와 맞지 않는다.
 7. 체크포인트 파일(`.crac/core.img`)에는 비밀이 들어 있다 — `.gitignore` 에 있고 `scripts/crac-build.sh` 가 이미지를 굳힌 뒤 비운다. 체크포인트 때의 환경은 `CRAC_ENV_FILE`(`--env-file` 형식)로 준다(명령줄에 비밀을 적지 않는다). 베이스 이미지(`azul/zulu-openjdk` CRaC, `mwader/static-ffmpeg`)는 다이제스트로 고정했다(2026-11-18).
 8. 이 JDK 이미지는 Ubuntu 22.04 라 apt ffmpeg 가 4.4 다 — `Dockerfile.crac` 는 `FFMPEG=1` 일 때 정적 ffmpeg 7.1 을 넣는다.
+9. **체크포인트는 복원할 곳과 같은 CPU · 메모리로 찍는다.** JVM 이 기동 때 정하는 값(힙 최대 = 메모리의 25%, GC 스레드 수, 활성 CPU 수)이 체크포인트에 굳어 복원 JVM 이 그대로 쓴다. 큰 빌드 기계(예 8 CPU · 32GB)에서 제한 없이 찍으면 1Gi 컨테이너에 힙 최대 약 8GB 가 굳어, 메모리가 차면 GC 대신 컨테이너가 메모리 초과로 죽을 수 있다(이 스켈레톤으로 만든 다른 앱의 Cloud Run 배포에서 발견, 2026-12-02). `CRAC_DOCKER_ARGS="--cpus=1 --memory=1g"` 처럼 복원 컨테이너 크기를 주고, 힙 비율은 `-XX:MaxRAMPercentage` 로 정한다.
 
 **CRaC 는 비교용이다 — 비밀이 이미지에 굳으므로 배포 추천안이 아니다.** 그래서 `Dockerfile.crac` · `scripts/crac-build.sh` 는 새 프로젝트에 복사되지 않는다(스켈레톤 레포에만 남긴다).
 **고르는 기준**: 콜드스타트가 0.8s 급이어야 하고 **무거운 라이브러리를 손대지 않고 쓰고 싶으면** CRaC, 이미지 크기 · 메모리 · 비밀을 이미지에 넣지 않는 계약이 중요하면 네이티브. 둘 다 환경(모듈 조합)마다 이미지를 따로 만든다. Cloud Run 에서의 실제 복원은 스켈레톤에서 직접 시험하지 않았다. 다른 앱의 실측은 위 4번에 적었다(CPU 기종에 따라 복원이 죽는다).
