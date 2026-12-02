@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 `render.sh` 가 이제 기본으로 `--startup-probe=tcpSocket.port=<port>,periodSeconds=1,timeoutSeconds=1,failureThreshold=240` 을 낸다. 선언에 `cloudrun.startup_probe: http` 를 적으면 예전처럼 health 경로(아래 2026-11-24 항목) — **이미 배포한 프로젝트가 받는 동작 변경**. 요청이 기다리는 콜드 스타트에서 health 한 번 왕복을 뺀다(Spring 앱은 Flyway 가 먼저 DB 에 붙어 DB 가 죽으면 TCP 여도 기동이 실패한다). 대신 배포 때 미리 뜬 인스턴스의 마무리(포트가 열린 뒤 도는 Runner · Ready 이벤트)가 늘 수 있다 — 고르는 법과 콜드 스타트 줄이는 순서(Next.js SSR 포함)는 `docs/cloud-run-scale-to-zero.md` 3절. 그 밖의 값은 거부(종료 2).
 
+### 문서: Cloudflare 없이 Cloud Run 에 — 직접 둔 엣지 (2026-12-01)
+
+`docs/deploy-cloudrun.md` 7절: 직접 운영하는 엣지(nginx 등)를 `edge-secret` 의 엣지로 쓰는 계약(비밀 · 클라이언트 주소 · 나라 헤더 덮어쓰기, 주소는 Cloud Run 앞단이 붙인 `X-Forwarded-For` 끝 항목 — 앞에 홉이 더 있으면 그만큼 앞, `X-Forwarded-Host` · `-Proto` · `-Port` 는 바깥 값으로 덮어쓰고 `Forwarded` · `X-Forwarded-Prefix` · `X-Real-IP` 는 비우기, 원점 TLS 검사), 비밀 · SHA-256 만들기, `proxy` 모드가 맞지 않는 까닭. `deploy/cloudrun` terraform 은 여전히 Cloudflare 자원을 늘 만든다. 문서만 바꿨다 — 앱 쪽 헤더 이름 설정은 바로 아래 항목.
+
 ### edge-secret 의 헤더 이름을 설정으로 — platform · catalog (2026-12-01)
 
 `skeleton.web.client-ip.origin-auth-header` · `client-ip-header` · `country-header`(기본 `X-Origin-Auth` · `CF-Connecting-IP` · `CF-IPCountry`)로 `edge-secret` 모드가 읽는 헤더 이름을 바꾼다. Cloudflare 가 아닌 엣지(Cloud Run 앞에 직접 둔 nginx 등)가 CF 이름을 흉내 내지 않아도 된다. 원점 호스트 자체가 Cloudflare 프록시 뒤에 있으면 Cloudflare 가 아닌 엣지가 `CF-Connecting-IP` 를 실은 요청을 Cloudflare 가 거절하므로, 그때는 다른 이름이 필수다. 바꾸면 CF 이름은 읽지 않는다. `cloudflare` 모드는 그대로 CF 헤더만 읽는다. 이름은 HTTP token(RFC 7230)이어야 하고 셋이 서로 달라야 한다(대소문자 무시) — 비었거나 어긋나면 기동 실패. 카탈로그 공개 읽기의 `Vary` 는 설정한 나라 헤더를 싣는다(`PaymentCountryRouting.countryHeader`). 설정하지 않으면 동작은 그대로다. `docs/client-ip.md` 에서 「나라 헤더는 cloudflare 모드에서만 믿는다」던 문장을 edge-secret 도 읽는다로 바로잡았다.

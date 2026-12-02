@@ -48,6 +48,8 @@ The socket peer and `trusted-proxies` are not looked at (a public origin has no 
 - Modules may exempt an exact **POST** path with an `EdgeSecretExemptPaths` bean (job-queue-jdbc exempts `skeleton.job-queue.wake.path`: the platform calls it directly, `X-Wake-Secret` authenticates it). An exempt request passes without the secret, but its CF headers are **not** believed. `GET`/`HEAD /health` is always exempt the same way — the Cloud Run startup probe calls it without headers (the edge Worker already forwards it publicly).
 - The app refuses to start when the mode is `edge-secret` and `edge-secret-sha256` is empty, has more than two entries, or an entry is not 64 lower-case hex characters. The message names the property only.
 
+The edge does not have to be Cloudflare. Your own proxy (nginx on Cloud Run, say) can be the edge if it overwrites the secret, client-IP and country headers on every request and clears the forwarding headers clients may send; the contract and a sketch are in `docs/deploy-cloudrun.md` section 7.
+
 The rate-limit key (`ClientAddress.limitKey`) is the address, and for IPv6 the `/64` prefix — rotating addresses inside one
 subnet is one client. `ClientAddress.ip` is the exact address (audit logs, captcha `remoteip`).
 IPv6 text is always the **canonical compressed form** (RFC 5952: `::1`, `2001:db8::5`, key `2001:db8:1:2::/64`) — never the servlet container's expanded `0:0:0:0:0:0:0:1` — so the session list, audit rows and limit keys agree. Rows stored by an earlier build keep the old text.
