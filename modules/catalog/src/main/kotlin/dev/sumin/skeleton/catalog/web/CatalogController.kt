@@ -6,6 +6,7 @@ import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.DataResponse
 import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.web.ClientIps
 import dev.sumin.skeleton.payment.web.PaymentCountryRouting
 import jakarta.servlet.http.HttpServletRequest
 import java.util.concurrent.TimeUnit
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController
 
 /**
  * 로그인 없이 보이는 상품 · 가격(`skeleton.catalog.http.enabled=true` 일 때만 - 꺼져 있으면 경로가 없어 404). 가격은 **이 요청의 통화**(결제의 나라 라우팅이 정한다 - 브라우저가 고르지 않는다)로 거른다.
- * 통화가 나라마다 달라지므로 응답은 개인 캐시 60초이고 나라를 정하는 헤더로 갈린다(`Vary`).
+ * 통화가 나라마다 달라지므로 응답은 개인 캐시 60초이고 나라를 정하는 헤더로 갈린다(`Vary` - 클라이언트 IP 설정이 읽는 나라 헤더, 기본 `CF-IPCountry`).
  */
 @RestController
 @RequestMapping("\${skeleton.catalog.http.base-path:/api/v1/catalog}")
@@ -36,7 +37,8 @@ class CatalogController(
         val routing = routing()
         val route = routing?.of(request)
         val catalog = reader.read(wanted, route?.let { routing.currencyOf(it) })
-        val vary = if (route?.devSwitch == true) arrayOf("CF-IPCountry", "X-Dev-Country") else arrayOf("CF-IPCountry")
+        val country = routing?.countryHeader ?: ClientIps.CF_IP_COUNTRY
+        val vary = if (route?.devSwitch == true) arrayOf(country, "X-Dev-Country") else arrayOf(country)
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(CACHE_SECONDS, TimeUnit.SECONDS).cachePrivate()).varyBy(*vary).body(Response.ok(catalog.toResponse()))
     }
 

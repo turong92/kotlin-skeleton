@@ -18,7 +18,7 @@ data class RequestRoute(val country: String?, val provider: String?, val cancelP
 /**
  * 접속 나라로 결제사와 해지·환불 정책을 **서버가** 정한다(매 요청 - 세션에 박지 않는다).
  *
- * 나라: 요청별 개발용 헤더(`dev-country-switch` 가 켜졌을 때만) → 로컬 스위치(`dev-country`) (둘 다 보호 환경에서는 기동 실패) → Cloudflare 가 붙인 `CF-IPCountry`(클라이언트 IP 모드가 cloudflare 이고 믿는 프록시에서 온 것만,
+ * 나라: 요청별 개발용 헤더(`dev-country-switch` 가 켜졌을 때만) → 로컬 스위치(`dev-country`) (둘 다 보호 환경에서는 기동 실패) → 엣지가 붙인 나라 헤더(기본 `CF-IPCountry` - 클라이언트 IP 모드가 cloudflare 이고 믿는 프록시에서 온 것, 또는 edge-secret 이고 원점 비밀이 맞는 것만,
  * [ClientIps]) → 설정의 기본 나라(`skeleton.payment.subscription.cancel.default-country`) → 없음.
  * 결제사: 나라 지도에 그 나라가 있으면 그 결제사(**못 열면 다른 결제사로 넘기지 않는다** - [RequestRoute.providerClosed]). 지도에 없는 나라는 기본 결제사 → 열린 결제사가 하나뿐이면 그것.
  * 화면이 보낸 `provider` 는 [chosen] 만 읽는다 - 이 나라를 `supportedCountries` 에 적은 열린 결제사([choices]) 안에서만 받고, 그 밖은 서버 값을 쓴다.
@@ -39,6 +39,9 @@ class PaymentCountryRouting(
     constructor(properties: PaymentProperties, clientIps: ClientIps, openable: () -> List<String>) : this({ properties }, clientIps, openable)
 
     private val properties: PaymentProperties get() = propertiesOf()
+
+    /** 나라를 읽는 헤더 이름([ClientIps.countryHeader]) — 나라로 갈리는 응답의 `Vary` */
+    val countryHeader: String get() = clientIps.countryHeader
 
     fun of(request: HttpServletRequest): RequestRoute {
         val devSwitch = properties.routing.devCountrySwitch

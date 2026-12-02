@@ -12,6 +12,7 @@ import dev.sumin.skeleton.payment.PaymentProperties
 import dev.sumin.skeleton.payment.PaymentProviderRouter
 import dev.sumin.skeleton.payment.testing.FakePushGateway
 import dev.sumin.skeleton.payment.web.PaymentCountryRouting
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import org.springframework.boot.test.context.TestConfiguration
@@ -33,16 +34,29 @@ class CatalogTestBeans {
 
     @Bean fun paymentRouter(): PaymentProviderRouter = PaymentProviderRouter(listOf(FakePushGateway()), PaymentProperties())
 
-    @Bean fun routing(@org.springframework.beans.factory.annotation.Value("\${catalogtest.dev-switch:true}") devSwitch: Boolean): PaymentCountryRouting {
+    /** `catalogtest.edge-country-header` 를 주면 Cloudflare 가 아닌 엣지 조립 - edge-secret 모드, 원점 비밀 [EDGE_SECRET] 은 `X-Edge-Auth`, 나라는 그 헤더 */
+    @Bean fun routing(
+        @org.springframework.beans.factory.annotation.Value("\${catalogtest.dev-switch:true}") devSwitch: Boolean,
+        @org.springframework.beans.factory.annotation.Value("\${catalogtest.edge-country-header:}") edgeCountryHeader: String,
+    ): PaymentCountryRouting {
         val properties = PaymentProperties(
             defaultProvider = "paddle",
             routing = PaymentProperties.Routing(countryProviders = mapOf("KR" to "toss"), providerCurrencies = mapOf("paddle" to "USD"), devCountrySwitch = devSwitch),
         )
-        val ips = ClientIps(WebProperties.ClientIp(mode = ClientIpMode.CLOUDFLARE, trustedProxies = listOf("127.0.0.1/32")))
+        val ips = if (edgeCountryHeader.isBlank()) ClientIps(WebProperties.ClientIp(mode = ClientIpMode.CLOUDFLARE, trustedProxies = listOf("127.0.0.1/32")))
+        else ClientIps(
+            WebProperties.ClientIp(
+                mode = ClientIpMode.EDGE_SECRET,
+                edgeSecretSha256 = listOf(MessageDigest.getInstance("SHA-256").digest(EDGE_SECRET.toByteArray()).joinToString("") { "%02x".format(it) }),
+                originAuthHeader = "X-Edge-Auth",
+                countryHeader = edgeCountryHeader,
+            ),
+        )
         return PaymentCountryRouting({ properties }, ips, { listOf("toss", "paddle") }, { emptyList() }, { emptyList() }, { id -> mapOf("toss" to setOf("KRW"))[id].orEmpty() })
     }
 
     companion object {
+        const val EDGE_SECRET = "catalog-edge-secret-for-test"
         val GRANTS = ConcurrentHashMap<String, Set<String>>()
         val AUDIT = CopyOnWriteArrayList<OperatorAction>()
     }
