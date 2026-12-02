@@ -108,7 +108,7 @@ gcloud scheduler jobs create http drain-jobs \
 | 기동 CPU 부스트 | **켠다** (`--cpu-boost`) | JVM 은 기동 때 CPU 를 많이 쓴다. 부스트가 콜드스타트를 줄인다(이 레포의 측정은 부스트 없는 CPU 1 이다) |
 | 메모리 | 부하로 정한다 (시작점 512MB) | 위 표는 512MB 제한에서 요청 몇 개만 돌렸다 — 동시 요청 · 힙 크기에 따라 는다. 부하 상태는 재 보지 않았다 |
 | 요청 제한 시간 | `time-budget` + 여유 | 깨우기 요청이 이 안에 끝나야 한다 |
-| 헬스 | 시작 프로브 `/health` (기본) 또는 TCP | 앱이 DB 를 못 보면 503 — 시작 프로브 임계값은 기동 시간(JVM 약 7s, 네이티브 약 1s)보다 넉넉히. 고르는 법은 아래 「기동 확인: HTTP 냐 TCP 냐」 |
+| 헬스 | 시작 프로브 TCP (기본) 또는 `/health` | 앱이 DB 를 못 보면 503 — 시작 프로브 임계값은 기동 시간(JVM 약 7s, 네이티브 약 1s)보다 넉넉히. 고르는 법은 아래 「기동 확인: HTTP 냐 TCP 냐」 |
 
 새 리비전은 트래픽 0 으로 태그를 붙여 올리고(`--no-traffic --tag candidate`), 태그 주소에 `scripts/post-deploy-check.sh https://candidate---<서비스>-<해시>.a.run.app` 를 돌려 통과하면 트래픽을 옮긴다(`/health` + 시험 계정 로그인, 쓰는 법 `docs/deploy.md` 「배포 후 자동 점검」). 후보와 옛 리비전이 같은 DB 를 같이 쓰므로 마이그레이션은 expand/contract 로 쓴다(`docs/schema-management.md` 「Rolling deploys」).
 
@@ -116,13 +116,13 @@ gcloud scheduler jobs create http drain-jobs \
 
 `deploy/app.yaml` 의 `cloudrun.startup_probe` 로 고른다(`render.sh` 가 플래그를 낸다). 둘 다 1초 간격 · 제한 1초 · 최대 240번.
 
-| | `http` (기본) | `tcp` |
+| | `http` | `tcp` (기본) |
 |---|---|---|
 | 통과 시점 | `health` 경로가 2xx (앱 + DB 확인) | 포트가 열리는 순간 |
 | 요청이 기다리는 콜드 스타트 | health 한 번 왕복만큼 늦다 | 그만큼 빠르다 — 요청이 이미 와 있어 CPU 도 붙어 있다 |
 | 배포 때 미리 뜬 인스턴스 | 확인이 도는 동안 CPU 가 붙어 마무리가 빠르다 | 통과 뒤 요청이 없으면 CPU 가 거의 없어 마무리가 10~30초 늘 수 있다 |
 
-**Spring Boot(이 레포의 앱)**: 웹서버는 빈을 다 만든 뒤(컨텍스트 마무리 단계) 포트를 열고, Flyway 가 그 전에 DB 에 붙는다 — DB 가 죽어 있으면 TCP 여도 포트가 안 열려 기동이 실패하고, health 가 첫 DB 연결 비용을 내지도 않는다. 그래서 TCP 로 버는 것은 health 한 번 왕복 정도다. 포트가 열린 뒤에 도는 것(`ApplicationRunner` · `ApplicationReadyEvent` — 필수 설정 검사 · 시드 계정 · 예약 작업 등록)과 DispatcherServlet 첫 로드는 첫 요청이나 CPU 가 줄어든 마무리로 옮겨 간다. 콜드 스타트가 겹쳐 첫 요청이 느린 서비스는 `tcp`, 미리 뜬 인스턴스가 빨리 준비되는 게 중요하면 기본을 둔다.
+**Spring Boot(이 레포의 앱)**: 웹서버는 빈을 다 만든 뒤(컨텍스트 마무리 단계) 포트를 열고, Flyway 가 그 전에 DB 에 붙는다 — DB 가 죽어 있으면 TCP 여도 포트가 안 열려 기동이 실패하고, health 가 첫 DB 연결 비용을 내지도 않는다. 그래서 TCP 로 버는 것은 health 한 번 왕복 정도다. 포트가 열린 뒤에 도는 것(`ApplicationRunner` · `ApplicationReadyEvent` — 필수 설정 검사 · 시드 계정 · 예약 작업 등록)과 DispatcherServlet 첫 로드는 첫 요청이나 CPU 가 줄어든 마무리로 옮겨 간다. 기본은 `tcp` — 콜드 스타트가 겹쳐 첫 요청이 느려지는 쪽을 먼저 막는다. 미리 뜬 인스턴스가 빨리 준비되는 게 더 중요하면 `http`.
 
 **포트를 먼저 열고 나중에 준비하는 서버(Node · Next 등)**: TCP 는 준비 전에 통과한다 — 첫 요청이 준비(모듈 로드 · 첫 DB 연결)를 떠안고, DB 가 죽어도 기동이 통과한다. 이런 서버는 아래 2~3번(예열 · 가벼운 health)을 먼저 하고 HTTP 확인을 1초 간격으로 쓰는 게 낫다.
 

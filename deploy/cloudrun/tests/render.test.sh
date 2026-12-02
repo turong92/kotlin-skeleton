@@ -58,14 +58,13 @@ echo "ok render fails 2 on env collision with platform"
 [ "$(code_of bash "$RENDER" "$FX/app-reserved.yaml" "$TMP/reserved")" = "2" ] || fail "render fails 2 on reserved build env names"
 echo "ok render fails 2 on reserved build env names"
 
-# render emits tcp startup probe when declared, rejects unknown kinds
-yq '.cloudrun.startup_probe = "tcp"' "$FX/app.yaml" > "$TMP/app-tcp.yaml"
-bash "$RENDER" "$TMP/app-tcp.yaml" "$TMP/tcp" || fail "tcp probe render (exit $?)"
-port="$(yq -r '.port' "$FX/app.yaml")"
-grep -qx -- "--startup-probe=tcpSocket.port=$port,periodSeconds=1,timeoutSeconds=1,failureThreshold=240" "$TMP/tcp/deploy-flags.txt" || fail "tcp probe flag"
+# render emits http startup probe when declared, rejects unknown kinds (기본 tcp 는 위 expected 가 본다)
+yq '.cloudrun.startup_probe = "http" | .health = "/healthz"' "$FX/app.yaml" > "$TMP/app-http.yaml"
+bash "$RENDER" "$TMP/app-http.yaml" "$TMP/http" || fail "http probe render (exit $?)"
+grep -qx -- "--startup-probe=httpGet.path=/healthz,periodSeconds=1,timeoutSeconds=1,failureThreshold=240" "$TMP/http/deploy-flags.txt" || fail "http probe flag"
 yq '.cloudrun.startup_probe = "grpc"' "$FX/app.yaml" > "$TMP/app-badprobe.yaml"
 [ "$(code_of bash "$RENDER" "$TMP/app-badprobe.yaml" "$TMP/badprobe")" = "2" ] || fail "unknown probe kind must fail 2"
-echo "ok render emits tcp startup probe when declared"
+echo "ok render emits http startup probe when declared"
 
 # render fails 2 without cloudrun block
 [ "$(code_of bash "$RENDER" "$FX/app-nocloudrun.yaml" "$TMP/nocr")" = "2" ] || fail "render fails 2 without cloudrun block"

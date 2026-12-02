@@ -31,8 +31,8 @@ done
 
 # health — 기동 확인 경로(없으면 /health). 플래그 값이 쉼표로 나뉘므로 경로 글자만
 jq -e '(.health // "/health") | tostring | test("^/[A-Za-z0-9/_.~-]*$")' <<<"$DJ" >/dev/null || die "health 는 / 로 시작하는 경로여야 한다"
-# cloudrun.startup_probe — 기동 확인 방식 http(기본) · tcp
-jq -e '(.cloudrun.startup_probe // "http") | IN("http", "tcp")' <<<"$DJ" >/dev/null || die "cloudrun.startup_probe 는 http 또는 tcp"
+# cloudrun.startup_probe — 기동 확인 방식 tcp(기본) · http
+jq -e '(.cloudrun.startup_probe // "tcp") | IN("http", "tcp")' <<<"$DJ" >/dev/null || die "cloudrun.startup_probe 는 http 또는 tcp"
 
 # 이름 모양 — env 이름은 build-env 를 source 할 때 셸이 읽는다
 bad="$(jq -r '[((.env // {}) | keys[]), ((.cloudrun.build_args // {}) | keys[])] | map(select(test("^[A-Za-z_][A-Za-z0-9_]*$") | not)) | .[]' <<<"$DJ")"
@@ -75,13 +75,12 @@ jq -r --argjson penv "$PLATFORM_ENV_JSON" '((.env // {}) + $penv) | to_entries[]
 } > "$OUT/build-args.txt"
 
 # deploy-flags.txt — 줄마다 플래그 하나
-# 기동 확인 기본은 HTTP(선언의 health): Cloud Run 기본 TCP 는 포트가 열리면 기동 끝으로 보고 요청 없는 인스턴스에 CPU 를 거의 주지 않아
-# 미리 띄운 인스턴스의 마무리가 늘어진다. 확인이 도는 동안은 CPU 가 붙는다. 1초 간격 · 최대 240초(Cloud Run 상한 600초)
-# cloudrun.startup_probe: tcp 면 포트가 열리는 순간 통과 — 요청이 기다리는 콜드 스타트가 health 한 번 왕복만큼 빨라진다.
-# 대신 위의 미리 띄운 인스턴스 마무리 지연을 받아들인다(docs/cloud-run-scale-to-zero.md 3절)
+# 기동 확인 기본은 TCP: 포트가 열리는 순간 통과 — 요청이 기다리는 콜드 스타트가 health 한 번 왕복만큼 빠르다.
+# cloudrun.startup_probe: http 면 선언의 health 경로 — 확인이 도는 동안 CPU 가 붙어 요청 없이 미리 뜬 인스턴스의 마무리가 빠르다.
+# 1초 간격 · 최대 240초(Cloud Run 상한 600초). 고르는 법: docs/cloud-run-scale-to-zero.md 3절
 jq -r --arg sa "$RUNTIME_SA" '
   .cloudrun as $c
-  | (if ($c.startup_probe // "http") == "tcp" then "tcpSocket.port=\(.port)" else "httpGet.path=\(.health // "/health")" end) as $probe
+  | (if ($c.startup_probe // "tcp") == "http" then "httpGet.path=\(.health // "/health")" else "tcpSocket.port=\(.port)" end) as $probe
   | "--port=\(.port)", "--cpu=\($c.cpu)", "--memory=\($c.memory)",
     "--min-instances=\($c.min_instances)", "--max-instances=\($c.max_instances)",
     "--concurrency=\($c.concurrency)", "--timeout=\($c.timeout)", "--cpu-boost",
