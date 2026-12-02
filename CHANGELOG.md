@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Cloud Run 기동 확인을 TCP 로 고를 수 있다 — deploy (2026-12-02)
+
+선언에 `cloudrun.startup_probe: tcp` 를 적으면 `render.sh` 가 `--startup-probe=tcpSocket.port=<port>,periodSeconds=1,timeoutSeconds=1,failureThreshold=240` 을 낸다(없거나 `http` 면 지금처럼 health 경로). 요청이 기다리는 콜드 스타트에서 health 한 번 왕복을 뺀다(Spring 앱은 Flyway 가 먼저 DB 에 붙어 DB 가 죽으면 TCP 여도 기동이 실패한다). 대신 배포 때 미리 뜬 인스턴스의 마무리(포트가 열린 뒤 도는 Runner · Ready 이벤트)가 늘 수 있다 — 고르는 법과 콜드 스타트 줄이는 순서(Next.js SSR 포함)는 `docs/cloud-run-scale-to-zero.md` 3절. 그 밖의 값은 거부(종료 2).
+
 ### 멈춘 WebP 통과 — storage-image (2026-11-25)
 
 `skeleton.storage.image.webp-passthrough=true`(기본 꺼짐)면 `display` 상자 안의 멈춘 WebP 는 `display` 를 다시 인코딩하지 않고 원본 그대로 쓴다(그림 마디만 있을 때 - EXIF · XMP · 다른 마디가 있으면 지금처럼 다시 인코딩). 지금까지는 브라우저가 이미 줄여 올린 WebP 도 JPEG 로 다시 만들어 오히려 커질 수 있었다. `thumb` 은 그대로 만든다(그 디코드가 내용 확인). 짝: `@skeleton/storage` 업로더의 브라우저 WebP 변환 옵션.
