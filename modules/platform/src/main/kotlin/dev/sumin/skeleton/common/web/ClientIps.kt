@@ -133,8 +133,9 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
         val remote = literal(request.remoteAddr) ?: return raw(request.remoteAddr)
         if (mode == ClientIpMode.EDGE_SECRET) {
             if (!originAuthorized(request)) return address(remote)
-            val country = countryOf(request.getHeader(edgeCountryHeader))
-            return address(literal(request.getHeader(clientIpHeader)) ?: remote, country)
+            // 같은 이름 헤더가 여럿이면(엣지가 덮어쓰지 않고 덧붙인 경우 포함) 어느 값이 엣지 것인지 알 수 없다 - 정확히 하나일 때만 믿는다
+            val country = countryOf(singleHeader(request, edgeCountryHeader))
+            return address(literal(singleHeader(request, clientIpHeader)) ?: remote, country)
         }
         if (mode == ClientIpMode.DIRECT || !trusted(remote)) return address(remote)
         if (mode == ClientIpMode.CLOUDFLARE) {
@@ -144,6 +145,9 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
         }
         return resolveChain(request, remote)
     }
+
+    private fun singleHeader(request: HttpServletRequest, name: String): String? =
+        request.getHeaders(name)?.toList().orEmpty().singleOrNull()
 
     /** Cloudflare 의 「모름」(`XX`) · Tor(`T1`) 은 나라가 아니다 */
     private fun countryOf(header: String?): String? =

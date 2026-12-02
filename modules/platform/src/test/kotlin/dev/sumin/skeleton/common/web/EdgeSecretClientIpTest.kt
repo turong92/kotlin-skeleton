@@ -191,6 +191,21 @@ class EdgeSecretClientIpTest {
     }
 
     @Test
+    fun `client ip and country headers with more than one value are not believed`() {
+        val ips = ips(sha256(secretA))
+        val out = run(filter(ips), ips) {
+            addHeader("X-Origin-Auth", secretA)
+            addHeader("CF-Connecting-IP", "198.51.100.20")
+            addHeader("CF-Connecting-IP", "192.0.2.77")
+            addHeader("CF-IPCountry", "KR")
+            addHeader("CF-IPCountry", "US")
+        }
+        assertTrue(out.passed)
+        assertEquals("203.0.113.9", out.client?.ip)
+        assertNull(out.client?.country)
+    }
+
+    @Test
     fun `with custom names the Cloudflare names are neither the gate nor believed`() {
         val ips = customIps(sha256(secretA))
         // 비밀을 옛 이름으로 보내면 관문을 못 넘는다
