@@ -4,7 +4,7 @@
 
 | 만드는 것 | 이름(`N` = 선언의 `name`) |
 |---|---|
-| Artifact Registry(불변 태그, 최근 10개) | `N` |
+| Artifact Registry(불변 태그, 최근 2개) | `N` |
 | 서비스 계정 · WIF(GitHub OIDC, 앱 레포 한 개만) | `N-run` · `N-deploy` |
 | Secret Manager 그릇 + 무작위 값 | 선언 `secrets` · `ORIGIN_AUTH_SECRET` · `SMOKE_*` · 플랫폼 비밀 |
 | Cloud Tasks 큐 · Scheduler (`cloudrun.wake` 가 있을 때만) | `N-drain` · `N-tick` |

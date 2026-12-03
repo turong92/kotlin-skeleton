@@ -18,7 +18,7 @@ resource "google_project_service" "this" {
   disable_on_destroy = false
 }
 
-# 이미지 저장소 — 태그는 불변(같은 태그를 다시 올리면 실패), 최근 10개만 남긴다
+# 이미지 저장소 — 태그는 불변(같은 태그를 다시 올리면 실패), 최근 2개만 남긴다(지금 것 + 롤백 하나 — 저장비)
 resource "google_artifact_registry_repository" "this" {
   project       = var.project_id
   location      = var.region
@@ -39,10 +39,10 @@ resource "google_artifact_registry_repository" "this" {
     }
   }
   cleanup_policies {
-    id     = "keep-recent-10"
+    id     = "keep-recent-2"
     action = "KEEP"
     most_recent_versions {
-      keep_count = 10
+      keep_count = 2
     }
   }
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Artifact Registry 보관 개수 10 → 2 — deploy/cloudrun (2026-12-03)
+
+`deploy/cloudrun/module` 의 이미지 저장소 정리 규칙이 최근 2개(지금 것 + 롤백 하나)만 남긴다. CRaC 체크포인트 이미지는 수백 MB 라 10개면 무료 한도(0.5GB)를 넘는다. 이미 배포한 프로젝트는 다음 `terraform apply` 때 옛 이미지가 지워진다 — 지운 이미지를 가리키는 옛 리비전으로는 롤백할 수 없다.
+
 ### Cloud Run CPU 상시 할당 옵션 — deploy/cloudrun (2026-12-03)
 
 `deploy/app.yaml` 의 `cloudrun.cpu_always_allocated: true` 면 `render.sh` 가 `deploy-flags.txt` 에 `--no-cpu-throttling` 을 더한다(요청이 없을 때도 CPU — 떠 있는 시간 내내 요금이 붙는다). 없거나 `false` 면 `--cpu-throttling` 을 더한다(플래그를 늘 명시한다 — `gcloud run deploy` 는 빠진 플래그를 이전 리비전 값으로 유지해 한 번 켠 뒤 지워도 꺼지지 않는다). 불리언이 아니면 종료 코드 2. **이미 배포한 프로젝트가 받는 동작 변경**: 콘솔이나 gcloud 로 CPU 상시 할당을 손으로 켜 둔 서비스는 이 칸에 `true` 를 적지 않으면 다음 배포 때 다시 요청 중에만 CPU 를 받는다. 설명: `deploy/cloudrun/README.md` · `docs/cloud-run-scale-to-zero.md`.
