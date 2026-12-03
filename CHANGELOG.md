@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Artifact Registry 보관 개수 10 → 2 — deploy/cloudrun (2026-12-03)
 
-`deploy/cloudrun/module` 의 이미지 저장소 정리 규칙이 최근 2개(지금 것 + 롤백 하나)만 남긴다. CRaC 체크포인트 이미지는 수백 MB 라 10개면 무료 한도(0.5GB)를 넘는다. 이미 배포한 프로젝트는 다음 `terraform apply` 때 옛 이미지가 지워진다 — 지운 이미지를 가리키는 옛 리비전으로는 롤백할 수 없다.
+`deploy/cloudrun/module` 의 이미지 저장소 정리 규칙이 최근 2개(지금 것 + 롤백 하나)만 남긴다. CRaC 체크포인트 이미지는 수백 MB 라 10개면 무료 한도(0.5GB)를 넘는다. 이미 배포한 프로젝트는 다음 `terraform apply` 때 옛 이미지가 지워진다 — 지운 이미지를 가리키는 옛 리비전으로는 롤백할 수 없다. 후보가 연달아 실패하면 남은 2개가 다 실패 이미지가 되어 서비스 중인 이미지가 지워질 수 있으므로, `deploy-cloudrun.yml` 은 이미지를 올린 뒤 실패 · 취소되면 그 후보 이미지를 지운다(서비스 중인 다이제스트이거나 조회에 실패하면 지우지 않는다). 그래서 배포 계정의 이 저장소 역할이 `artifactregistry.writer` → `repoAdmin` 이다 — 다음 `terraform apply` 전까지는 지우기가 경고만 낸다.
 
 ### Cloud Run CPU 상시 할당 옵션 — deploy/cloudrun (2026-12-03)
 

@@ -106,7 +106,7 @@ resource "google_artifact_registry_repository_iam_member" "deploy_writer" {
   project    = var.project_id
   location   = var.region
   repository = google_artifact_registry_repository.this.name
-  role       = "roles/artifactregistry.writer"
+  role       = "roles/artifactregistry.repoAdmin" # 실패한 후보 이미지를 지운다(워크플로) — 이 저장소 한정
   member     = "serviceAccount:${google_service_account.deploy.email}"
 }
 

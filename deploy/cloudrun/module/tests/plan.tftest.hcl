@@ -88,6 +88,15 @@ run "registry_deletes_old_images_and_keeps_two" {
   }
 }
 
+run "deploy_account_can_delete_failed_candidate_image" {
+  command = plan
+
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.deploy_writer.role == "roles/artifactregistry.repoAdmin"
+    error_message = "후보가 실패하면 워크플로가 그 이미지를 지운다 — 배포 계정에 이 저장소의 삭제 권한이 있어야 한다"
+  }
+}
+
 run "deploy_account_can_list_smoke_versions_only_on_smoke_secrets" {
   command = plan
 
