@@ -77,5 +77,7 @@ skeleton:
       custom-fields: []                        # 템플릿에서 쓸 추가 필드
       templates: {}                            # 이름 → { label, kind: LOGS|TRACE|RUN|PROVIDER|CUSTOM, url, required-fields }
   # 한 프로세스에 프로젝트 여럿 (docs/multi-project.md). 기본은 비어 있다 = 서비스 하나. 프로젝트 하나 = 도메인들 + DB 스키마 + 덮어쓸 설정.
+  # 판정 방식: skeleton.project-routing.mode = host(기본) | path (path 면 /apps/{id}/… 의 id, hosts 는 비워도 됨).
+  # datasource 에 url(다른 DB 서버) · connect-timeout · statement-timeout · min-idle · idle-timeout 도 줄 수 있다 — 비우면 공통 값.
   # projects:
   #   a: { hosts: [a.example.com], schema: proj_a, datasource: { username: proj_a, password: ..., pool-max: 3 }, config: { auth.jwt.secret: ..., account.mail.brand: A } }

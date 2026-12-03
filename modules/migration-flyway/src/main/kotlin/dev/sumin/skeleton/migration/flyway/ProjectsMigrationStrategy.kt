@@ -24,7 +24,7 @@ class ProjectsMigrationStrategy(
             val own = project.datasource.username
             val scoped = Flyway.configure(flyway.configuration.classLoader)
                 .configuration(flyway.configuration)
-                .dataSource(details.jdbcUrl, own ?: details.username, if (own != null) project.datasource.password.orEmpty() else details.password)
+                .dataSource(project.datasource.url ?: details.jdbcUrl, own ?: details.username, if (own != null) project.datasource.password.orEmpty() else details.password)
                 .schemas(project.schema)
                 .defaultSchema(project.schema)
                 .load()

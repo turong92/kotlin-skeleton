@@ -71,6 +71,70 @@ class ProjectRegistryTest {
         assertNull(registry.projects.first { it.id == "b" }.datasource.username)
     }
 
+    @Test
+    fun `a project may point at its own database server with its own timeouts and pool settings - blank means the common value`() {
+        val registry = ProjectRegistry.from(
+            env(
+                *twoProjects,
+                "skeleton.projects.a.datasource.url" to "jdbc:postgresql://db-a:5432/a",
+                "skeleton.projects.a.datasource.connect-timeout" to "3s",
+                "skeleton.projects.a.datasource.statement-timeout" to "5s",
+                "skeleton.projects.a.datasource.min-idle" to "0",
+                "skeleton.projects.a.datasource.idle-timeout" to "30s",
+            ),
+        )
+        val a = registry.projects.first { it.id == "a" }.datasource
+        assertEquals("jdbc:postgresql://db-a:5432/a", a.url)
+        assertEquals(java.time.Duration.ofSeconds(3), a.connectTimeout)
+        assertEquals(java.time.Duration.ofSeconds(5), a.statementTimeout)
+        assertEquals(java.time.Duration.ofSeconds(30), a.idleTimeout)
+        val b = registry.projects.first { it.id == "b" }.datasource
+        assertNull(b.url); assertNull(b.connectTimeout); assertNull(b.statementTimeout); assertNull(b.idleTimeout)
+        assertEquals(0, b.minIdle)
+    }
+
+    @Test
+    fun `the same schema name is fine on two different database servers - only the same url and schema pair collides`() {
+        val twoServers = arrayOf(
+            "skeleton.projects.a.hosts" to "a.test", "skeleton.projects.a.schema" to "app", "skeleton.projects.a.datasource.url" to "jdbc:postgresql://db-a/x",
+            "skeleton.projects.b.hosts" to "b.test", "skeleton.projects.b.schema" to "app", "skeleton.projects.b.datasource.url" to "jdbc:postgresql://db-b/x",
+        )
+        assertEquals(listOf("a", "b"), ProjectRegistry.from(env(*twoServers)).projects.map { it.id })
+        // 같은 서버(url)에 같은 스키마는 여전히 겹침
+        val e = assertFailsWith<IllegalStateException> { ProjectRegistry.from(env(*twoServers, "skeleton.projects.b.datasource.url" to "jdbc:postgresql://db-a/x")) }
+        assertTrue(e.message!!.contains("'a'") && e.message!!.contains("'b'") && e.message!!.contains("app"), e.message)
+        // url 을 안 적은 프로젝트의 서버는 공통 spring.datasource.url
+        assertFailsWith<IllegalStateException> {
+            ProjectRegistry.from(env(*twoServers, "skeleton.projects.b.datasource.url" to " ", "spring.datasource.url" to "jdbc:postgresql://db-a/x"))
+        }
+        ProjectRegistry.from(env(*twoServers, "skeleton.projects.b.datasource.url" to " ", "spring.datasource.url" to "jdbc:postgresql://db-common/x"))
+    }
+
+    @Test
+    fun `a datasource url that is not jdbc or a connect timeout the pool would ignore fails the start`() {
+        fun ds(key: String, value: String) = arrayOf(*twoProjects, "skeleton.projects.a.datasource.$key" to value)
+        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env(*ds("url", "postgresql://db/x"))) }
+        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env(*ds("connect-timeout", "100ms"))) }
+        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env(*ds("statement-timeout", "0s"))) }
+        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env(*ds("min-idle", "-1"))) }
+    }
+
+    @Test
+    fun `routing by path - hosts may stay empty, projects are found by id, and the default is still by host`() {
+        val byPath = arrayOf("skeleton.project-routing.mode" to "path", "skeleton.projects.a.schema" to "pa", "skeleton.projects.b.schema" to "pb")
+        val registry = ProjectRegistry.from(env(*byPath))
+        assertEquals(ProjectRouting.PATH, registry.routing)
+        assertEquals("a", registry.byId("a")?.id)
+        assertNull(registry.byId("zzz"))
+        assertNull(registry.byId(null))
+        assertEquals(ProjectRouting.HOST, ProjectRegistry.from(env(*twoProjects)).routing)
+        // host 모드에서는 hosts 가 여전히 필수
+        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env("skeleton.projects.a.schema" to "pa")) }
+        // 적은 hosts 의 모양 · 겹침 검사는 path 모드에서도 한다
+        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env(*byPath, "skeleton.projects.a.hosts" to "a.test:8080")) }
+        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env("skeleton.project-routing.mode" to "subdomain", "skeleton.projects.a.schema" to "pa")) }
+    }
+
     @ConfigurationProperties("skeleton.demo")
     data class Demo(val secret: String = "common-secret", val label: String = "common-label", val inner: Inner = Inner()) {
         data class Inner(val ttl: Int = 15, val flag: Boolean = false)

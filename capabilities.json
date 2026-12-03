@@ -3737,7 +3737,7 @@
       "module": "platform",
       "path": "modules/platform",
       "status": "stable",
-      "summary": "모든 모듈의 공용 기반 — 표준 응답/에러 봉투 · 전역 예외 처리(필드 오류 FieldValidationException) · 모듈끼리 만나는 계약(AuthorDirectory · AccountErasureListener · 시험 계정을 집계에서 빼는 TestAccountFilter) · trace id · 요청 로깅 · CORS · rate limit · 외부 HTTP 클라이언트 · OpenAPI · 배포 가드 · 한 프로세스에 프로젝트 여럿(skeleton.projects: Host 로 프로젝트 판정 · 프로젝트별 스키마/풀/로그인 설정 · @ProjectApi — docs/multi-project.md).",
+      "summary": "모든 모듈의 공용 기반 — 표준 응답/에러 봉투 · 전역 예외 처리(필드 오류 FieldValidationException) · 모듈끼리 만나는 계약(AuthorDirectory · AccountErasureListener · 시험 계정을 집계에서 빼는 TestAccountFilter) · trace id · 요청 로깅 · CORS · rate limit · 외부 HTTP 클라이언트 · OpenAPI · 배포 가드 · 한 프로세스에 프로젝트 여럿(skeleton.projects: Host 또는 /apps/{id} 경로로 프로젝트 판정 · 프로젝트별 DB 서버/스키마/풀/로그인 설정 · @ProjectApi — docs/multi-project.md).",
       "starter": true,
       "newProjectFlag": null,
       "autoIncludes": [],
