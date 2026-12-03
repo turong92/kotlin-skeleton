@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### migration — MySQL 인라인 인덱스 표식 (2026-12-04)
+
+- moderation-jdbc `V20261204010000__moderation.sql` · screening-jdbc `V20261204090000__screening.sql`(MySQL, 아직 main 에 없는 파일)의 인라인 인덱스 · unique key · `character set … collate` 를 `/* [jooq ignore start] */ … /* [jooq ignore stop] */` 안으로. 인덱스 내용은 그대로. `migrations.lock` 의 두 파일 해시를 `--rewrite` 로 갱신.
+
 ### 스켈레톤 묶음 리뷰 반영 — platform · moderation · moderation-jdbc (2026-12-04)
 
 - 경로 모드(`skeleton.project-routing.mode=path`): 정규형이 아닌 경로(`//` · `/./` · `/../` · 접두사 마디의 `;`)는 `400 COMMON.INVALID_PATH`, 접두사는 정확히 `/apps/{id}`, 서블릿 경로 · pathInfo 는 한 곳에서 만든다. 비동기 재디스패치에서 404 가 나던 것을 첫 디스패치의 프로젝트를 이어 받게 고침.
