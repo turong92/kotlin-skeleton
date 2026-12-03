@@ -4325,6 +4325,66 @@
       }
     },
     {
+      "id": "screening",
+      "kind": "module",
+      "module": "screening",
+      "path": "modules/screening",
+      "status": "experimental",
+      "summary": "글을 올리기 전 사전 검사 — 종류(앱이 정함)별 말 사전을 DB 에 두고 메모리 사전으로 검사한다(공백 · 구두점 · 자모 쪼개기 · 영문 · 숫자 우회 표기를 정규화해서 본다). 사전을 고친 뒤 reload() 를 부르면 새 사전, 일별 횟수와 거절 기록(최신순 키셋 커서)을 남기고, 운영자 경로(권한 · 운영 기록 포함)로 사전 · 통계 · 거절 기록을 본다. 저장은 screening-jdbc.",
+      "starter": false,
+      "newProjectFlag": "--modules screening,screening-jdbc",
+      "autoIncludes": [],
+      "needs": {
+        "requires": ["screening-jdbc"],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.screening"],
+        "snippet": "docs/config/modules/screening.yml"
+      },
+      "basePaths": ["/api/v1/admin/screening"],
+      "secrets": [],
+      "docs": ["docs/modules/screening.md"],
+      "frontend": null,
+      "notFor": [
+        "screening 은 저장소를 모른다 — screening-jdbc 를 같이 고른다",
+        "꺼짐이 기본이다 — skeleton.screening.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다",
+        "말 사전 맞추기일 뿐이다 — 문맥 · 의미를 읽는 필터가 아니다(사전에 없는 말은 지나간다)",
+        "운영자 화면은 없다 — 운영자 경로(권한 screening.read · .manage, 기본 역할 없음)를 부른다"
+      ],
+      "keywords": {
+        "ko": ["금칙어", "욕설 필터", "비속어 필터", "글 검사", "사전 검사", "거절 기록"],
+        "en": ["profanity filter", "banned words", "content screening", "word blocklist"]
+      }
+    },
+    {
+      "id": "screening-jdbc",
+      "kind": "module",
+      "module": "screening-jdbc",
+      "path": "modules/screening-jdbc",
+      "status": "experimental",
+      "summary": "사전 · 일별 횟수 · 거절 기록을 DB 에 둔다 (PostgreSQL · MySQL) — 표 셋(screening_terms · screening_stats · screening_rejections), 횟수는 없으면 0 으로 넣고 올려서 겹쳐도 잃지 않고, 거절 목록은 (created_at desc, id desc) 인덱스를 타는 키셋, 사전 변경과 운영 기록은 한 트랜잭션.",
+      "starter": false,
+      "newProjectFlag": "--modules screening-jdbc",
+      "autoIncludes": ["screening"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": null,
+      "basePaths": [],
+      "secrets": [],
+      "docs": ["docs/modules/screening-jdbc.md"],
+      "frontend": null,
+      "notFor": ["DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다"],
+      "keywords": {
+        "ko": ["금칙어 저장", "거절 기록 저장"],
+        "en": ["blocklist storage", "screening store"]
+      }
+    },
+    {
       "id": "search",
       "kind": "module",
       "module": "search",
@@ -5180,6 +5240,8 @@
         "api-key-jdbc",
         "app-control",
         "app-control-jdbc",
+        "screening",
+        "screening-jdbc",
         "async",
         "async-notification",
         "audit-jdbc",

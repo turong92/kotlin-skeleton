@@ -1,0 +1,9 @@
+# screening — 글 올리기 전 사전 검사(정규화 · 메모리 사전 · reload · 일별 횟수 · 거절 기록). 기본 꺼짐. 접두사는 skeleton.screening. 저장은 screening-jdbc.
+skeleton:
+  screening:
+    enabled: false                 # true 면 Screening 이 선다 (켰는데 screening-jdbc 가 없으면 기동 실패)
+    min-term-length: 2             # 사전에 넣을 말의 정규화 뒤 최소 글자 수
+    max-term-length: 50            # 같은 최대 글자 수
+    admin:
+      enabled: false               # true 면 /api/v1/admin/screening 운영자 경로가 열린다 (꺼져 있으면 404). 권한 screening.read · .manage - 기본 역할 없음(전권만)
+      base-path: /api/v1/admin/screening

@@ -107,6 +107,7 @@ fails when this table and the prefixes found in module code differ.
 | `api-key` | `skeleton.api-key` |
 | `app-control` | `skeleton.app-control` |
 | `moderation` | `skeleton.moderation` |
+| `screening` | `skeleton.screening` |
 | `inquiry` | `skeleton.inquiry` |
 | `audit-jdbc` | `skeleton.audit` |
 | `booking` | `skeleton.booking` |
@@ -260,6 +261,8 @@ test proving a context with only that module (and its declared dependencies) boo
 | `app-control-jdbc` | wired only when app-control is on | a `DataSource` + one `db-*` module (+ its migration `app_control_entries`, as above) | — |
 | `moderation` | off until `skeleton.moderation.enabled=true` | a `ModerationStore` + `ModerationTasks` bean — `moderation-jdbc` provides them; startup fails naming what is missing | `skeleton.moderation.admin.enabled=true` for the operator routes |
 | `moderation-jdbc` | wired only when moderation is on | a `DataSource` + one `db-*` module + `job-queue-jdbc` enabled (+ its migration `moderation_targets` · `moderation_reports`, as above) | — |
+| `screening` | off until `skeleton.screening.enabled=true` | a `ScreeningStore` bean — `screening-jdbc` provides it; startup fails naming what is missing | an `OperatorAccess` for the operator routes (`admin.enabled`) |
+| `screening-jdbc` | wired only when screening is on | a `DataSource` + one `db-*` module (+ its migration `screening_terms` · `screening_stats` · `screening_rejections`, as above) | — |
 | `notification-scheduled` | off until `skeleton.notification.scheduled.enabled=true` + `type` | the `ScheduledPushStore` bean — `notification-scheduled-jdbc` provides it, startup fails naming the module | `notification-push` (+ `push.types`) to reach devices, `notification-legal` for advertising pushes |
 | `notification-scheduled-jdbc` | wired only when scheduled push is on | a `DataSource` + one `db-*` module (+ its migration `scheduled_pushes`, as above) | — |
 | `notification-webpush` | off until `skeleton.notification.webpush.enabled=true` | a VAPID key pair (`public-key` · `private-key`) + `subject` — protected environments (`skeleton.env=stage\|prod`) refuse to start without them, with a mismatched pair, or with the sample test key; elsewhere there is just no sender | `notification-push` to feed it |
