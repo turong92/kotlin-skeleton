@@ -37,12 +37,14 @@ class Moderation(
             var target = store.lockTarget(kind, id, now)
             if (store.reportExists(kind, id, reporterId)) return@transaction ReportOutcome(false, target.status)
             val hadOpenReports = store.openReportExists(kind, id)
+            val hadOpenCountedReports = counted && store.openReportExists(kind, id, countedOnly = true)
             if (!store.insertReport(kind, id, reporterId, cleanReason, counted, text, now)) return@transaction ReportOutcome(false, target.status)
             if (counted && target.status == ModerationStatus.OPEN && store.countCounted(kind, id, target.countSince) >= properties.autoHideThreshold) {
                 target = target.copy(status = ModerationStatus.HIDDEN, hiddenBy = HiddenBy.AUTO, updatedAt = now, updatedBy = null)
                 store.saveTarget(target)
                 tasks.changed(kind, id)
-            } else if (!hadOpenReports) {
+            } else if (!hadOpenReports || (counted && !hadOpenCountedReports)) {
+                // 세는 신고의 첫 도착에도 낸다 - 세지 않는 신고가 먼저 열려 있어도 앱이 "세는 신고가 생겼다"를 알 수 있게
                 tasks.changed(kind, id)
             }
             ReportOutcome(true, target.status)

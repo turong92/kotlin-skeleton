@@ -69,9 +69,10 @@ class JdbcModerationStore(
             Long::class.java,
         )!! > 0
 
-    override fun openReportExists(kind: String, id: String): Boolean =
+    override fun openReportExists(kind: String, id: String, countedOnly: Boolean): Boolean =
         jdbc.queryForObject(
-            "select count(*) from (select id from moderation_reports where target_kind = :kind and target_id = :id and resolution is null for share) r",
+            "select count(*) from (select id from moderation_reports where target_kind = :kind and target_id = :id and resolution is null" +
+                (if (countedOnly) " and counted" else "") + " for share) r",
             mapOf("kind" to kind, "id" to id),
             Long::class.java,
         )!! > 0

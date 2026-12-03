@@ -16,8 +16,8 @@ interface ModerationStore {
     /** 잠금 읽기다 - 바깥 트랜잭션의 옛 스냅숏이 아니라 커밋된 최신을 본다 */
     fun reportExists(kind: String, id: String, reporterId: String): Boolean
 
-    /** 열린(미해결) 신고가 하나라도 있나 - 잠금 읽기 */
-    fun openReportExists(kind: String, id: String): Boolean
+    /** 열린(미해결) 신고가 하나라도 있나 - 잠금 읽기. [countedOnly] 면 문턱에 세는 신고만 본다 */
+    fun openReportExists(kind: String, id: String, countedOnly: Boolean = false): Boolean
 
     /** 신고 줄을 넣는다. 같은 신고자의 중복 키면 false */
     fun insertReport(kind: String, id: String, reporterId: String, reason: String, counted: Boolean, snapshot: String?, now: Instant): Boolean

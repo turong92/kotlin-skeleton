@@ -66,6 +66,19 @@ class ModerationDbTest {
     }
 
     @Test
+    fun `the first counted report writes a job even when an uncounted report was already open`() {
+        val id = newId()
+        moderation.report(kind(), id, "web", "spam", counted = false)
+        assertEquals(1, jobs(id), "the first open report")
+
+        moderation.report(kind(), id, "a", "spam")
+        assertEquals(2, jobs(id), "the first counted report changes what the app should do even though a report was already open")
+
+        moderation.report(kind(), id, "b", "spam")
+        assertEquals(2, jobs(id), "a second counted report changes nothing")
+    }
+
+    @Test
     fun `unhide does not count reports from before it again`() {
         val id = newId()
         listOf("a", "b", "c").forEach { moderation.report(kind(), id, it, "spam") }
