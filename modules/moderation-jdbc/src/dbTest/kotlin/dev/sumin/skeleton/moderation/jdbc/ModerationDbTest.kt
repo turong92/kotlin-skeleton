@@ -1,0 +1,149 @@
+package dev.sumin.skeleton.moderation.jdbc
+
+import dev.sumin.skeleton.common.ApplicationException
+import dev.sumin.skeleton.moderation.HiddenBy
+import dev.sumin.skeleton.moderation.Moderation
+import dev.sumin.skeleton.moderation.ModerationStatus
+import dev.sumin.skeleton.moderation.ModerationVisibility
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+
+/** 두 방언에서 같은 뜻인지 - 문턱 · 신고자당 한 번 · 풀기 뒤 다시 세지 않음 · 되살릴 수 없음 409 · 바뀔 때마다 같은 트랜잭션에 일 한 줄 */
+@Import(DbTestcontainers::class)
+@SpringBootTest(classes = [ModerationJdbcTestApplication::class])
+class ModerationDbTest {
+    @Autowired lateinit var moderation: Moderation
+    @Autowired lateinit var visibility: ModerationVisibility
+    @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var tm: PlatformTransactionManager
+
+    private fun kind() = "post"
+    private fun newId() = "t-" + UUID.randomUUID().toString().take(12)
+
+    private fun jobs(id: String): Int =
+        jdbc.queryForObject("select count(*) from jobs where job_type = 'moderation.changed' and payload_json like ?", Int::class.java, "%\"$id\"%")!!
+
+    @Test
+    fun `the third counted report hides the target automatically and writes one job`() {
+        val id = newId()
+        assertEquals(ModerationStatus.OPEN, moderation.report(kind(), id, "a", "spam", snapshot = "hello").status)
+        assertEquals(ModerationStatus.OPEN, moderation.report(kind(), id, "b", "spam").status)
+        assertEquals(0, jobs(id))
+
+        assertEquals(ModerationStatus.HIDDEN, moderation.report(kind(), id, "c", "abuse").status)
+
+        assertEquals(setOf(id), visibility.hidden(kind(), listOf(id, "nope")))
+        assertEquals(HiddenBy.AUTO, moderation.find(kind(), id)!!.hiddenBy)
+        assertEquals(1, jobs(id))
+    }
+
+    @Test
+    fun `the same reporter twice counts once`() {
+        val id = newId()
+        assertTrue(moderation.report(kind(), id, "a", "spam").accepted)
+        assertFalse(moderation.report(kind(), id, "a", "spam").accepted)
+        moderation.report(kind(), id, "b", "spam")
+        assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)!!.status)
+        assertEquals(2, jdbc.queryForObject("select count(*) from moderation_reports where target_id = ?", Int::class.java, id))
+    }
+
+    @Test
+    fun `reports that are not counted do not hide`() {
+        val id = newId()
+        repeat(5) { moderation.report(kind(), id, "u$it", "spam", counted = false) }
+        assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)?.status ?: ModerationStatus.OPEN)
+    }
+
+    @Test
+    fun `unhide does not count reports from before it again`() {
+        val id = newId()
+        listOf("a", "b", "c").forEach { moderation.report(kind(), id, it, "spam") }
+        assertEquals(ModerationStatus.HIDDEN, moderation.find(kind(), id)!!.status)
+
+        moderation.unhide("op1", kind(), id)
+        assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)!!.status)
+        assertEquals(2, jobs(id))
+
+        moderation.report(kind(), id, "d", "spam")
+        moderation.report(kind(), id, "e", "spam")
+        assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)!!.status)
+        moderation.report(kind(), id, "f", "spam")
+        assertEquals(ModerationStatus.HIDDEN, moderation.find(kind(), id)!!.status)
+    }
+
+    @Test
+    fun `unhide of a non restorable target is a 409 and changes nothing`() {
+        val id = newId()
+        moderation.hide("op1", kind(), id)
+        moderation.setRestorable(kind(), id, false)
+        val before = jobs(id)
+
+        val ex = assertFailsWith<ApplicationException> { moderation.unhide("op1", kind(), id) }
+        assertEquals("MODERATION.NOT_RESTORABLE", ex.errorCode.code)
+        assertEquals(ModerationStatus.HIDDEN, moderation.find(kind(), id)!!.status)
+        assertEquals(before, jobs(id))
+    }
+
+    @Test
+    fun `uphold keeps it hidden by the operator and closes open reports and wipes snapshots`() {
+        val id = newId()
+        moderation.report(kind(), id, "a", "spam", snapshot = "secret text")
+        moderation.uphold("op1", kind(), id)
+
+        assertEquals(HiddenBy.OPERATOR, moderation.find(kind(), id)!!.hiddenBy)
+        assertEquals(0, jdbc.queryForObject("select count(*) from moderation_reports where target_id = ? and resolution is null", Int::class.java, id))
+        assertNull(jdbc.queryForObject("select snapshot from moderation_reports where target_id = ?", String::class.java, id))
+    }
+
+    @Test
+    fun `dismiss closes reports and brings an auto hidden target back`() {
+        val id = newId()
+        listOf("a", "b", "c").forEach { moderation.report(kind(), id, it, "spam") }
+        moderation.dismiss("op1", kind(), id)
+        assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)!!.status)
+        assertEquals(setOf("DISMISSED"), jdbc.queryForList("select resolution from moderation_reports where target_id = ?", String::class.java, id).toSet())
+    }
+
+    @Test
+    fun `a rolled back transaction leaves neither the change nor the job`() {
+        val id = newId()
+        assertFailsWith<IllegalStateException> {
+            TransactionTemplate(tm).executeWithoutResult {
+                moderation.hide("op1", kind(), id)
+                error("boom")
+            }
+        }
+        assertNull(moderation.find(kind(), id))
+        assertEquals(0, jobs(id))
+        assertEquals(0, jdbc.queryForObject("select count(*) from jobs where payload_json like ?", Int::class.java, "%\"$id\"%"))
+    }
+
+    @Test
+    fun `the queue lists targets with open reports newest first and pages by cursor`() {
+        val ids = (1..3).map { newId() }
+        ids.forEach { moderation.report("queue-kind", it, "r1", "spam") }
+        moderation.report("queue-kind", ids[0], "r2", "abuse")
+
+        val first = moderation.queue(kind = "queue-kind", cursor = null, limit = 2)
+        assertEquals(2, first.items.size)
+        assertTrue(first.nextCursor != null)
+        val second = moderation.queue(kind = "queue-kind", cursor = first.nextCursor, limit = 2)
+        assertEquals(1, second.items.size)
+        assertNull(second.nextCursor)
+        assertEquals(ids.toSet(), (first.items + second.items).map { it.targetId }.toSet())
+        val busy = (first.items + second.items).single { it.targetId == ids[0] }
+        assertEquals(2, busy.openReports)
+        assertEquals(mapOf("spam" to 1L, "abuse" to 1L), busy.reasons)
+    }
+}

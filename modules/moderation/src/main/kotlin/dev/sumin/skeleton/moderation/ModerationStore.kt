@@ -1,0 +1,41 @@
+package dev.sumin.skeleton.moderation
+
+import java.time.Instant
+
+/** 저장 포트 - 구현은 `moderation-jdbc`. [transaction] 안에서 부른 것은 한 트랜잭션이다(바깥 트랜잭션이 있으면 합류) */
+interface ModerationStore {
+    fun <T> transaction(block: () -> T): T
+
+    /** 대상 행을 없으면 OPEN 으로 만들고 `FOR UPDATE` 로 잠가 읽는다 - 같은 대상의 동시 신고를 한 줄로 세운다. [transaction] 안에서만 */
+    fun lockTarget(kind: String, id: String, now: Instant): ModerationTarget
+
+    fun saveTarget(target: ModerationTarget)
+
+    fun find(kind: String, id: String): ModerationTarget?
+
+    fun reportExists(kind: String, id: String, reporterId: String): Boolean
+
+    fun insertReport(kind: String, id: String, reporterId: String, reason: String, counted: Boolean, snapshot: String?, now: Instant)
+
+    /** 문턱에 셀 신고 수 - 세는 신고이고, 기각되지 않았고, [since] 보다 나중인 것 */
+    fun countCounted(kind: String, id: String, since: Instant?): Long
+
+    /** 열린 신고를 닫고 글 사본을 비운다. 닫은 줄 수를 돌려준다 */
+    fun resolveOpen(kind: String, id: String, resolution: Resolution, by: String, now: Instant): Int
+
+    /** 열린 신고가 있는 대상, 최근 신고 순(키셋). [kind] 가 null 이면 전부 */
+    fun queue(kind: String?, after: QueueCursor?, limit: Int): List<QueueRow>
+
+    /** 한 페이지 대상들의 사유별 수 · 최근 사본 · 상태를 묶음으로 읽는다(대상마다 따로 읽지 않는다) */
+    fun queueDetails(rows: List<QueueRow>): Map<Pair<String, String>, Pair<QueueDetail, ModerationTarget?>>
+
+    fun hiddenIds(kind: String, ids: Collection<String>): Set<String>
+
+    /** 대상 목록(운영자 화면) - (kind, id) 오름차순 키셋 */
+    fun targets(status: ModerationStatus?, kind: String?, afterKind: String?, afterId: String?, limit: Int): List<ModerationTarget>
+}
+
+/** 상태가 바뀌었다는 일을 큐에 넣는다 - 구현은 호출자 트랜잭션에 합류한다. 본문엔 id 만 싣는다(처리는 앱이 현재 상태를 읽어 한다) */
+fun interface ModerationTasks {
+    fun changed(kind: String, id: String)
+}

@@ -2594,6 +2594,66 @@
       }
     },
     {
+      "id": "moderation",
+      "kind": "module",
+      "module": "moderation",
+      "path": "modules/moderation",
+      "status": "experimental",
+      "summary": "신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 상태가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다. 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc.",
+      "starter": false,
+      "newProjectFlag": "--modules moderation,moderation-jdbc",
+      "autoIncludes": ["json"],
+      "needs": {
+        "requires": ["moderation-jdbc"],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.moderation"],
+        "snippet": "docs/config/modules/moderation.yml"
+      },
+      "basePaths": ["/api/v1/admin/moderation"],
+      "secrets": [],
+      "docs": ["docs/modules/moderation.md"],
+      "frontend": null,
+      "notFor": [
+        "moderation 은 저장소를 모른다 — moderation-jdbc 를 같이 고른다",
+        "꺼짐이 기본이다 — skeleton.moderation.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다",
+        "moderation.changed 일의 처리기는 이 모듈에 없다 — 앱이 JobHandler 로 둔다",
+        "운영자 화면은 없다 — 운영자 경로를 부른다"
+      ],
+      "keywords": {
+        "ko": ["신고", "자동 숨김", "신고 대기열", "콘텐츠 검수", "가리기"],
+        "en": ["report content", "auto hide", "moderation queue", "content moderation"]
+      }
+    },
+    {
+      "id": "moderation-jdbc",
+      "kind": "module",
+      "module": "moderation-jdbc",
+      "path": "modules/moderation-jdbc",
+      "status": "experimental",
+      "summary": "신고 · 대상 상태를 DB 에 둔다 (PostgreSQL · MySQL) — 표 둘(moderation_targets · moderation_reports), 대상 행 잠금으로 동시 신고를 직렬화, 열린 신고 부분 인덱스, 상태 변경 일을 job-queue-jdbc 에 넣는다.",
+      "starter": false,
+      "newProjectFlag": "--modules moderation-jdbc",
+      "autoIncludes": ["json", "moderation"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": null,
+      "basePaths": [],
+      "secrets": [],
+      "docs": ["docs/modules/moderation-jdbc.md"],
+      "frontend": null,
+      "notFor": ["DataSource · db-* 모듈 · job-queue-jdbc 와 이 모듈의 마이그레이션이 적용된 스키마가 필요하다"],
+      "keywords": {
+        "ko": ["신고 저장"],
+        "en": ["moderation storage"]
+      }
+    },
+    {
       "id": "notification",
       "kind": "module",
       "module": "notification",
@@ -5162,6 +5222,8 @@
         "inquiry-jdbc",
         "job-queue-wake-cloudtasks",
         "json",
+        "moderation",
+        "moderation-jdbc",
         "notification",
         "notification-broadcast",
         "notification-broadcast-jdbc",
