@@ -16,7 +16,7 @@ skeleton:
 
 - 모르는 Host → `421 COMMON.UNKNOWN_HOST`. `/health` · `/info` 는 프로젝트 없이 지나간다(헬스체크는 `localhost` 로 온다).
 - 같은 Host 를 두 프로젝트가 쓰거나 스키마가 겹치면 기동 실패.
-- **판정 방식** `skeleton.project-routing.mode`: `host`(기본, 위 그대로) 또는 `path`. `path` 면 요청 경로 `/apps/{id}/…` 의 id 가 프로젝트이고, 접두사 `/apps/{id}` 는 떼어 앱에는 그 뒤 경로(`/api/v1/x`)가 닿는다(요청 URI · 서블릿 경로 모두). 모르는 id · `/apps/` 가 아닌 경로는 `404 COMMON.UNKNOWN_PROJECT`, 닫힌 프로젝트는 503, `/health` · `/info` 는 그대로 지나간다. `hosts` 는 비워도 된다(적으면 모양 · 겹침 검사는 한다). 퍼센트 인코딩된 접두사(`/%61pps`)도 같은 규칙으로 읽는다. 기본값은 `host` 라 안 쓰면 아무것도 달라지지 않는다.
+- **판정 방식** `skeleton.project-routing.mode`: `host`(기본, 위 그대로) 또는 `path`. `path` 면 요청 경로 `/apps/{id}/…` 의 id 가 프로젝트이고, 접두사 `/apps/{id}` 는 떼어 앱에는 그 뒤 경로(`/api/v1/x`)가 닿는다(요청 URI · 서블릿 경로 모두). 모르는 id · `/apps/` 가 아닌 경로는 `404 COMMON.UNKNOWN_PROJECT`, 닫힌 프로젝트는 503, `/health` · `/info` 는 그대로 지나간다. `hosts` 는 비워도 된다(적으면 모양 · 겹침 검사는 한다). 퍼센트 인코딩된 접두사(`/%61pps`)도 같은 규칙으로 읽는다. 정규형이 아닌 경로(`//` · `/./` · `/../` · 접두사 마디의 `;`)는 `400 COMMON.INVALID_PATH`. 비동기 재디스패치(`DeferredResult` 등)에도 첫 디스패치에서 정한 프로젝트가 이어진다. 기본값은 `host` 라 안 쓰면 아무것도 달라지지 않는다.
 - 요청 밖(뒤 작업)은 `ProjectContext.runIn(project) { … }` 로만 프로젝트를 정한다. 문맥 없이 `current()` 는 `NoProjectContextException`.
 - 프로젝트마다 한 번 만드는 부품: `ProjectRegistry.scopedFrom(prefix, Props::class.java) { project, props -> … }`.
 
