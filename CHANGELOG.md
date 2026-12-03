@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `skeleton.projects.<id>.datasource` 에 `url` · `connect-timeout` · `statement-timeout` · `min-idle` · `idle-timeout` 추가(모두 비우면 지금처럼 공통 값). 스키마 겹침 검사와 계정 검사는 (DB 서버 url, 스키마) · (서버, 계정) 쌍으로 센다. 프로젝트의 `url` 로 풀 · 마이그레이션이 붙는다.
 - `skeleton.project-routing.mode=host|path`(기본 `host`). `path` 면 `/apps/{id}` 로 프로젝트를 정하고 접두사를 떼어 앱에 넘긴다(`hosts` 는 비워도 됨, 모르는 id 는 `404 COMMON.UNKNOWN_PROJECT`).
 - `/health` 가 프로젝트 풀을 보지 않게 하려면 Boot 표준 `management.health.db.enabled=false`(문서화만, 기본 그대로).
+- `skeleton.project-accounts.verify-on-startup=false` 로 기동 때 계정 검사(= 프로젝트 풀 연결)를 끈다(기본 true, 지금과 같음).
 - 시험: `persistence-jdbc` 에 `postgresTest` 묶음(컨테이너 둘로 한쪽 서버 정지 시험).
 
 ### Cloud Run 기동 확인을 HTTP `/health` 로 — deploy · platform (2026-11-24)

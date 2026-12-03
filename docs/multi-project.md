@@ -34,7 +34,8 @@ skeleton:
 | `pool-max` · `min-idle`(기본 0) · `idle-timeout`(10초 이상) | 풀 크기와 놀던 연결 정리 |
 
 - 스키마 겹침은 **(DB 서버 url, 스키마)** 쌍으로 본다 — 서로 다른 서버면 같은 스키마 이름이어도 된다. 같은 서버에서 계정이 같은 것 · 다른 프로젝트 스키마가 보이는 것을 막는 검사도 같은 서버 안에서만 센다.
-- 한 서버가 멈춰도 다른 서버의 프로젝트 요청은 그대로 성공한다(풀이 프로젝트마다 따로다). 단 기동 때 계정 검사가 모든 프로젝트 풀로 연결하므로 멈춘 서버가 있으면 **기동이 실패한다**.
+- 한 서버가 멈춰도 다른 서버의 프로젝트 요청은 그대로 성공한다(풀이 프로젝트마다 따로다). 단 기동 때 계정 검사가 모든 프로젝트 풀로 연결하므로 멈춘 서버가 있으면 **기동이 실패한다**(끄는 법은 아래).
+- 기동 때 계정 검사(`ProjectAccountsVerifier`)를 끄려면 `skeleton.project-accounts.verify-on-startup=false`(기본 `true` = 지금과 같음). 끄면 기동이 프로젝트 풀을 열지 않는다(풀은 처음 쓸 때 열린다) — 계정 규칙(같은 계정 금지 · 기본 스키마 · 다른 스키마 접근 금지) 검사 전체가 빠지므로 운영자가 따로 보장한다. 마이그레이션(`migration-flyway`)은 따로 프로젝트마다 연결한다. (`skeleton.projects.*` 아래는 프로젝트 id 자리라 키를 거기 두지 않았다.)
 - `/health` 가 프로젝트 풀을 보지 않게 하려면 Boot 표준 `management.health.db.enabled=false`(기본은 지금처럼 프로젝트별 풀을 하나씩 본다). `management.health.db.ignore-routing-data-sources=true` 는 쓰지 않는다 — DataSource 가 라우팅 하나뿐이면 기여자가 비어 기동이 실패한다.
 
 - **프로젝트마다 DB 계정이 필수**다(예외 없음 — 로컬 · 시험도). 아래 "DB 계정" 절. 서버 하나, 프로젝트마다 연결 풀 하나(`persistence-jdbc` 의 `ProjectRoutingDataSource`). 풀은 처음 쓸 때 열고(안 쓰면 연결 0), 최대 `datasource.pool-max`(기본 3), 최소 유지 0. 같은 서버 URL(`spring.datasource.*`)에 프로젝트의 계정으로 붙는다. PostgreSQL 의 기본 스키마는 **계정에 박힌 `search_path`** 이고(풀의 연결 단위 `SET` 에 기대지 않는다), MySQL 은 스키마 = 데이터베이스라 풀이 catalog 를 고른다.
