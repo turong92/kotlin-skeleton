@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Cloud Run CPU 상시 할당 옵션 — deploy/cloudrun (2026-12-03)
+
+`deploy/app.yaml` 의 `cloudrun.cpu_always_allocated: true` 면 `render.sh` 가 `deploy-flags.txt` 에 `--no-cpu-throttling` 을 더한다(요청이 없을 때도 CPU — 떠 있는 시간 내내 요금이 붙는다). 없거나 `false` 면 아무것도 더하지 않아 기존 출력은 그대로다. 불리언이 아니면 종료 코드 2. 설명: `deploy/cloudrun/README.md` · `docs/cloud-run-scale-to-zero.md`.
+
+### CRaC 문서 바로잡기 — native-image (2026-12-03)
+
+`LD_BIND_NOW=1` + `GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX,-AVX2,-AVX512F,-AVX_Fast_Unaligned_Load,-XSAVE,-XSAVEC` 를 체크포인트와 복원 양쪽에 두면 다른 CPU 기종에서 복원된 실측을 4번 항목에 적었다(옛 서술 「살지 않았다」는 AVX-512 만 끈 경우). 체크포인트 직전 예열 · keep-alive 설명과, 배포 환경의 Cloud Run Job 으로 실제 비밀 · DB 로 체크포인트를 찍는 방식(문서만)을 더했다.
+
 ### CRaC 체크포인트 직전 예열 · keep-alive 비우기 — platform (2026-12-03)
 
 `skeleton.crac.warm-up.paths`(공개 읽기 GET 경로 목록, 기본 비어 있음)를 선언하면 `-Pcrac` 로 찍는 체크포인트 직전(`-Dspring.context.checkpoint=onRefresh`, 웹 서버를 열기 전)에 MockMvc 로 그 경로를 `rounds`(기본 3)번 방문한다. `tls-handshake: true` 면 메모리 TLS 핸드셰이크도 한다(기본 꺼짐). 선언이 없으면 아무 일도 하지 않고, `org.crac` 가 클래스패스에 없으면(일반 실행 · 시험 · 네이티브) 빈 자체가 서지 않는다. 방문은 앱의 필터 체인을 타되 원점 관문(`ClientIpFilter`)은 뺀다 — `edge-secret` 모드는 체크포인트 때 비밀을 몰라 403 이다. 끝으로 예열이 JDK 로 연 keep-alive 연결이 닫힐 때까지 기다린다(열린 소켓은 체크포인트를 막는다; `-Dhttp.keepAlive=false` 는 스냅샷에 굳어 복원한 서비스의 keep-alive 도 꺼지므로 쓰지 않는다). 이 스켈레톤으로 만든 다른 앱의 실측: 콜드 첫 요청 1.45s → 0.7s 대. 루트 `build.gradle.kts` 의 `-Pcrac` 는 `spring-test` 도 실행 클래스패스에 올린다. 설정: `docs/config/modules/platform.yml`.

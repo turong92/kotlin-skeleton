@@ -33,6 +33,8 @@ done
 jq -e '(.health // "/health") | tostring | test("^/[A-Za-z0-9/_.~-]*$")' <<<"$DJ" >/dev/null || die "health 는 / 로 시작하는 경로여야 한다"
 # cloudrun.startup_probe — 기동 확인 방식 tcp(기본) · http
 jq -e '(.cloudrun.startup_probe // "tcp") | IN("http", "tcp")' <<<"$DJ" >/dev/null || die "cloudrun.startup_probe 는 http 또는 tcp"
+# cloudrun.cpu_always_allocated — 요청이 없을 때도 CPU 를 준다(--no-cpu-throttling). 없거나 false 면 기본(요청 중에만)
+jq -e '(.cloudrun.cpu_always_allocated // false) | type == "boolean"' <<<"$DJ" >/dev/null || die "cloudrun.cpu_always_allocated 는 true 또는 false"
 
 # 이름 모양 — env 이름은 build-env 를 source 할 때 셸이 읽는다
 bad="$(jq -r '[((.env // {}) | keys[]), ((.cloudrun.build_args // {}) | keys[])] | map(select(test("^[A-Za-z_][A-Za-z0-9_]*$") | not)) | .[]' <<<"$DJ")"
@@ -85,7 +87,8 @@ jq -r --arg sa "$RUNTIME_SA" '
     "--min-instances=\($c.min_instances)", "--max-instances=\($c.max_instances)",
     "--concurrency=\($c.concurrency)", "--timeout=\($c.timeout)", "--cpu-boost",
     "--startup-probe=\($probe),periodSeconds=1,timeoutSeconds=1,failureThreshold=240",
-    "--service-account=\($sa)", "--allow-unauthenticated", "--region=asia-northeast3"' <<<"$DJ" > "$OUT/deploy-flags.txt"
+    "--service-account=\($sa)", "--allow-unauthenticated", "--region=asia-northeast3",
+    (if ($c.cpu_always_allocated // false) then "--no-cpu-throttling" else empty end)' <<<"$DJ" > "$OUT/deploy-flags.txt"
 
 jq -r '.cloudrun.dockerfile' <<<"$DJ" > "$OUT/dockerfile"
 echo "$IMAGE_REPO:$IMAGE_TAG" > "$OUT/image"

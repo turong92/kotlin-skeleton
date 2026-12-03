@@ -66,6 +66,17 @@ yq '.cloudrun.startup_probe = "grpc"' "$FX/app.yaml" > "$TMP/app-badprobe.yaml"
 [ "$(code_of bash "$RENDER" "$TMP/app-badprobe.yaml" "$TMP/badprobe")" = "2" ] || fail "unknown probe kind must fail 2"
 echo "ok render emits http startup probe when declared"
 
+# render emits --no-cpu-throttling only when cloudrun.cpu_always_allocated is true (기본 · false 는 위 expected 가 본다)
+yq '.cloudrun.cpu_always_allocated = true' "$FX/app.yaml" > "$TMP/app-cpu.yaml"
+bash "$RENDER" "$TMP/app-cpu.yaml" "$TMP/cpu" || fail "cpu_always_allocated render (exit $?)"
+grep -qx -- "--no-cpu-throttling" "$TMP/cpu/deploy-flags.txt" || fail "cpu_always_allocated: true 면 --no-cpu-throttling"
+yq '.cloudrun.cpu_always_allocated = false' "$FX/app.yaml" > "$TMP/app-cpu-off.yaml"
+bash "$RENDER" "$TMP/app-cpu-off.yaml" "$TMP/cpu-off" || fail "cpu_always_allocated false render (exit $?)"
+diff -u "$FX/expected/deploy-flags.txt" "$TMP/cpu-off/deploy-flags.txt" || fail "cpu_always_allocated: false 는 기본과 같다"
+yq '.cloudrun.cpu_always_allocated = "yes"' "$FX/app.yaml" > "$TMP/app-cpu-bad.yaml"
+[ "$(code_of bash "$RENDER" "$TMP/app-cpu-bad.yaml" "$TMP/cpu-bad")" = "2" ] || fail "cpu_always_allocated 가 불리언이 아니면 2"
+echo "ok render emits --no-cpu-throttling only when cpu_always_allocated is true"
+
 # render fails 2 without cloudrun block
 [ "$(code_of bash "$RENDER" "$FX/app-nocloudrun.yaml" "$TMP/nocr")" = "2" ] || fail "render fails 2 without cloudrun block"
 echo "ok render fails 2 without cloudrun block"

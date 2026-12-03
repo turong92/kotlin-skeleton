@@ -114,6 +114,7 @@ secrets:
 #   concurrency: 20
 #   timeout: 300s                   # drain 요청 한 번의 상한 — 가장 긴 일감 하나 + 여유
 #   startup_probe: tcp              # 기동 확인 tcp(기본, 포트가 열리면 통과 — 콜드 스타트가 짧다) | http(health 경로 — 미리 뜬 인스턴스의 마무리가 빠르다). docs/cloud-run-scale-to-zero.md 3절
+#   cpu_always_allocated: false     # true 면 요청이 없을 때도 CPU 를 준다(--no-cpu-throttling) — 인스턴스가 떠 있는 시간 내내 CPU 요금이 붙는다. 기본(요청 중에만)이 싸다. docs/cloud-run-scale-to-zero.md
 #   monitoring: {}                  # 빈 값(null)은 꺼짐, {} 는 기본값으로 켬. 있으면 바깥 감시(업타임 + 5xx 경보 → Discord)를 만든다. 값은 선택: uptime_period_minutes: 5 · error_threshold: 5 · error_window_minutes: 5. tfvars 의 discord_webhook_url 필요 (deploy/cloudrun/README.md)
 #   wake:                           # 있으면 Cloud Tasks 큐 + Scheduler 가 생기고 작업 큐가 요청 구동이 된다
 #     schedule: "*/5 * * * *"       # 주기 일과 그물

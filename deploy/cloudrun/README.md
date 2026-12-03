@@ -28,6 +28,10 @@ cloud prod terraform -chdir=deploy/cloudrun plan
 - 처음 한 번 사람이 하는 일: 프로젝트 · 결제 연결, `serviceusage` · `cloudresourcemanager` API 켜기, state 버킷 만들기.
 - 출력의 `github_variables`(kotlin 레포) · `web_github_variables`(react 레포)를 GitHub 레포 변수로 옮긴다.
 
+## CPU 상시 할당 (선택)
+
+기본은 요청을 처리하는 동안에만 CPU 가 붙는다. 선언에 `cloudrun.cpu_always_allocated: true` 를 넣으면 배포 플래그에 `--no-cpu-throttling` 이 붙어 요청이 없을 때도 CPU 를 받는다. 비용이 든다 — 인스턴스가 떠 있는 시간 내내 CPU(와 메모리) 요금이 붙고 요청 중에만 내는 가격표와 다르다(가격은 GCP 문서에서 확인). 응답을 보낸 뒤에도 백그라운드 스레드가 돌아야 할 때(배경 작업 · 큐 소비 · 캐시 데우기)에만 켠다. 없거나 `false` 면 아무 플래그도 붙지 않는다. 최소 인스턴스 0 과 같이 쓰면 요청이 있는 동안만 떠 있으므로 효과가 작다.
+
 ## 바깥 감시 (선택)
 
 Cloud Run 앞단이 앱에 닿기 전에 내는 503(연결 부족 · 인스턴스 포화)은 앱 안의 `alert` 모듈이 못 본다. 선언에 `cloudrun.monitoring:` 을 넣으면 GCP Cloud Monitoring 이 밖에서 보고 Discord 로 알린다. 칸이 없으면 아무것도 만들지 않는다.
