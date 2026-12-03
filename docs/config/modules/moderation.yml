@@ -1,0 +1,12 @@
+# moderation — 신고 접수 · 자동 숨김 · 운영자 처리. 기본 꺼짐. 접두사는 skeleton.moderation. 저장은 moderation-jdbc.
+skeleton:
+  moderation:
+    enabled: false                 # true 면 Moderation · ModerationVisibility 가 선다 (켰는데 moderation-jdbc 가 없으면 기동 실패)
+    auto-hide-threshold: 3         # 세는 신고(서로 다른 신고자)가 이만큼 되면 자동으로 가린다 (1 이상)
+    snapshot-max-length: 2000      # 신고 순간의 글 사본 최대 길이 - 넘으면 자른다
+    queue:
+      default-limit: 50
+      max-limit: 100
+    admin:
+      enabled: false               # true 면 /api/v1/admin/moderation 운영자 경로가 열린다 (꺼져 있으면 404). 권한 moderation.read · .manage - 기본 역할 없음(전권만)
+      base-path: /api/v1/admin/moderation

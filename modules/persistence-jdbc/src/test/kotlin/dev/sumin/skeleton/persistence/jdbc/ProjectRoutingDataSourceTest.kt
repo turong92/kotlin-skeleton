@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.project.NoProjectContextException
 import dev.sumin.skeleton.common.project.Project
 import dev.sumin.skeleton.common.project.ProjectContext
 import dev.sumin.skeleton.common.project.ProjectDatasource
+import java.time.Duration
 import javax.sql.DataSource
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -54,6 +55,18 @@ class ProjectRoutingDataSourceTest {
         // 같은 프로젝트 안의 트랜잭션은 그대로 된다
         ProjectContext.runIn(a) { tx.executeWithoutResult { jdbc.update("insert into u values (3)") } }
         assertThat(ProjectContext.runIn(a) { jdbc.queryForObject("select count(*) from u", Int::class.java) }).isEqualTo(1)
+    }
+
+    @Test
+    fun `a project statement timeout is set on every statement of that project - others and blank stay unlimited`() {
+        fun timeouts() = jdbc.execute { c: java.sql.Connection -> listOf(c.createStatement().queryTimeout, c.prepareStatement("select 1").queryTimeout) }
+        val limited = Project("c", listOf("c.test"), "c", ProjectDatasource(statementTimeout = Duration.ofMillis(1500)), emptyMap())
+        val withLimit = ProjectRoutingDataSource(listOf(a, limited)) { h2() }.also { it.afterPropertiesSet() }
+        val j = JdbcTemplate(withLimit)
+        fun at(p: Project) = ProjectContext.runIn(p) { j.execute { c: java.sql.Connection -> listOf(c.createStatement().queryTimeout, c.prepareStatement("select 1").queryTimeout) } }
+        assertThat(at(limited)).containsExactly(2, 2)   // 초 단위로 올림
+        assertThat(at(a)).containsExactly(0, 0)
+        assertThat(ProjectContext.runIn(a) { timeouts() }).containsExactly(0, 0)
     }
 
     @Test

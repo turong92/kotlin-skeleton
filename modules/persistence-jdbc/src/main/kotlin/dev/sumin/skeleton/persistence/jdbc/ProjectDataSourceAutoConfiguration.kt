@@ -8,6 +8,7 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Conditional
@@ -43,8 +44,13 @@ class ProjectDataSourceAutoConfiguration {
         return ProjectRoutingDataSource(registry.active) { ProjectPools.create(it, details, dialect, environment) }
     }
 
-    /** 프로젝트 모드의 계정 규칙 확인 — 마이그레이션까지 끝난 뒤(모든 싱글턴이 만들어진 직후) 돈다 */
+    /**
+     * 프로젝트 모드의 계정 규칙 확인 — 마이그레이션까지 끝난 뒤(모든 싱글턴이 만들어진 직후) 돈다.
+     * 모든 프로젝트 풀로 연결하므로 멈춘 DB 가 하나라도 있으면 기동이 실패한다 — 기동 때 앱 DB 연결 0 이어야 하면
+     * `skeleton.project-accounts.verify-on-startup=false`(기본 true). 끄면 계정 규칙 검사 전체가 빠진다 — 운영자가 따로 보장한다.
+     */
     @Bean
+    @ConditionalOnProperty(prefix = "skeleton.project-accounts", name = ["verify-on-startup"], havingValue = "true", matchIfMissing = true)
     @ConditionalOnMissingBean(name = ["projectAccountsVerifier"])
     fun projectAccountsVerifier(registry: ProjectRegistry, details: JdbcConnectionDetails, dialects: ObjectProvider<SqlDialect>, dataSource: DataSource): ProjectAccountsVerifier =
         ProjectAccountsVerifier(registry.active, details, dialects.orderedStream().findFirst().orElseThrow { IllegalStateException("No SqlDialect") }.vendor) { dataSource.connection }

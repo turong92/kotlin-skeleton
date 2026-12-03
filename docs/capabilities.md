@@ -138,6 +138,8 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `legal-jdbc` | 약관 · 동의 저장소 — PostgreSQL · MySQL 로 legal 의 저장 포트 둘(동의 사건 · 판 장부)을 구현한다(legal_consents · legal_document_versions, 트리거로 더하기만). | 스타터(apps/api)에 기본 포함 | 동의 저장소, 약관 DB / consent storage, consent repository, legal database | `@skeleton/legal` |
 | `migration` | 마이그레이션 공통 규칙 — DB 를 지우는 설정이 허용 프로필 밖에서 켜지면 시작을 막는 가드(도구 중립). | 스타터(apps/api)에 기본 포함 | 마이그레이션 가드, DB 초기화 방지, 스키마 보호 / migration guard, prevent db wipe, schema safety | — |
 | `migration-flyway` | Flyway 구현 — 로컬 clean 옵트인 · 마이그레이션 파일 이름 규칙(V<UTC 14자리>__snake_case.sql) 검사. | 스타터(apps/api)에 기본 포함 | Flyway, 마이그레이션, DB 스키마 버전, 스키마 변경 / flyway, database migration, schema migration, schema version | — |
+| `moderation` | 신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 대상 상태 또는 미해결 신고가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다(앱 효과는 앱 처리기 한 곳). 앱이 글을 지울 때 forget(kind, id). 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc. | `--modules moderation,moderation-jdbc` | 신고, 자동 숨김, 신고 대기열, 콘텐츠 검수, 가리기 / report content, auto hide, moderation queue, content moderation | `@skeleton/moderation` |
+| `moderation-jdbc` | 신고 · 대상 상태를 DB 에 둔다 (PostgreSQL · MySQL) — 표 둘(moderation_targets · moderation_reports), 대상 행 잠금으로 동시 신고를 직렬화, 열린 신고 부분 인덱스, 상태 변경 일을 job-queue-jdbc 에 넣는다. | `--modules moderation-jdbc` | 신고 저장 / moderation storage | — |
 | `notification` | 알림 계약 · 수신자 해석 · 인메모리 브로커 + 로그인한 사람의 받은편지함 HTTP(/api/v1/notifications: 목록 · 안 읽은 수 · 읽음 · 모두 읽음). 클릭 이동 링크 · 같은 열쇠 묶기 · 종류별 수신 끄기(/preferences, 끌 수 있는 종류는 설정) · 보관 정리(기본 꺼짐) · 커밋 뒤 전달. | `--modules notification` | 알림, 알림 목록, 받은편지함, 안 읽은 알림, 알림 읽음, 알림 보내기, 알림 묶기, 알림 링크, 알림 끄기, 알림 수신 설정, 알림 보관 정리 / notification, inbox, unread, mark as read, publish notification, collapse notifications, notification link, notification retention | `@skeleton/notifications` |
 | `notification-broadcast` | 공지 발송 — 서비스 운영자가 전체 · 역할 · 워크스페이스 · 앱 세그먼트에게 공지를 보낸다(알림함 + 푸시, 즉시 / 예약, 취소, 중간 실패 뒤 이어 보내기, 나에게 테스트, 광고성은 동의 없는 사람 제외, 전달 · 열람 · 푸시 클릭 통계). 받는 사람 묶음마다 기존 publish 를 부른다. 저장은 notification-broadcast-jdbc, 화면은 @skeleton/notifications/admin. | `--modules notification-broadcast,notification-broadcast-jdbc` | 공지 발송, 전체 공지, 공지 푸시, 대량 알림, 예약 발송, 공지 통계, 관심 작품 알림 대상, 특정 사람들에게만 공지 / broadcast, announcement, bulk notification, scheduled send, push to all users, push to followers of an item, notice delivery stats | `@skeleton/notifications` |
 | `notification-broadcast-jdbc` | 공지 · 채널별 전달 숫자를 DB 에 저장하고 단계 작업을 job-queue-jdbc 에 얹는다 (PostgreSQL · MySQL). | `--modules notification-broadcast-jdbc` | 공지 저장, 공지 작업 큐 / broadcast store, broadcast job queue | `@skeleton/notifications` |
@@ -167,7 +169,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `persistence-jdbc` | Spring Data JDBC 의 audit 타임스탬프 콜백과 DB 방언 전략(SqlDialect · SqlDialectVerifier), DB 에 못 닿는 기동 실패를 읽을 수 있는 메시지로 바꾸는 분석기와 첫 연결을 기다리는 선택 기능. | 스타터(apps/api)에 기본 포함 | JDBC, Data JDBC, audit 시각, 생성일 수정일, DB 접근 / jdbc, spring data jdbc, audit timestamps, created at updated at | — |
 | `persistence-jooq` | jOOQ 연결 — audit 리스너 · MySQL UTC Instant 변환기, DDL 파일에서 코드 생성(빌드에 DB 불필요). | `--modules persistence-jooq` | jOOQ, 타입 안전 SQL, 쿼리 빌더 / jooq, type-safe sql, query builder, code generation | — |
 | `persistence-jpa` | JPA 엔티티의 created_at · updated_at 자동 채움과 부분 수정 · fetch graph 도우미. | `--modules persistence-jpa` | JPA, 하이버네이트, 엔티티 audit, ORM / jpa, hibernate, entity audit, orm | — |
-| `platform` | 모든 모듈의 공용 기반 — 표준 응답/에러 봉투 · 전역 예외 처리(필드 오류 FieldValidationException) · 모듈끼리 만나는 계약(AuthorDirectory · AccountErasureListener · 시험 계정을 집계에서 빼는 TestAccountFilter) · trace id · 요청 로깅 · CORS · rate limit · 외부 HTTP 클라이언트 · OpenAPI · 배포 가드 · 한 프로세스에 프로젝트 여럿(skeleton.projects: Host 로 프로젝트 판정 · 프로젝트별 스키마/풀/로그인 설정 · @ProjectApi — docs/multi-project.md). | 스타터(apps/api)에 기본 포함 | 에러 응답, 표준 응답, 예외 처리, 요청 로깅, 트레이스, CORS, 요청 제한, 외부 API 호출, 스웨거, 배포 가드, 프로젝트 여럿, 멀티 프로젝트, 도메인별 서비스 / error response, exception handling, request logging, trace id, cors, rate limit, http client, openapi, swagger, deploy guard, multi project, multi tenant host | `@skeleton/api-client` |
+| `platform` | 모든 모듈의 공용 기반 — 표준 응답/에러 봉투 · 전역 예외 처리(필드 오류 FieldValidationException) · 모듈끼리 만나는 계약(AuthorDirectory · AccountErasureListener · 시험 계정을 집계에서 빼는 TestAccountFilter) · trace id · 요청 로깅 · CORS · rate limit · 외부 HTTP 클라이언트 · OpenAPI · 배포 가드 · 한 프로세스에 프로젝트 여럿(skeleton.projects: Host 또는 /apps/{id} 경로로 프로젝트 판정 · 프로젝트별 DB 서버/스키마/풀/로그인 설정 · @ProjectApi — docs/multi-project.md). | 스타터(apps/api)에 기본 포함 | 에러 응답, 표준 응답, 예외 처리, 요청 로깅, 트레이스, CORS, 요청 제한, 외부 API 호출, 스웨거, 배포 가드, 프로젝트 여럿, 멀티 프로젝트, 도메인별 서비스 / error response, exception handling, request logging, trace id, cors, rate limit, http client, openapi, swagger, deploy guard, multi project, multi tenant host | `@skeleton/api-client` |
 | `point` | 포인트 원장 — 적립(유효기간 선택) · 소멸이 가까운 묶음부터 차감 · 하루 한 번 소멸 · 운영자 조정. 보상 지급기(RewardIssuer, 종류 point)를 내 이벤트가 「포인트 n점」을 줄 수 있고, 같은 지급 건 · 같은 주문을 두 번 처리해도 한 번만 반영되며 잔액보다 큰 차감은 거절된다. 포인트를 쓰는 길은 서버 API(PointWallet.spend)뿐이고 — 만들고 나서 차감하면 실패해도 결과가 나가므로 먼저 잡고(reserve) 만든 뒤 확정(capture)·실패하면 푸는(release) 선택 길도 있다(기본 꺼짐 skeleton.point.reservations.enabled, 버려진 건은 기한 뒤 저절로 풀림) — 내 잔액 · 내역 읽기(/api/v1/points)와 운영 조정(/api/v1/admin/points, 권한 point.manage, 기본 꺼짐 skeleton.point.admin.enabled)이 있다. 저장소는 point-jdbc. | `--modules point` | 포인트, 적립금, 포인트 적립, 포인트 소멸, 포인트 차감, 포인트 조정, 포인트 선점, 포인트 잡아두기 / points, loyalty points, point ledger, reward points, point expiry, point reservation, authorize then capture | `@skeleton/rewards` |
 | `point-jdbc` | 포인트 저장소 — PostgreSQL · MySQL 로 point 의 저장 포트를 구현한다: 계정마다 잔액 한 줄(음수 불가)과 원장 표(적립 묶음의 남은 양 · 차감 · 소멸 · 조정, 같은 출처 키는 한 줄). 같은 계정의 쓰기는 잔액 줄을 잠가 직렬로 돌아 동시 차감이 같은 잔액을 두 번 쓰지 못한다. | `--modules point-jdbc` | 포인트 저장소, 포인트 원장 표 / point storage, point ledger tables | `@skeleton/rewards` |
 | `redis-cache` | 이름 있는 Redis 캐시(TTL · 접두사) · 안정적인 키 생성기 · 캐시 오류 정책(기본 FAIL_OPEN). | `--modules redis-cache` | 캐시, Redis 캐시, 캐싱, 응답 캐시 / cache, redis cache, caching, ttl | — |
@@ -181,6 +183,8 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `reward` | 보상 지급의 허리 — 이벤트가 기록한 지급 건을 일꾼이 쿠폰 · 포인트 지급기로 주고(재시도 · 멱등), 받았어요 알림과 운영자 다시 지급 · 취소까지. | `--modules reward,reward-jdbc` | 보상 지급, 지급 건, 쿠폰 지급, 포인트 지급, 다시 지급, 받았어요 알림 / reward grant, reward issuer, payout worker, retry grant | `@skeleton/rewards` |
 | `reward-jdbc` | 지급 건 저장과 지급 작업을 DB 에 두고 일꾼을 job-queue-jdbc 에 얹는다 (PostgreSQL · MySQL). | `--modules reward-jdbc` | 지급 건 저장, 지급 작업 큐 / reward grant store, reward job | `@skeleton/rewards` |
 | `scheduler` | 어노테이션 기반 스케줄러 — 실행 가드 · 락 매니저 · 실패 핸들러(기본 락은 no-op, 단일 인스턴스용). mode=external 이면 타이머 없이 밖의 스케줄러(Cloud Scheduler)가 작업마다 POST /internal/scheduler/run/{taskId} 로 부른다. | `--modules scheduler` | 스케줄러, 정기 작업, 크론, 주기 실행, 배치, 외부 스케줄러 / scheduler, cron, scheduled job, periodic task, batch, cloud scheduler | — |
+| `screening` | 글을 올리기 전 사전 검사 — 종류(앱이 정함)별 말 사전을 DB 에 두고 메모리 사전으로 검사한다(공백 · 구두점 · 자모 쪼개기 · 영문 · 숫자 우회 표기를 정규화해서 본다). 사전을 고친 뒤 reload() 를 부르면 새 사전, 일별 횟수와 거절 기록(최신순 키셋 커서)을 남기고, 운영자 경로(권한 · 운영 기록 포함)로 사전 · 통계 · 거절 기록을 본다. 저장은 screening-jdbc. | `--modules screening,screening-jdbc` | 금칙어, 욕설 필터, 비속어 필터, 글 검사, 사전 검사, 거절 기록 / profanity filter, banned words, content screening, word blocklist | `@skeleton/screening` |
+| `screening-jdbc` | 사전 · 일별 횟수 · 거절 기록을 DB 에 둔다 (PostgreSQL · MySQL) — 표 셋(screening_terms · screening_stats · screening_rejections), 횟수는 없으면 0 으로 넣고 올려서 겹쳐도 잃지 않고, 거절 목록은 (created_at desc, id desc) 인덱스를 타는 키셋, 사전 변경과 운영 기록은 한 트랜잭션. | `--modules screening-jdbc` | 금칙어 저장, 거절 기록 저장 / blocklist storage, screening store | — |
 | `search` | DB 전문 검색 — 다른 모듈이 밀어 넣은 문서(상품 · 노트 …)를 한국어 2글자 조각으로 찾는다(PostgreSQL tsvector · MySQL ngram, 확장 설치 없음). 질의(쪽 · 종류 · 범위 · 정렬 · 하이라이트 위치) · 주인 문서 가리기 · 재색인 작업 · 탈퇴. 밀어 넣기 포트는 platform 의 SearchIndexer 라 다른 모듈이 search 를 모른다. | `--modules search,search-jdbc` | 검색, 전문 검색, 한국어 검색, 부분 일치, 하이라이트, 재색인 / search, full-text search, korean search, ngram, highlight, reindex | `@skeleton/search` |
 | `search-jdbc` | 검색 색인을 DB 에 둔다 (PostgreSQL tsvector + GIN · MySQL ngram FULLTEXT) — 쓰기는 호출자 트랜잭션에 합류, 재색인은 job-queue-jdbc 작업. MySQL 마이그레이션이 불용어를 꺼서 영어 조각이 빠지지 않게 한다. | `--modules search-jdbc` | 검색 저장소, 검색 색인 DB / search storage, search index database | — |
 | `storage` | 저장소 계약(ObjectStorage · PresignedStorage) · 파일 크기/확장자/content-type 검증 + 브라우저 직접 업로드 HTTP(/api/v1/storage: presign · 멀티파트 · 올림 완료 검사 /complete) · 매직 바이트 판정 · 검사기(UploadInspector) 확장 지점 · 버려진 회원 업로드 정리(기본 꺼짐, UploadedKeyUsage 로 쓰이는 파일 보호). | `--modules storage,storage-s3` | 파일 업로드, 이미지 업로드, 첨부파일, 프리사인, 파일 검증 / file upload, image upload, attachment, presigned url, multipart upload | `@skeleton/storage` |
@@ -1238,6 +1242,35 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - Flyway 기본값을 바꾸지 않는다 — out-of-order 같은 선택은 앱 yml 의 명시적 override
 - 키워드: Flyway, 마이그레이션, DB 스키마 버전, 스키마 변경 / flyway, database migration, schema migration, schema version
 
+### `moderation` — 신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 대상 상태 또는 미해결 신고가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다(앱 효과는 앱 처리기 한 곳). 앱이 글을 지울 때 forget(kind, id). 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc.
+
+- 종류 · 상태: module · experimental — 위치 `modules/moderation`
+- 켜는 법: `--modules moderation,moderation-jdbc`
+- 의존 한 줄: `implementation(project(":modules:moderation"))`
+- 자동으로 따라온다: `json`
+- 함께 골라야 한다: `moderation-jdbc`
+- 설정 접두사 `skeleton.moderation` — 키와 기본값 `docs/config/modules/moderation.yml`
+- HTTP 경로: `/api/v1/admin/moderation`
+- 문서: `docs/modules/moderation.md`
+- 짝 프런트(react-skeleton): 항목 `moderation` · 패키지 `@skeleton/moderation` · 조각 `--packages moderation`
+- 쓰지 않는 경우:
+  - moderation 은 저장소를 모른다 — moderation-jdbc 를 같이 고른다
+  - 꺼짐이 기본이다 — skeleton.moderation.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다
+  - moderation.changed 일의 처리기는 이 모듈에 없다 — 앱이 JobHandler 로 둔다
+  - 운영자 화면은 없다 — 운영자 경로를 부른다
+- 키워드: 신고, 자동 숨김, 신고 대기열, 콘텐츠 검수, 가리기 / report content, auto hide, moderation queue, content moderation
+
+### `moderation-jdbc` — 신고 · 대상 상태를 DB 에 둔다 (PostgreSQL · MySQL) — 표 둘(moderation_targets · moderation_reports), 대상 행 잠금으로 동시 신고를 직렬화, 열린 신고 부분 인덱스, 상태 변경 일을 job-queue-jdbc 에 넣는다.
+
+- 종류 · 상태: module · experimental — 위치 `modules/moderation-jdbc`
+- 켜는 법: `--modules moderation-jdbc`
+- 의존 한 줄: `implementation(project(":modules:moderation-jdbc"))`
+- 자동으로 따라온다: `json`, `moderation`
+- 문서: `docs/modules/moderation-jdbc.md`
+- 쓰지 않는 경우:
+  - DataSource · db-* 모듈 · job-queue-jdbc 와 이 모듈의 마이그레이션이 적용된 스키마가 필요하다
+- 키워드: 신고 저장 / moderation storage
+
 ### `notification` — 알림 계약 · 수신자 해석 · 인메모리 브로커 + 로그인한 사람의 받은편지함 HTTP(/api/v1/notifications: 목록 · 안 읽은 수 · 읽음 · 모두 읽음). 클릭 이동 링크 · 같은 열쇠 묶기 · 종류별 수신 끄기(/preferences, 끌 수 있는 종류는 설정) · 보관 정리(기본 꺼짐) · 커밋 뒤 전달.
 
 - 종류 · 상태: module · stable — 위치 `modules/notification`
@@ -1677,7 +1710,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - JPA 스타터와 DataSource 가 필요하다
 - 키워드: JPA, 하이버네이트, 엔티티 audit, ORM / jpa, hibernate, entity audit, orm
 
-### `platform` — 모든 모듈의 공용 기반 — 표준 응답/에러 봉투 · 전역 예외 처리(필드 오류 FieldValidationException) · 모듈끼리 만나는 계약(AuthorDirectory · AccountErasureListener · 시험 계정을 집계에서 빼는 TestAccountFilter) · trace id · 요청 로깅 · CORS · rate limit · 외부 HTTP 클라이언트 · OpenAPI · 배포 가드 · 한 프로세스에 프로젝트 여럿(skeleton.projects: Host 로 프로젝트 판정 · 프로젝트별 스키마/풀/로그인 설정 · @ProjectApi — docs/multi-project.md).
+### `platform` — 모든 모듈의 공용 기반 — 표준 응답/에러 봉투 · 전역 예외 처리(필드 오류 FieldValidationException) · 모듈끼리 만나는 계약(AuthorDirectory · AccountErasureListener · 시험 계정을 집계에서 빼는 TestAccountFilter) · trace id · 요청 로깅 · CORS · rate limit · 외부 HTTP 클라이언트 · OpenAPI · 배포 가드 · 한 프로세스에 프로젝트 여럿(skeleton.projects: Host 또는 /apps/{id} 경로로 프로젝트 판정 · 프로젝트별 DB 서버/스키마/풀/로그인 설정 · @ProjectApi — docs/multi-project.md).
 
 - 종류 · 상태: module · stable — 위치 `modules/platform`
 - 켜는 법: 스타터(apps/api)에 기본 포함
@@ -1877,6 +1910,34 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - 여러 인스턴스에서 한 번만 돌리려면 redis-lock 같은 락 매니저로 바꾼다
   - 재시도 · 영속 큐가 아니다(job-queue-jdbc)
 - 키워드: 스케줄러, 정기 작업, 크론, 주기 실행, 배치, 외부 스케줄러 / scheduler, cron, scheduled job, periodic task, batch, cloud scheduler
+
+### `screening` — 글을 올리기 전 사전 검사 — 종류(앱이 정함)별 말 사전을 DB 에 두고 메모리 사전으로 검사한다(공백 · 구두점 · 자모 쪼개기 · 영문 · 숫자 우회 표기를 정규화해서 본다). 사전을 고친 뒤 reload() 를 부르면 새 사전, 일별 횟수와 거절 기록(최신순 키셋 커서)을 남기고, 운영자 경로(권한 · 운영 기록 포함)로 사전 · 통계 · 거절 기록을 본다. 저장은 screening-jdbc.
+
+- 종류 · 상태: module · experimental — 위치 `modules/screening`
+- 켜는 법: `--modules screening,screening-jdbc`
+- 의존 한 줄: `implementation(project(":modules:screening"))`
+- 함께 골라야 한다: `screening-jdbc`
+- 설정 접두사 `skeleton.screening` — 키와 기본값 `docs/config/modules/screening.yml`
+- HTTP 경로: `/api/v1/admin/screening`
+- 문서: `docs/modules/screening.md`
+- 짝 프런트(react-skeleton): 항목 `screening` · 패키지 `@skeleton/screening` · 조각 `--packages screening`
+- 쓰지 않는 경우:
+  - screening 은 저장소를 모른다 — screening-jdbc 를 같이 고른다
+  - 꺼짐이 기본이다 — skeleton.screening.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다
+  - 말 사전 맞추기일 뿐이다 — 문맥 · 의미를 읽는 필터가 아니다(사전에 없는 말은 지나간다)
+  - 운영자 화면은 없다 — 운영자 경로(권한 screening.read · .manage, 기본 역할 없음)를 부른다
+- 키워드: 금칙어, 욕설 필터, 비속어 필터, 글 검사, 사전 검사, 거절 기록 / profanity filter, banned words, content screening, word blocklist
+
+### `screening-jdbc` — 사전 · 일별 횟수 · 거절 기록을 DB 에 둔다 (PostgreSQL · MySQL) — 표 셋(screening_terms · screening_stats · screening_rejections), 횟수는 없으면 0 으로 넣고 올려서 겹쳐도 잃지 않고, 거절 목록은 (created_at desc, id desc) 인덱스를 타는 키셋, 사전 변경과 운영 기록은 한 트랜잭션.
+
+- 종류 · 상태: module · experimental — 위치 `modules/screening-jdbc`
+- 켜는 법: `--modules screening-jdbc`
+- 의존 한 줄: `implementation(project(":modules:screening-jdbc"))`
+- 자동으로 따라온다: `screening`
+- 문서: `docs/modules/screening-jdbc.md`
+- 쓰지 않는 경우:
+  - DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다
+- 키워드: 금칙어 저장, 거절 기록 저장 / blocklist storage, screening store
 
 ### `search` — DB 전문 검색 — 다른 모듈이 밀어 넣은 문서(상품 · 노트 …)를 한국어 2글자 조각으로 찾는다(PostgreSQL tsvector · MySQL ngram, 확장 설치 없음). 질의(쪽 · 종류 · 범위 · 정렬 · 하이라이트 위치) · 주인 문서 가리기 · 재색인 작업 · 탈퇴. 밀어 넣기 포트는 platform 의 SearchIndexer 라 다른 모듈이 search 를 모른다.
 
@@ -2192,7 +2253,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 
 - 종류 · 상태: app · stable — 위치 `apps/workbench`
 - 켜는 법: `--with-workbench`
-- 자동으로 따라온다: `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `job-queue-wake-cloudtasks`, `json`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
+- 자동으로 따라온다: `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `screening`, `screening-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `job-queue-wake-cloudtasks`, `json`, `moderation`, `moderation-jdbc`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
 - HTTP 경로: `/api/v1`, `/api/v1/examples`, `/api/v1/skeleton`, `/api/v1/skeleton/enums`, `/api/v1/skeleton/json`, `/api/v1/skeleton/payments`, `/api/v1/skeleton/polymorphic/contents`
 - 문서: `docs/minimal-composition.md`, `docs/modules/README.md`
 - 짝 프런트(react-skeleton): 항목 `app-workbench` · 조각 `--with-workbench`

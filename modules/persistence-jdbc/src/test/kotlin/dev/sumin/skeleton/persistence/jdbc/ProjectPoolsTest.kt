@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariDataSource
 import dev.sumin.skeleton.common.project.Project
 import dev.sumin.skeleton.common.project.ProjectDatasource
 import java.sql.ResultSet
+import java.time.Duration
 import java.time.Instant
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -43,6 +44,28 @@ class ProjectPoolsTest {
         assertThat(own.username).isEqualTo("proj_a_user")
         assertThat(own.password).isEqualTo("own-pw")
         assertThat(own.maximumPoolSize).isEqualTo(5)
+    }
+
+    @Test
+    fun `a project may use its own database server, connect wait, idle pool and idle timeout - blank keeps the common value`() {
+        val env = MockEnvironment()
+            .withProperty("spring.datasource.hikari.connection-timeout", "7000")
+            .withProperty("spring.datasource.hikari.idle-timeout", "120000")
+        val own = pool(
+            project(ProjectDatasource("u", "p", 4, "jdbc:postgresql://other:5432/app", Duration.ofMillis(500), Duration.ofSeconds(5), 1, Duration.ofSeconds(30))),
+            Dialect("postgresql"), env,
+        )
+        assertThat(own.jdbcUrl).isEqualTo("jdbc:postgresql://other:5432/app")
+        assertThat(own.connectionTimeout).isEqualTo(500)
+        assertThat(own.minimumIdle).isEqualTo(1)
+        assertThat(own.idleTimeout).isEqualTo(30_000)
+        assertThat(own.maximumPoolSize).isEqualTo(4)
+
+        val plain = pool(project(), Dialect("postgresql"), env)
+        assertThat(plain.jdbcUrl).isEqualTo("jdbc:postgresql://localhost:1/app")
+        assertThat(plain.connectionTimeout).isEqualTo(7000)
+        assertThat(plain.idleTimeout).isEqualTo(120_000)
+        assertThat(plain.minimumIdle).isZero()
     }
 
     @Test
