@@ -33,7 +33,7 @@ done
 jq -e '(.health // "/health") | tostring | test("^/[A-Za-z0-9/_.~-]*$")' <<<"$DJ" >/dev/null || die "health 는 / 로 시작하는 경로여야 한다"
 # cloudrun.startup_probe — 기동 확인 방식 tcp(기본) · http
 jq -e '(.cloudrun.startup_probe // "tcp") | IN("http", "tcp")' <<<"$DJ" >/dev/null || die "cloudrun.startup_probe 는 http 또는 tcp"
-# cloudrun.cpu_always_allocated — 요청이 없을 때도 CPU 를 준다(--no-cpu-throttling). 없거나 false 면 기본(요청 중에만)
+# cloudrun.cpu_always_allocated — true 면 요청이 없을 때도 CPU(--no-cpu-throttling), 없거나 false 면 요청 중에만(--cpu-throttling). 둘 다 늘 명시한다: gcloud run deploy 는 빠진 플래그를 이전 리비전 값으로 유지한다
 jq -e '(.cloudrun.cpu_always_allocated // false) | type == "boolean"' <<<"$DJ" >/dev/null || die "cloudrun.cpu_always_allocated 는 true 또는 false"
 
 # 이름 모양 — env 이름은 build-env 를 source 할 때 셸이 읽는다
@@ -88,7 +88,7 @@ jq -r --arg sa "$RUNTIME_SA" '
     "--concurrency=\($c.concurrency)", "--timeout=\($c.timeout)", "--cpu-boost",
     "--startup-probe=\($probe),periodSeconds=1,timeoutSeconds=1,failureThreshold=240",
     "--service-account=\($sa)", "--allow-unauthenticated", "--region=asia-northeast3",
-    (if ($c.cpu_always_allocated // false) then "--no-cpu-throttling" else empty end)' <<<"$DJ" > "$OUT/deploy-flags.txt"
+    (if ($c.cpu_always_allocated // false) then "--no-cpu-throttling" else "--cpu-throttling" end)' <<<"$DJ" > "$OUT/deploy-flags.txt"
 
 jq -r '.cloudrun.dockerfile' <<<"$DJ" > "$OUT/dockerfile"
 echo "$IMAGE_REPO:$IMAGE_TAG" > "$OUT/image"

@@ -10,3 +10,4 @@
 --service-account=acme-run@acme-proj.iam.gserviceaccount.com
 --allow-unauthenticated
 --region=asia-northeast3
+--cpu-throttling

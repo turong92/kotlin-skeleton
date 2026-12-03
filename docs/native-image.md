@@ -186,7 +186,6 @@ Flyway 는 기동 때 `Unable to scan location: /db/migration/postgresql (unsupp
 8. 이 JDK 이미지는 Ubuntu 22.04 라 apt ffmpeg 가 4.4 다 — `Dockerfile.crac` 는 `FFMPEG=1` 일 때 정적 ffmpeg 7.1 을 넣는다.
 9. **체크포인트는 복원할 곳과 같은 CPU · 메모리로 찍는다.** JVM 이 기동 때 정하는 값(힙 최대 = 메모리의 25%, GC 스레드 수, 활성 CPU 수)이 체크포인트에 굳어 복원 JVM 이 그대로 쓴다. 큰 빌드 기계(예 8 CPU · 32GB)에서 제한 없이 찍으면 1Gi 컨테이너에 힙 최대 약 8GB 가 굳어, 메모리가 차면 GC 대신 컨테이너가 메모리 초과로 죽을 수 있다(이 스켈레톤으로 만든 다른 앱의 Cloud Run 배포에서 발견, 2026-12-02). `CRAC_DOCKER_ARGS="--cpus=1 --memory=1g"` 처럼 복원 컨테이너 크기를 주고, 힙 비율은 `-XX:MaxRAMPercentage` 로 정한다.
 
-
 **체크포인트 직전 예열과 keep-alive**: 체크포인트 전에 한 번도 안 돈 코드는 복원 뒤 첫 요청이 느리다. 앱이 `skeleton.crac.warm-up.paths`(공개 읽기 GET 경로)를 선언하면 `modules/platform` 이 `-Pcrac` 빌드의 체크포인트 직전에 그 경로를 MockMvc 로 돈다(`rounds` 기본 3, `tls-handshake: true` 면 메모리 TLS 핸드셰이크도). 기본은 꺼짐 — 선언이 없으면 아무 일도 안 한다. 원점 관문 필터(`ClientIpFilter`)는 건너뛴다(체크포인트 때 비밀을 몰라 `edge-secret` 모드는 403). 예열이 JDK 로 연 keep-alive 연결은 닫힐 때까지 기다린 뒤(`Keep-Alive-Timer` 스레드가 사라질 때, 상한 60초) 체크포인트가 찍힌다 — 열린 소켓은 체크포인트를 막는다. `-Dhttp.keepAlive=false` 는 쓰지 않는다: JDK 가 처음 쓸 때 static 으로 읽어 스냅샷에 굳으므로 복원한 서비스도 keep-alive 없이 돈다. 이 스켈레톤으로 만든 다른 앱의 실측: 콜드 첫 요청 평균 1.45s → 0.66~0.77s. 예열 경로에는 메모리 캐시 · 비밀을 읽는 lazy 를 두지 않는다(채워진 것이 이미지에 굳는다). 설정: `docs/config/modules/platform.yml`.
 
 **Cloud Run Job 에서 실제 비밀 · DB 로 체크포인트를 찍는 방식 (이 스켈레톤으로 만든 다른 앱의 실측, 2026-12-02)**

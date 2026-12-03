@@ -35,7 +35,7 @@ object CheckpointWarmUp {
     /** 선언한 것이 없으면 아무 일도 하지 않는다 */
     fun beforeCheckpoint(context: ApplicationContext, properties: CheckpointWarmUpProperties, drainLimit: Duration = Duration.ofSeconds(60)) {
         if (!properties.enabled) return
-        if (properties.tlsHandshake) step("tls") { tlsHandshake() }
+        if (properties.tlsHandshake) step("tls") { check(tlsHandshake()) { "the in-memory TLS handshake did not finish" } }
         if (properties.paths.isNotEmpty()) {
             if (context is WebApplicationContext && ClassUtils.isPresent("org.springframework.test.web.servlet.MockMvc", context.classLoader)) {
                 step("mvc") {
@@ -119,8 +119,14 @@ object CheckpointWarmUp {
         try {
             block()
             log.info("checkpoint warm-up {}: {}ms", name, (System.nanoTime() - start) / 1_000_000)
-        } catch (ex: Exception) {   // LinkageError · VirtualMachineError 는 잡지 않는다 — 초기화에 실패한 클래스가 이미지에 굳으면 복원한 모든 인스턴스가 NoClassDefFoundError 를 낸다
+        } catch (ex: Exception) {
+            rethrowFatal(ex)   // 원인 사슬에 LinkageError · VirtualMachineError 가 있으면 삼키지 않는다 — 초기화에 실패한 클래스가 이미지에 굳으면 복원한 모든 인스턴스가 NoClassDefFoundError 를 낸다
             log.warn("checkpoint warm-up {} failed, the first request pays for it", name, ex)
         }
     }
+}
+
+/** 원인 사슬(예: DispatcherServlet 이 핸들러의 Throwable 을 ServletException 으로 감싼 것)에서 초기화 실패 · 메모리 부족을 찾아 다시 던진다 */
+internal fun rethrowFatal(thrown: Throwable?) {
+    generateSequence(thrown) { it.cause?.takeIf { cause -> cause !== it } }.take(20).forEach { if (it is LinkageError || it is VirtualMachineError) throw it }
 }
