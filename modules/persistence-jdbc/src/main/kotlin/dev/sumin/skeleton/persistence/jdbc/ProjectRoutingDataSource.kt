@@ -5,6 +5,7 @@ import dev.sumin.skeleton.common.project.ProjectContext
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.sql.Connection
+import java.sql.Statement
 import javax.sql.DataSource
 import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource
 
@@ -28,13 +29,17 @@ class ProjectRoutingDataSource(projects: List<Project>, poolFor: (Project) -> Da
 
     private fun bound(connection: Connection): Connection {
         val owner = ProjectContext.current().id
+        val statementTimeout = ProjectContext.current().datasource.statementTimeout?.let { maxOf(1, Math.ceilDiv(it.toMillis(), 1000L).toInt()) }
         return Proxy.newProxyInstance(Connection::class.java.classLoader, arrayOf(Connection::class.java)) { _, method, args ->
             if (method.name in STATEMENT_FACTORIES) {
                 val now = ProjectContext.currentOrNull()?.id
                 check(now == owner) { "This connection belongs to project '$owner', but the code is running in project '${now ?: "(none)"}' — a project cannot change inside a transaction." }
             }
             try {
-                method.invoke(connection, *(args ?: emptyArray()))
+                val result = method.invoke(connection, *(args ?: emptyArray()))
+                // 프로젝트의 문장 제한 시간 — 풀(Hikari)에는 없어서 문장마다 건다 (PgBouncer 트랜잭션 모드는 세션 SET 을 못 따라간다)
+                if (result is Statement) statementTimeout?.let { result.queryTimeout = it }
+                result
             } catch (e: InvocationTargetException) {
                 throw e.targetException
             }

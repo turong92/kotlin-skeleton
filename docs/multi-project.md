@@ -8,7 +8,7 @@ skeleton:
     acme:
       hosts: [example.com, api.example.com]   # 요청의 Host 로 프로젝트를 정한다 (ForwardedHeaderFilter 가 푼 뒤)
       schema: acme                          # DB 스키마 (MySQL 은 데이터베이스) — 프로젝트마다 하나
-      datasource: { username: acme, password: ${ACME_DB_PASSWORD}, pool-max: 3 }   # 선택. 비우면 공통 spring.datasource.*
+      datasource: { username: acme, password: ${ACME_DB_PASSWORD}, pool-max: 3 }   # 선택. 비우면 공통 spring.datasource.* (url · 시간 제한 · 풀 설정은 아래 "프로젝트마다 DB 서버")
       config:                                  # skeleton.* 아래 키 — 공통 값 위에 덮어 같은 properties 클래스로 바인딩한다
         auth.jwt.secret: ${ACME_JWT_SECRET}
         account.mail.brand: Acme
@@ -16,10 +16,27 @@ skeleton:
 
 - 모르는 Host → `421 COMMON.UNKNOWN_HOST`. `/health` · `/info` 는 프로젝트 없이 지나간다(헬스체크는 `localhost` 로 온다).
 - 같은 Host 를 두 프로젝트가 쓰거나 스키마가 겹치면 기동 실패.
+- **판정 방식** `skeleton.project-routing.mode`: `host`(기본, 위 그대로) 또는 `path`. `path` 면 요청 경로 `/apps/{id}/…` 의 id 가 프로젝트이고, 접두사 `/apps/{id}` 는 떼어 앱에는 그 뒤 경로(`/api/v1/x`)가 닿는다(요청 URI · 서블릿 경로 모두). 모르는 id · `/apps/` 가 아닌 경로는 `404 COMMON.UNKNOWN_PROJECT`, 닫힌 프로젝트는 503, `/health` · `/info` 는 그대로 지나간다. `hosts` 는 비워도 된다(적으면 모양 · 겹침 검사는 한다). 퍼센트 인코딩된 접두사(`/%61pps`)도 같은 규칙으로 읽는다. 기본값은 `host` 라 안 쓰면 아무것도 달라지지 않는다.
 - 요청 밖(뒤 작업)은 `ProjectContext.runIn(project) { … }` 로만 프로젝트를 정한다. 문맥 없이 `current()` 는 `NoProjectContextException`.
 - 프로젝트마다 한 번 만드는 부품: `ProjectRegistry.scopedFrom(prefix, Props::class.java) { project, props -> … }`.
 
 ## DB (프로젝트마다 스키마)
+
+### 프로젝트마다 DB 서버 · 시간 제한 · 풀
+
+`datasource` 에 더 줄 수 있는 키 — 모두 선택이고 **비우면 지금처럼 공통 값**이다.
+
+| 키 | 뜻 |
+|---|---|
+| `url` | 그 프로젝트만 다른 DB 서버에 붙는다(`jdbc:` 로 시작, 공통과 같은 방언). 마이그레이션 · 계정 검사도 이 서버로 간다 |
+| `connect-timeout` | 풀이 연결을 기다리는 시간(250ms 이상). 서버가 멈춘 프로젝트가 요청을 오래 붙잡지 않게 짧게 줄 수 있다 |
+| `statement-timeout` | 문장 하나의 제한. 풀이 내주는 연결의 문장마다 쿼리 제한(초 단위로 올림)을 건다 — 세션 `SET` 이 아니라 PgBouncer 트랜잭션 모드와 부딪히지 않는다 |
+| `pool-max` · `min-idle`(기본 0) · `idle-timeout`(10초 이상) | 풀 크기와 놀던 연결 정리 |
+
+- 스키마 겹침은 **(DB 서버 url, 스키마)** 쌍으로 본다 — 서로 다른 서버면 같은 스키마 이름이어도 된다. 같은 서버에서 계정이 같은 것 · 다른 프로젝트 스키마가 보이는 것을 막는 검사도 같은 서버 안에서만 센다.
+- 한 서버가 멈춰도 다른 서버의 프로젝트 요청은 그대로 성공한다(풀이 프로젝트마다 따로다). 단 기동 때 계정 검사가 모든 프로젝트 풀로 연결하므로 멈춘 서버가 있으면 **기동이 실패한다**(끄는 법은 아래).
+- 기동 때 계정 검사(`ProjectAccountsVerifier`)를 끄려면 `skeleton.project-accounts.verify-on-startup=false`(기본 `true` = 지금과 같음). 끄면 기동이 프로젝트 풀을 열지 않는다(풀은 처음 쓸 때 열린다) — 계정 규칙(같은 계정 금지 · 기본 스키마 · 다른 스키마 접근 금지) 검사 전체가 빠지므로 운영자가 따로 보장한다. 마이그레이션(`migration-flyway`)은 따로 프로젝트마다 연결한다. (`skeleton.projects.*` 아래는 프로젝트 id 자리라 키를 거기 두지 않았다.)
+- `/health` 가 프로젝트 풀을 보지 않게 하려면 Boot 표준 `management.health.db.enabled=false`(기본은 지금처럼 프로젝트별 풀을 하나씩 본다). `management.health.db.ignore-routing-data-sources=true` 는 쓰지 않는다 — DataSource 가 라우팅 하나뿐이면 기여자가 비어 기동이 실패한다.
 
 - **프로젝트마다 DB 계정이 필수**다(예외 없음 — 로컬 · 시험도). 아래 "DB 계정" 절. 서버 하나, 프로젝트마다 연결 풀 하나(`persistence-jdbc` 의 `ProjectRoutingDataSource`). 풀은 처음 쓸 때 열고(안 쓰면 연결 0), 최대 `datasource.pool-max`(기본 3), 최소 유지 0. 같은 서버 URL(`spring.datasource.*`)에 프로젝트의 계정으로 붙는다. PostgreSQL 의 기본 스키마는 **계정에 박힌 `search_path`** 이고(풀의 연결 단위 `SET` 에 기대지 않는다), MySQL 은 스키마 = 데이터베이스라 풀이 catalog 를 고른다.
 - **프로젝트 문맥 없이 연결을 꺼내면 예외**(`NoProjectContextException`) — 기본 스키마로 가지 않는다. 트랜잭션이 열린 뒤 프로젝트가 바뀌면 문장을 만들 때 예외.
