@@ -28,7 +28,7 @@
 | 부팅에 필요한 것 | 켰을 때: 저장소 `ScreeningStore`(`screening-jdbc` 가 낸다). 없으면 무엇을 얹을지 말하고 기동에 실패한다. 운영자 경로는 `OperatorAccess`(`platform`)가 판정하고 `OperatorAuditLog` 가 있으면 기록한다. |
 | 교체 지점 | `ScreeningStore`, `Screening`, `ScreeningAdminController`, `screeningPermissionDeclaration` |
 | 마이그레이션 | 없음 (스키마는 `screening-jdbc`) |
-| 프론트 짝 | 없음 |
+| 프론트 짝 | `@skeleton/screening` |
 | 테스트 | `modules/screening/src/test` |
 
 [모듈 색인](README.md) · [최소 구성 가이드](../minimal-composition.md)

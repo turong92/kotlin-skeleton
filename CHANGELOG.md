@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 스켈레톤 묶음 리뷰 반영 — platform · moderation · moderation-jdbc (2026-12-04)
+
+- 경로 모드(`skeleton.project-routing.mode=path`): 정규형이 아닌 경로(`//` · `/./` · `/../` · 접두사 마디의 `;`)는 `400 COMMON.INVALID_PATH`, 접두사는 정확히 `/apps/{id}`, 서블릿 경로 · pathInfo 는 한 곳에서 만든다. 비동기 재디스패치에서 404 가 나던 것을 첫 디스패치의 프로젝트를 이어 받게 고침.
+- moderation: `dismiss` 가 운영자가 가린 대상을 되살리지 않고, 되살릴 때 옛 신고를 다시 세지 않는다(`countSince`). `moderation.changed` 일은 대상 상태뿐 아니라 **미해결 신고 집합이 바뀔 때**(첫 신고 접수 · 인정/기각으로 닫음)도 넣는다. 새 `Moderation.forget(kind, id)`(앱이 글을 영구 삭제할 때). `ModerationStore` 에 `openReportExists` · `forget` 이 더해지고 `insertReport` 는 Boolean 을 돌려준다.
+- moderation-jdbc: 신고 · 문턱 조회를 잠금 읽기(`for share`)로(MySQL REPEATABLE READ 의 바깥 트랜잭션에서 중복 · 문턱을 놓치던 것), 중복 키는 `accepted=false`. MySQL `V20261204010000__moderation.sql`(아직 main 에 없는 파일)의 종류 · id · 신고자 열을 `utf8mb4_bin` 으로 — `migrations.lock` 의 그 파일 해시를 `--rewrite` 로 갱신.
+- 카탈로그: moderation · screening 의 화면 짝을 `@skeleton/moderation` · `@skeleton/screening` 으로.
+
 ### 프로젝트 모드를 넓힘 — 프로젝트마다 DB 서버 · 시간 제한 · 풀, 경로로 판정 — platform · persistence-jdbc · migration-flyway (2026-12-04)
 
 - `skeleton.projects.<id>.datasource` 에 `url` · `connect-timeout` · `statement-timeout` · `min-idle` · `idle-timeout` 추가(모두 비우면 지금처럼 공통 값). 스키마 겹침 검사와 계정 검사는 (DB 서버 url, 스키마) · (서버, 계정) 쌍으로 센다. 프로젝트의 `url` 로 풀 · 마이그레이션이 붙는다.

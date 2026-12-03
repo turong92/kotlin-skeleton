@@ -39,13 +39,13 @@ class ModerationDbTest {
         val id = newId()
         assertEquals(ModerationStatus.OPEN, moderation.report(kind(), id, "a", "spam", snapshot = "hello").status)
         assertEquals(ModerationStatus.OPEN, moderation.report(kind(), id, "b", "spam").status)
-        assertEquals(0, jobs(id))
+        assertEquals(1, jobs(id), "the first open report is a change of the open-report set")
 
         assertEquals(ModerationStatus.HIDDEN, moderation.report(kind(), id, "c", "abuse").status)
 
         assertEquals(setOf(id), visibility.hidden(kind(), listOf(id, "nope")))
         assertEquals(HiddenBy.AUTO, moderation.find(kind(), id)!!.hiddenBy)
-        assertEquals(1, jobs(id))
+        assertEquals(2, jobs(id), "one for the first report, one for the hide - not one per report")
     }
 
     @Test
@@ -73,7 +73,7 @@ class ModerationDbTest {
 
         moderation.unhide("op1", kind(), id)
         assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)!!.status)
-        assertEquals(2, jobs(id))
+        assertEquals(3, jobs(id))
 
         moderation.report(kind(), id, "d", "spam")
         moderation.report(kind(), id, "e", "spam")
@@ -127,6 +127,94 @@ class ModerationDbTest {
         assertNull(moderation.find(kind(), id))
         assertEquals(0, jobs(id))
         assertEquals(0, jdbc.queryForObject("select count(*) from jobs where payload_json like ?", Int::class.java, "%\"$id\"%"))
+    }
+
+    @Test
+    fun `dismiss does not bring back a target an operator hid`() {
+        val id = newId()
+        moderation.hide("op1", kind(), id)
+        moderation.report(kind(), id, "a", "spam")
+        moderation.dismiss("op1", kind(), id)
+        assertEquals(ModerationStatus.HIDDEN, moderation.find(kind(), id)!!.status)
+        assertEquals(HiddenBy.OPERATOR, moderation.find(kind(), id)!!.hiddenBy)
+    }
+
+    @Test
+    fun `dismissing an auto hidden target moves the count start so the old reports do not hide it again`() {
+        val id = newId()
+        listOf("a", "b", "c").forEach { moderation.report(kind(), id, it, "spam") }
+        moderation.dismiss("op1", kind(), id)
+        moderation.report(kind(), id, "d", "spam")
+        moderation.report(kind(), id, "e", "spam")
+        assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)!!.status)
+    }
+
+    @Test
+    fun `a dismissal that changes no state still writes one job because the open reports changed`() {
+        val id = newId()
+        moderation.report(kind(), id, "a", "spam")
+        assertEquals(1, jobs(id))
+        moderation.report(kind(), id, "b", "spam")
+        assertEquals(1, jobs(id), "a second open report is not the first")
+        moderation.dismiss("op1", kind(), id)
+        assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)!!.status)
+        assertEquals(2, jobs(id))
+    }
+
+    @Test
+    fun `ids that differ only by case are different targets and different reporters`() {
+        val id = newId()
+        assertTrue(moderation.report("post", id, "Ann", "spam").accepted)
+        assertTrue(moderation.report("post", id.uppercase(), "ann", "spam").accepted)
+        assertTrue(moderation.report("post", id, "ann", "spam").accepted)
+        assertTrue(moderation.report("post", id, "ANN", "spam").accepted)
+        assertEquals(2, jdbc.queryForObject("select count(*) from moderation_targets where lower(target_id) = ?", Int::class.java, id))
+    }
+
+    @Test
+    fun `a rolled back report leaves no job`() {
+        val id = newId()
+        assertFailsWith<IllegalStateException> {
+            TransactionTemplate(tm).executeWithoutResult {
+                moderation.report(kind(), id, "a", "spam")
+                error("boom")
+            }
+        }
+        assertEquals(0, jobs(id))
+    }
+
+    @Test
+    fun `forget removes the target and its reports and writes no job`() {
+        val id = newId()
+        listOf("a", "b", "c").forEach { moderation.report(kind(), id, it, "spam") }
+        val before = jobs(id)
+        moderation.forget(kind(), id)
+        assertNull(moderation.find(kind(), id))
+        assertEquals(0, jdbc.queryForObject("select count(*) from moderation_reports where target_id = ?", Int::class.java, id))
+        assertEquals(before, jobs(id))
+    }
+
+    @Test
+    fun `a report inside an outer transaction sees a duplicate that committed after the outer transaction took its snapshot`() {
+        val id = newId()
+        moderation.report(kind(), newId(), "x", "spam")
+        val outcome = TransactionTemplate(tm).execute {
+            moderation.find(kind(), "never-there") // 바깥 트랜잭션의 첫 읽기 - MySQL REPEATABLE READ 의 스냅숏이 여기서 정해진다
+            Thread { moderation.report(kind(), id, "a", "spam") }.also { it.start() }.join()
+            moderation.report(kind(), id, "a", "spam")
+        }!!
+        assertFalse(outcome.accepted)
+    }
+
+    @Test
+    fun `a report inside an outer transaction counts reports that committed after the outer transaction took its snapshot`() {
+        val id = newId()
+        val outcome = TransactionTemplate(tm).execute {
+            moderation.find(kind(), "never-there")
+            Thread { moderation.report(kind(), id, "a", "spam"); moderation.report(kind(), id, "b", "spam") }.also { it.start() }.join()
+            moderation.report(kind(), id, "c", "spam")
+        }!!
+        assertEquals(ModerationStatus.HIDDEN, outcome.status)
     }
 
     @Test

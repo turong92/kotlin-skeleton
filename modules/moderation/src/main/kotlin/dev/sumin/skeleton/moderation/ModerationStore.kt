@@ -13,11 +13,19 @@ interface ModerationStore {
 
     fun find(kind: String, id: String): ModerationTarget?
 
+    /** 잠금 읽기다 - 바깥 트랜잭션의 옛 스냅숏이 아니라 커밋된 최신을 본다 */
     fun reportExists(kind: String, id: String, reporterId: String): Boolean
 
-    fun insertReport(kind: String, id: String, reporterId: String, reason: String, counted: Boolean, snapshot: String?, now: Instant)
+    /** 열린(미해결) 신고가 하나라도 있나 - 잠금 읽기 */
+    fun openReportExists(kind: String, id: String): Boolean
 
-    /** 문턱에 셀 신고 수 - 세는 신고이고, 기각되지 않았고, [since] 보다 나중인 것 */
+    /** 신고 줄을 넣는다. 같은 신고자의 중복 키면 false */
+    fun insertReport(kind: String, id: String, reporterId: String, reason: String, counted: Boolean, snapshot: String?, now: Instant): Boolean
+
+    /** 대상 상태 줄과 신고 줄을 지운다 */
+    fun forget(kind: String, id: String)
+
+    /** 문턱에 셀 신고 수(잠금 읽기) - 세는 신고이고, 기각되지 않았고, [since] 보다 나중인 것 */
     fun countCounted(kind: String, id: String, since: Instant?): Long
 
     /** 열린 신고를 닫고 글 사본을 비운다. 닫은 줄 수를 돌려준다 */

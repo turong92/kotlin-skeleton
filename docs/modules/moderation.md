@@ -1,8 +1,8 @@
 # moderation
 
 신고 접수 · 자동 숨김 · 운영자 처리. 대상은 `(kind, id)` 문자열 쌍이라 앱의 어떤 글·댓글·사용자에도 붙는다. 신고는 `report(kind, id, reporterId, reason, counted, snapshot)` — **신고자당 한 번**(같은 사람이 다시 하면 `accepted=false`), `counted=false` 면 기록만 하고 세지 않는다. 세는 신고가 `auto-hide-threshold`(기본 3)가 되면 대상이 `HIDDEN`(`hiddenBy=AUTO`)이 된다. 풀면(`unhide`) 그 시각 이전 신고는 다시 세지 않는다.
-운영자 처리: `uphold`(인정 — 숨김 유지, 열린 신고 닫고 사본 비움) · `dismiss`(기각 — 열린 신고 닫고, 자동으로 가려진 것은 되살림) · `hide` · `unhide`. `setRestorable(kind, id, false)` 로 되살릴 수 없게 표시한 대상의 풀기는 `409 MODERATION.NOT_RESTORABLE`. 앱 화면은 `ModerationVisibility.hidden(kind, ids)` 로 한 번에 가려질 id 를 묻는다. 대기열은 열린 신고가 있는 대상을 최근 신고 순으로 키셋 커서로 준다(사유별 개수 · 최근 사본 포함).
-**상태가 바뀔 때마다** 같은 트랜잭션에 `moderation.changed` 일(`{"targetKind","targetId"}` — id 만)이 `JobQueue` 에 한 줄 들어간다. 롤백되면 일도 없다. 처리기는 이 모듈에 없다 — 앱이 `JobHandler` 로 두고 현재 상태는 `moderation_targets` 에서 다시 읽는다.
+운영자 처리: `uphold`(인정 — 숨김 유지, 열린 신고 닫고 사본 비움) · `dismiss`(기각 — 열린 신고 닫고, **자동으로** 가려진 것만 되살리고 운영자가 가린 것은 그대로, 되살릴 때 옛 신고는 다시 세지 않는다) · `hide` · `unhide`. `setRestorable(kind, id, false)` 로 되살릴 수 없게 표시한 대상의 풀기는 `409 MODERATION.NOT_RESTORABLE`. 앱 화면은 `ModerationVisibility.hidden(kind, ids)` 로 한 번에 가려질 id 를 묻는다. 대기열은 열린 신고가 있는 대상을 최근 신고 순으로 키셋 커서로 준다(사유별 개수 · 최근 사본 포함).
+**대상 상태 또는 미해결 신고가 바뀔 때마다**(가림 · 풀림 · 신고가 처음 생김 · 신고를 인정/기각으로 닫음 — 상태가 그대로여도) 같은 트랜잭션에 `moderation.changed` 일(`{"targetKind","targetId"}` — id 만)이 `JobQueue` 에 한 줄 들어간다. 롤백되면 일도 없다. 처리기는 이 모듈에 없다 — 앱이 `JobHandler` 로 두고 현재 상태는 `moderation_targets` 에서 다시 읽는다. 앱 효과(예: 「HIDDEN 이거나 미해결 신고가 있으면 사진을 먼저 가림」)는 이 처리기 한 곳에서 다시 계산한다. 앱이 글을 영구 삭제할 때는 같은 트랜잭션에서 `forget(kind, id)` 로 그 대상의 상태 줄과 신고 줄을 지운다(일은 넣지 않고, 운영 HTTP 경로에는 없다). MySQL 에서 종류 · id · 신고자는 대소문자를 구분한다(`utf8mb4_bin`). 신고 · 문턱 조회는 잠금 읽기(`for share`)라 바깥 트랜잭션 안에서 불러도 먼저 커밋된 신고를 본다.
 
 **운영자 경로**(`skeleton.moderation.admin.enabled=true` 일 때만 — 꺼져 있으면 404). 권한 `moderation.read` · `moderation.manage`(기본 역할 없음, 전권만). 처리는 `OperatorAuditLog` 에 남는다(`moderation.report.upheld|dismissed` · `moderation.target.hidden|unhidden`).
 
@@ -22,7 +22,7 @@
 | 부팅에 필요한 것 | 켰을 때: 저장소 `ModerationStore` 와 `ModerationTasks`(`moderation-jdbc` 가 낸다). 없으면 무엇을 얹을지 말하고 기동에 실패한다. |
 | 교체 지점 | `ModerationStore`, `ModerationTasks`, `Moderation`, `ModerationVisibility`, `ModerationAdminController` |
 | 마이그레이션 | 없음 (스키마는 `moderation-jdbc`) |
-| 프론트 짝 | 없음 |
+| 프론트 짝 | `@skeleton/moderation` |
 | 테스트 | `modules/moderation/src/test` |
 
 [모듈 색인](README.md) · [최소 구성 가이드](../minimal-composition.md)

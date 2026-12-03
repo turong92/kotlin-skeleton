@@ -2599,7 +2599,7 @@
       "module": "moderation",
       "path": "modules/moderation",
       "status": "experimental",
-      "summary": "신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 상태가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다. 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc.",
+      "summary": "신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 대상 상태 또는 미해결 신고가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다(앱 효과는 앱 처리기 한 곳). 앱이 글을 지울 때 forget(kind, id). 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc.",
       "starter": false,
       "newProjectFlag": "--modules moderation,moderation-jdbc",
       "autoIncludes": ["json"],
@@ -2615,7 +2615,11 @@
       "basePaths": ["/api/v1/admin/moderation"],
       "secrets": [],
       "docs": ["docs/modules/moderation.md"],
-      "frontend": null,
+      "frontend": {
+        "capabilities": ["moderation"],
+        "newProjectFlag": "--packages moderation",
+        "packages": ["@skeleton/moderation"]
+      },
       "notFor": [
         "moderation 은 저장소를 모른다 — moderation-jdbc 를 같이 고른다",
         "꺼짐이 기본이다 — skeleton.moderation.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다",
@@ -4346,7 +4350,11 @@
       "basePaths": ["/api/v1/admin/screening"],
       "secrets": [],
       "docs": ["docs/modules/screening.md"],
-      "frontend": null,
+      "frontend": {
+        "capabilities": ["screening"],
+        "newProjectFlag": "--packages screening",
+        "packages": ["@skeleton/screening"]
+      },
       "notFor": [
         "screening 은 저장소를 모른다 — screening-jdbc 를 같이 고른다",
         "꺼짐이 기본이다 — skeleton.screening.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다",

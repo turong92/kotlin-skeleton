@@ -10,6 +10,7 @@ import dev.sumin.skeleton.moderation.QueueRow
 import dev.sumin.skeleton.moderation.Resolution
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
 import java.sql.ResultSet
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.RowCallbackHandler
 import java.time.Instant
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
@@ -59,32 +60,52 @@ class JdbcModerationStore(
     override fun find(kind: String, id: String): ModerationTarget? =
         jdbc.query("$SELECT_TARGET where target_kind = :kind and target_id = :id", mapOf("kind" to kind, "id" to id), ::target).firstOrNull()
 
+    // `for share` = 잠금 읽기(현재 읽기) - MySQL REPEATABLE READ 에서 바깥 트랜잭션의 옛 스냅숏이 아니라 커밋된 최신을 본다(PG · MySQL 8 모두 같은 문법).
+    // 집계 함수에는 못 붙이므로 줄을 잠그는 안쪽 select 를 센다.
     override fun reportExists(kind: String, id: String, reporterId: String): Boolean =
         jdbc.queryForObject(
-            "select count(*) from moderation_reports where target_kind = :kind and target_id = :id and reporter_id = :reporter",
+            "select count(*) from (select id from moderation_reports where target_kind = :kind and target_id = :id and reporter_id = :reporter for share) r",
             mapOf("kind" to kind, "id" to id, "reporter" to reporterId),
             Long::class.java,
         )!! > 0
 
-    override fun insertReport(kind: String, id: String, reporterId: String, reason: String, counted: Boolean, snapshot: String?, now: Instant) {
-        jdbc.update(
-            "insert into moderation_reports (target_kind, target_id, reporter_id, reason, counted, snapshot, created_at) " +
-                "values (:kind, :id, :reporter, :reason, :counted, :snapshot, :now)",
-            MapSqlParameterSource()
-                .addValue("kind", kind).addValue("id", id).addValue("reporter", reporterId).addValue("reason", reason)
-                .addValue("counted", counted).addValue("snapshot", snapshot).addValue("now", dialect.instantParam(now)),
-        )
+    override fun openReportExists(kind: String, id: String): Boolean =
+        jdbc.queryForObject(
+            "select count(*) from (select id from moderation_reports where target_kind = :kind and target_id = :id and resolution is null for share) r",
+            mapOf("kind" to kind, "id" to id),
+            Long::class.java,
+        )!! > 0
+
+    override fun forget(kind: String, id: String) {
+        val key = mapOf("kind" to kind, "id" to id)
+        jdbc.update("delete from moderation_reports where target_kind = :kind and target_id = :id", key)
+        jdbc.update("delete from moderation_targets where target_kind = :kind and target_id = :id", key)
     }
+
+    override fun insertReport(kind: String, id: String, reporterId: String, reason: String, counted: Boolean, snapshot: String?, now: Instant): Boolean =
+        try {
+            jdbc.update(
+                "insert into moderation_reports (target_kind, target_id, reporter_id, reason, counted, snapshot, created_at) " +
+                    "values (:kind, :id, :reporter, :reason, :counted, :snapshot, :now)",
+                MapSqlParameterSource()
+                    .addValue("kind", kind).addValue("id", id).addValue("reporter", reporterId).addValue("reason", reason)
+                    .addValue("counted", counted).addValue("snapshot", snapshot).addValue("now", dialect.instantParam(now)),
+            )
+            true
+        } catch (_: DuplicateKeyException) {
+            // 대상 행 잠금 아래에서는 거의 닿지 않는 방어선 - MySQL 은 트랜잭션이 살아 있다(PG 는 이미 잠금 읽기가 먼저 막는다)
+            false
+        }
 
     override fun countCounted(kind: String, id: String, since: Instant?): Long {
         val params = MapSqlParameterSource().addValue("kind", kind).addValue("id", id)
-        var sql = "select count(*) from moderation_reports where target_kind = :kind and target_id = :id and counted = true " +
+        var sql = "select id from moderation_reports where target_kind = :kind and target_id = :id and counted = true " +
             "and (resolution is null or resolution <> 'DISMISSED')"
         if (since != null) {
             sql += " and created_at > :since"
             params.addValue("since", dialect.instantParam(since))
         }
-        return jdbc.queryForObject(sql, params, Long::class.java)!!
+        return jdbc.queryForObject("select count(*) from ($sql for share) c", params, Long::class.java)!!
     }
 
     override fun resolveOpen(kind: String, id: String, resolution: Resolution, by: String, now: Instant): Int =

@@ -11,7 +11,7 @@ import java.util.Base64
 
 /**
  * 신고를 받고, 문턱을 넘으면 자동으로 가리고, 운영자가 인정 · 기각 · 가리기 · 풀기를 한다.
- * 상태가 실제로 바뀔 때마다 **같은 트랜잭션에서** [ModerationTasks.changed] 를 부른다(롤백되면 일도 없다).
+ * 대상 상태 또는 미해결 신고가 바뀔 때마다 **같은 트랜잭션에서** [ModerationTasks.changed] 를 부른다(롤백되면 일도 없다).
  * 같은 대상의 동시 신고는 대상 행 잠금으로 한 줄로 선다. 운영자 동작은 같은 트랜잭션에서 [OperatorAuditLog] 에 남는다 - 사유 · 사본 원문은 싣지 않는다.
  */
 class Moderation(
@@ -36,10 +36,13 @@ class Moderation(
             val now = time.now()
             var target = store.lockTarget(kind, id, now)
             if (store.reportExists(kind, id, reporterId)) return@transaction ReportOutcome(false, target.status)
-            store.insertReport(kind, id, reporterId, cleanReason, counted, text, now)
+            val hadOpenReports = store.openReportExists(kind, id)
+            if (!store.insertReport(kind, id, reporterId, cleanReason, counted, text, now)) return@transaction ReportOutcome(false, target.status)
             if (counted && target.status == ModerationStatus.OPEN && store.countCounted(kind, id, target.countSince) >= properties.autoHideThreshold) {
                 target = target.copy(status = ModerationStatus.HIDDEN, hiddenBy = HiddenBy.AUTO, updatedAt = now, updatedBy = null)
                 store.saveTarget(target)
+                tasks.changed(kind, id)
+            } else if (!hadOpenReports) {
                 tasks.changed(kind, id)
             }
             ReportOutcome(true, target.status)
@@ -62,25 +65,36 @@ class Moderation(
     /** 신고를 인정한다 - 운영자가 가린 것으로 두고 열린 신고를 닫는다 */
     fun uphold(actor: String, kind: String, id: String): ModerationTarget = operate(actor, kind, id, "moderation.report.upheld") { before, now ->
         if (store.resolveOpen(kind, id, Resolution.UPHELD, actor, now) == 0) throw noOpenReports(kind, id)
-        before.copy(status = ModerationStatus.HIDDEN, hiddenBy = HiddenBy.OPERATOR)
+        Change(before.copy(status = ModerationStatus.HIDDEN, hiddenBy = HiddenBy.OPERATOR), reportsClosed = true)
     }
 
     /** 신고를 기각한다 - 열린 신고를 닫고, 가려져 있고 되살릴 수 있으면 되살린다 */
     fun dismiss(actor: String, kind: String, id: String): ModerationTarget = operate(actor, kind, id, "moderation.report.dismissed") { before, now ->
         if (store.resolveOpen(kind, id, Resolution.DISMISSED, actor, now) == 0) throw noOpenReports(kind, id)
-        if (before.status == ModerationStatus.HIDDEN && before.restorable) before.copy(status = ModerationStatus.OPEN, hiddenBy = null) else before
+        // 운영자가 가린 것은 기각해도 그대로 - 자동으로 가려진 것만 되살리고, 옛 신고(인정된 것 포함)를 문턱에 다시 세지 않는다
+        val revive = before.status == ModerationStatus.HIDDEN && before.hiddenBy == HiddenBy.AUTO && before.restorable
+        Change(if (revive) before.copy(status = ModerationStatus.OPEN, hiddenBy = null, countSince = now) else before, reportsClosed = true)
     }
 
     /** 신고 없이 운영자가 직접 가린다 */
     fun hide(actor: String, kind: String, id: String): ModerationTarget = operate(actor, kind, id, "moderation.target.hidden") { before, _ ->
-        before.copy(status = ModerationStatus.HIDDEN, hiddenBy = HiddenBy.OPERATOR)
+        Change(before.copy(status = ModerationStatus.HIDDEN, hiddenBy = HiddenBy.OPERATOR))
     }
 
     /** 푼다 - 되살릴 수 없으면 409. 열린 신고는 기각으로 닫고, 이 시각 이전 신고는 문턱에 다시 세지 않는다 */
     fun unhide(actor: String, kind: String, id: String): ModerationTarget = operate(actor, kind, id, "moderation.target.unhidden") { before, now ->
         if (!before.restorable) throw ApplicationException("Target $kind/$id cannot be restored", ModerationErrorCode.NOT_RESTORABLE)
-        store.resolveOpen(kind, id, Resolution.DISMISSED, actor, now)
-        before.copy(status = ModerationStatus.OPEN, hiddenBy = null, countSince = now)
+        val closed = store.resolveOpen(kind, id, Resolution.DISMISSED, actor, now) > 0
+        Change(before.copy(status = ModerationStatus.OPEN, hiddenBy = null, countSince = now), reportsClosed = closed)
+    }
+
+    /**
+     * 대상 정리 - 그 대상의 상태 줄과 신고 줄을 지운다. 앱이 글을 영구 삭제할 때 같은 트랜잭션에서 부른다.
+     * 일은 넣지 않는다(대상이 사라졌다) · 운영 HTTP 경로에는 내놓지 않는다.
+     */
+    fun forget(kind: String, id: String) {
+        validateTarget(kind, id)
+        store.transaction { store.forget(kind, id) }
     }
 
     fun find(kind: String, id: String): ModerationTarget? = store.find(kind, id)
@@ -112,18 +126,22 @@ class Moderation(
         return TargetPage(page, next)
     }
 
-    private fun operate(actor: String, kind: String, id: String, action: String, change: (ModerationTarget, Instant) -> ModerationTarget): ModerationTarget {
+    private fun operate(actor: String, kind: String, id: String, action: String, change: (ModerationTarget, Instant) -> Change): ModerationTarget {
         validateTarget(kind, id)
         return store.transaction {
             val now = time.now()
             val before = store.lockTarget(kind, id, now)
-            val after = change(before, now).copy(updatedAt = now, updatedBy = actor)
+            val changed = change(before, now)
+            val after = changed.target.copy(updatedAt = now, updatedBy = actor)
             store.saveTarget(after)
-            if (after.status != before.status || after.hiddenBy != before.hiddenBy) tasks.changed(kind, id)
+            if (after.status != before.status || after.hiddenBy != before.hiddenBy || changed.reportsClosed) tasks.changed(kind, id)
             audit.record(OperatorAction(actor, action, AUDIT_TARGET_TYPE, "$kind/$id", mapOf("kind" to kind)))
             after
         }
     }
+
+    /** [reportsClosed]: 열린 신고를 닫았다 - 상태가 안 바뀌어도 앱 효과(미해결 신고가 있으면 가림 등)를 다시 계산해야 한다 */
+    private class Change(val target: ModerationTarget, val reportsClosed: Boolean = false)
 
     private fun noOpenReports(kind: String, id: String) = ApplicationException("No open reports for $kind/$id", PlatformErrorCode.NOT_FOUND)
 

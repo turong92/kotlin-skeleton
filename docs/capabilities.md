@@ -138,7 +138,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `legal-jdbc` | 약관 · 동의 저장소 — PostgreSQL · MySQL 로 legal 의 저장 포트 둘(동의 사건 · 판 장부)을 구현한다(legal_consents · legal_document_versions, 트리거로 더하기만). | 스타터(apps/api)에 기본 포함 | 동의 저장소, 약관 DB / consent storage, consent repository, legal database | `@skeleton/legal` |
 | `migration` | 마이그레이션 공통 규칙 — DB 를 지우는 설정이 허용 프로필 밖에서 켜지면 시작을 막는 가드(도구 중립). | 스타터(apps/api)에 기본 포함 | 마이그레이션 가드, DB 초기화 방지, 스키마 보호 / migration guard, prevent db wipe, schema safety | — |
 | `migration-flyway` | Flyway 구현 — 로컬 clean 옵트인 · 마이그레이션 파일 이름 규칙(V<UTC 14자리>__snake_case.sql) 검사. | 스타터(apps/api)에 기본 포함 | Flyway, 마이그레이션, DB 스키마 버전, 스키마 변경 / flyway, database migration, schema migration, schema version | — |
-| `moderation` | 신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 상태가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다. 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc. | `--modules moderation,moderation-jdbc` | 신고, 자동 숨김, 신고 대기열, 콘텐츠 검수, 가리기 / report content, auto hide, moderation queue, content moderation | — |
+| `moderation` | 신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 대상 상태 또는 미해결 신고가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다(앱 효과는 앱 처리기 한 곳). 앱이 글을 지울 때 forget(kind, id). 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc. | `--modules moderation,moderation-jdbc` | 신고, 자동 숨김, 신고 대기열, 콘텐츠 검수, 가리기 / report content, auto hide, moderation queue, content moderation | `@skeleton/moderation` |
 | `moderation-jdbc` | 신고 · 대상 상태를 DB 에 둔다 (PostgreSQL · MySQL) — 표 둘(moderation_targets · moderation_reports), 대상 행 잠금으로 동시 신고를 직렬화, 열린 신고 부분 인덱스, 상태 변경 일을 job-queue-jdbc 에 넣는다. | `--modules moderation-jdbc` | 신고 저장 / moderation storage | — |
 | `notification` | 알림 계약 · 수신자 해석 · 인메모리 브로커 + 로그인한 사람의 받은편지함 HTTP(/api/v1/notifications: 목록 · 안 읽은 수 · 읽음 · 모두 읽음). 클릭 이동 링크 · 같은 열쇠 묶기 · 종류별 수신 끄기(/preferences, 끌 수 있는 종류는 설정) · 보관 정리(기본 꺼짐) · 커밋 뒤 전달. | `--modules notification` | 알림, 알림 목록, 받은편지함, 안 읽은 알림, 알림 읽음, 알림 보내기, 알림 묶기, 알림 링크, 알림 끄기, 알림 수신 설정, 알림 보관 정리 / notification, inbox, unread, mark as read, publish notification, collapse notifications, notification link, notification retention | `@skeleton/notifications` |
 | `notification-broadcast` | 공지 발송 — 서비스 운영자가 전체 · 역할 · 워크스페이스 · 앱 세그먼트에게 공지를 보낸다(알림함 + 푸시, 즉시 / 예약, 취소, 중간 실패 뒤 이어 보내기, 나에게 테스트, 광고성은 동의 없는 사람 제외, 전달 · 열람 · 푸시 클릭 통계). 받는 사람 묶음마다 기존 publish 를 부른다. 저장은 notification-broadcast-jdbc, 화면은 @skeleton/notifications/admin. | `--modules notification-broadcast,notification-broadcast-jdbc` | 공지 발송, 전체 공지, 공지 푸시, 대량 알림, 예약 발송, 공지 통계, 관심 작품 알림 대상, 특정 사람들에게만 공지 / broadcast, announcement, bulk notification, scheduled send, push to all users, push to followers of an item, notice delivery stats | `@skeleton/notifications` |
@@ -183,7 +183,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `reward` | 보상 지급의 허리 — 이벤트가 기록한 지급 건을 일꾼이 쿠폰 · 포인트 지급기로 주고(재시도 · 멱등), 받았어요 알림과 운영자 다시 지급 · 취소까지. | `--modules reward,reward-jdbc` | 보상 지급, 지급 건, 쿠폰 지급, 포인트 지급, 다시 지급, 받았어요 알림 / reward grant, reward issuer, payout worker, retry grant | `@skeleton/rewards` |
 | `reward-jdbc` | 지급 건 저장과 지급 작업을 DB 에 두고 일꾼을 job-queue-jdbc 에 얹는다 (PostgreSQL · MySQL). | `--modules reward-jdbc` | 지급 건 저장, 지급 작업 큐 / reward grant store, reward job | `@skeleton/rewards` |
 | `scheduler` | 어노테이션 기반 스케줄러 — 실행 가드 · 락 매니저 · 실패 핸들러(기본 락은 no-op, 단일 인스턴스용). mode=external 이면 타이머 없이 밖의 스케줄러(Cloud Scheduler)가 작업마다 POST /internal/scheduler/run/{taskId} 로 부른다. | `--modules scheduler` | 스케줄러, 정기 작업, 크론, 주기 실행, 배치, 외부 스케줄러 / scheduler, cron, scheduled job, periodic task, batch, cloud scheduler | — |
-| `screening` | 글을 올리기 전 사전 검사 — 종류(앱이 정함)별 말 사전을 DB 에 두고 메모리 사전으로 검사한다(공백 · 구두점 · 자모 쪼개기 · 영문 · 숫자 우회 표기를 정규화해서 본다). 사전을 고친 뒤 reload() 를 부르면 새 사전, 일별 횟수와 거절 기록(최신순 키셋 커서)을 남기고, 운영자 경로(권한 · 운영 기록 포함)로 사전 · 통계 · 거절 기록을 본다. 저장은 screening-jdbc. | `--modules screening,screening-jdbc` | 금칙어, 욕설 필터, 비속어 필터, 글 검사, 사전 검사, 거절 기록 / profanity filter, banned words, content screening, word blocklist | — |
+| `screening` | 글을 올리기 전 사전 검사 — 종류(앱이 정함)별 말 사전을 DB 에 두고 메모리 사전으로 검사한다(공백 · 구두점 · 자모 쪼개기 · 영문 · 숫자 우회 표기를 정규화해서 본다). 사전을 고친 뒤 reload() 를 부르면 새 사전, 일별 횟수와 거절 기록(최신순 키셋 커서)을 남기고, 운영자 경로(권한 · 운영 기록 포함)로 사전 · 통계 · 거절 기록을 본다. 저장은 screening-jdbc. | `--modules screening,screening-jdbc` | 금칙어, 욕설 필터, 비속어 필터, 글 검사, 사전 검사, 거절 기록 / profanity filter, banned words, content screening, word blocklist | `@skeleton/screening` |
 | `screening-jdbc` | 사전 · 일별 횟수 · 거절 기록을 DB 에 둔다 (PostgreSQL · MySQL) — 표 셋(screening_terms · screening_stats · screening_rejections), 횟수는 없으면 0 으로 넣고 올려서 겹쳐도 잃지 않고, 거절 목록은 (created_at desc, id desc) 인덱스를 타는 키셋, 사전 변경과 운영 기록은 한 트랜잭션. | `--modules screening-jdbc` | 금칙어 저장, 거절 기록 저장 / blocklist storage, screening store | — |
 | `search` | DB 전문 검색 — 다른 모듈이 밀어 넣은 문서(상품 · 노트 …)를 한국어 2글자 조각으로 찾는다(PostgreSQL tsvector · MySQL ngram, 확장 설치 없음). 질의(쪽 · 종류 · 범위 · 정렬 · 하이라이트 위치) · 주인 문서 가리기 · 재색인 작업 · 탈퇴. 밀어 넣기 포트는 platform 의 SearchIndexer 라 다른 모듈이 search 를 모른다. | `--modules search,search-jdbc` | 검색, 전문 검색, 한국어 검색, 부분 일치, 하이라이트, 재색인 / search, full-text search, korean search, ngram, highlight, reindex | `@skeleton/search` |
 | `search-jdbc` | 검색 색인을 DB 에 둔다 (PostgreSQL tsvector + GIN · MySQL ngram FULLTEXT) — 쓰기는 호출자 트랜잭션에 합류, 재색인은 job-queue-jdbc 작업. MySQL 마이그레이션이 불용어를 꺼서 영어 조각이 빠지지 않게 한다. | `--modules search-jdbc` | 검색 저장소, 검색 색인 DB / search storage, search index database | — |
@@ -1242,7 +1242,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - Flyway 기본값을 바꾸지 않는다 — out-of-order 같은 선택은 앱 yml 의 명시적 override
 - 키워드: Flyway, 마이그레이션, DB 스키마 버전, 스키마 변경 / flyway, database migration, schema migration, schema version
 
-### `moderation` — 신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 상태가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다. 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc.
+### `moderation` — 신고 접수 · 자동 숨김 · 운영자 처리 — 신고자당 한 번, 세는 신고가 문턱(기본 3)이 되면 자동으로 가린다. 대기열(키셋 커서) · 인정 · 기각 · 가리기 · 풀기, 상태 조회 ModerationVisibility.hidden(kind, ids). 대상 상태 또는 미해결 신고가 바뀔 때마다 같은 트랜잭션에 moderation.changed 일(id 만)을 넣는다(앱 효과는 앱 처리기 한 곳). 앱이 글을 지울 때 forget(kind, id). 운영자 경로(권한 moderation.read · moderation.manage, 운영 기록 포함). 저장은 moderation-jdbc.
 
 - 종류 · 상태: module · experimental — 위치 `modules/moderation`
 - 켜는 법: `--modules moderation,moderation-jdbc`
@@ -1252,6 +1252,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 - 설정 접두사 `skeleton.moderation` — 키와 기본값 `docs/config/modules/moderation.yml`
 - HTTP 경로: `/api/v1/admin/moderation`
 - 문서: `docs/modules/moderation.md`
+- 짝 프런트(react-skeleton): 항목 `moderation` · 패키지 `@skeleton/moderation` · 조각 `--packages moderation`
 - 쓰지 않는 경우:
   - moderation 은 저장소를 모른다 — moderation-jdbc 를 같이 고른다
   - 꺼짐이 기본이다 — skeleton.moderation.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다
@@ -1919,6 +1920,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 - 설정 접두사 `skeleton.screening` — 키와 기본값 `docs/config/modules/screening.yml`
 - HTTP 경로: `/api/v1/admin/screening`
 - 문서: `docs/modules/screening.md`
+- 짝 프런트(react-skeleton): 항목 `screening` · 패키지 `@skeleton/screening` · 조각 `--packages screening`
 - 쓰지 않는 경우:
   - screening 은 저장소를 모른다 — screening-jdbc 를 같이 고른다
   - 꺼짐이 기본이다 — skeleton.screening.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다
