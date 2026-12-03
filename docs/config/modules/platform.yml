@@ -74,6 +74,11 @@ skeleton:
   # 배포 환경 스위치 skeleton.env (환경변수 SKELETON_ENV = local | stage | prod) 는 이 접두사 밖의 키 하나다 — 비우면 스위치 없음 (docs/deploy.md)
   deploy:
     require-env: false                         # true 면 skeleton.env 가 비었을 때 기동 실패 (기본은 옵트인 — 비워도 뜬다)
+  crac:
+    warm-up:                                   # CRaC 체크포인트(-Pcrac 빌드) 직전 예열 — 아무것도 선언하지 않으면 아무 일도 하지 않는다 (docs/native-image.md "CRaC")
+      paths: []                                # MockMvc 로 방문할 공개 읽기 GET 경로 (예: [/api/v1/…]). /health 는 넣지 않는다
+      rounds: 3                                # 경로 목록을 도는 횟수
+      tls-handshake: false                     # 메모리에서 TLS 핸드셰이크 한 번 (JSSE 클래스 올리기)
   observability:
     links:
       enabled: false                           # 알림 · 에러 응답에 로그/트레이스 링크를 붙인다

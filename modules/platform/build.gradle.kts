@@ -12,6 +12,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    // CRaC 체크포인트 직전 예열(common/crac). 실행 클래스패스에는 앱의 -Pcrac 빌드만 올린다(루트 build.gradle.kts) — 일반 시험 클래스패스에 org.crac 를 올리지 않는다
+    compileOnly("org.crac:crac")
+    compileOnly("org.springframework:spring-test")
 
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")

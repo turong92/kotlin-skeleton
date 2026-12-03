@@ -10,3 +10,4 @@ dev.sumin.skeleton.common.PlatformWebAutoConfiguration
 dev.sumin.skeleton.common.deploy.DeployGuardAutoConfiguration
 dev.sumin.skeleton.common.project.ProjectAutoConfiguration
 dev.sumin.skeleton.common.authz.AuthzAutoConfiguration
+dev.sumin.skeleton.common.crac.CheckpointWarmUpAutoConfiguration

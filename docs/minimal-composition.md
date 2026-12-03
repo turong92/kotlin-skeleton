@@ -166,6 +166,7 @@ fails when this table and the prefixes found in module code differ.
 | `payment-toss` | `skeleton.payment-toss` |
 | `platform` | `skeleton.authz` |
 | `platform` | `skeleton.config.validation` |
+| `platform` | `skeleton.crac.warm-up` |
 | `platform` | `skeleton.deploy` |
 | `platform` | `skeleton.http` |
 | `platform` | `skeleton.observability.links` |

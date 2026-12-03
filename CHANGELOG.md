@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### CRaC 체크포인트 직전 예열 · keep-alive 비우기 — platform (2026-12-03)
+
+`skeleton.crac.warm-up.paths`(공개 읽기 GET 경로 목록, 기본 비어 있음)를 선언하면 `-Pcrac` 로 찍는 체크포인트 직전(`-Dspring.context.checkpoint=onRefresh`, 웹 서버를 열기 전)에 MockMvc 로 그 경로를 `rounds`(기본 3)번 방문한다. `tls-handshake: true` 면 메모리 TLS 핸드셰이크도 한다(기본 꺼짐). 선언이 없으면 아무 일도 하지 않고, `org.crac` 가 클래스패스에 없으면(일반 실행 · 시험 · 네이티브) 빈 자체가 서지 않는다. 방문은 앱의 필터 체인을 타되 원점 관문(`ClientIpFilter`)은 뺀다 — `edge-secret` 모드는 체크포인트 때 비밀을 몰라 403 이다. 끝으로 예열이 JDK 로 연 keep-alive 연결이 닫힐 때까지 기다린다(열린 소켓은 체크포인트를 막는다; `-Dhttp.keepAlive=false` 는 스냅샷에 굳어 복원한 서비스의 keep-alive 도 꺼지므로 쓰지 않는다). 이 스켈레톤으로 만든 다른 앱의 실측: 콜드 첫 요청 1.45s → 0.7s 대. 루트 `build.gradle.kts` 의 `-Pcrac` 는 `spring-test` 도 실행 클래스패스에 올린다. 설정: `docs/config/modules/platform.yml`.
+
 ### Cloud Run 기동 확인 기본을 TCP 로 — deploy (2026-12-02)
 
 `render.sh` 가 이제 기본으로 `--startup-probe=tcpSocket.port=<port>,periodSeconds=1,timeoutSeconds=1,failureThreshold=240` 을 낸다. 선언에 `cloudrun.startup_probe: http` 를 적으면 예전처럼 health 경로(아래 2026-11-24 항목) — **이미 배포한 프로젝트가 받는 동작 변경**. 요청이 기다리는 콜드 스타트에서 health 한 번 왕복을 뺀다(Spring 앱은 Flyway 가 먼저 DB 에 붙어 DB 가 죽으면 TCP 여도 기동이 실패한다). 대신 배포 때 미리 뜬 인스턴스의 마무리(포트가 열린 뒤 도는 Runner · Ready 이벤트)가 늘 수 있다 — 고르는 법과 콜드 스타트 줄이는 순서(Next.js SSR 포함)는 `docs/cloud-run-scale-to-zero.md` 3절. 그 밖의 값은 거부(종료 2).
