@@ -181,6 +181,8 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `reward` | 보상 지급의 허리 — 이벤트가 기록한 지급 건을 일꾼이 쿠폰 · 포인트 지급기로 주고(재시도 · 멱등), 받았어요 알림과 운영자 다시 지급 · 취소까지. | `--modules reward,reward-jdbc` | 보상 지급, 지급 건, 쿠폰 지급, 포인트 지급, 다시 지급, 받았어요 알림 / reward grant, reward issuer, payout worker, retry grant | `@skeleton/rewards` |
 | `reward-jdbc` | 지급 건 저장과 지급 작업을 DB 에 두고 일꾼을 job-queue-jdbc 에 얹는다 (PostgreSQL · MySQL). | `--modules reward-jdbc` | 지급 건 저장, 지급 작업 큐 / reward grant store, reward job | `@skeleton/rewards` |
 | `scheduler` | 어노테이션 기반 스케줄러 — 실행 가드 · 락 매니저 · 실패 핸들러(기본 락은 no-op, 단일 인스턴스용). mode=external 이면 타이머 없이 밖의 스케줄러(Cloud Scheduler)가 작업마다 POST /internal/scheduler/run/{taskId} 로 부른다. | `--modules scheduler` | 스케줄러, 정기 작업, 크론, 주기 실행, 배치, 외부 스케줄러 / scheduler, cron, scheduled job, periodic task, batch, cloud scheduler | — |
+| `screening` | 글을 올리기 전 사전 검사 — 종류(앱이 정함)별 말 사전을 DB 에 두고 메모리 사전으로 검사한다(공백 · 구두점 · 자모 쪼개기 · 영문 · 숫자 우회 표기를 정규화해서 본다). 사전을 고친 뒤 reload() 를 부르면 새 사전, 일별 횟수와 거절 기록(최신순 키셋 커서)을 남기고, 운영자 경로(권한 · 운영 기록 포함)로 사전 · 통계 · 거절 기록을 본다. 저장은 screening-jdbc. | `--modules screening,screening-jdbc` | 금칙어, 욕설 필터, 비속어 필터, 글 검사, 사전 검사, 거절 기록 / profanity filter, banned words, content screening, word blocklist | — |
+| `screening-jdbc` | 사전 · 일별 횟수 · 거절 기록을 DB 에 둔다 (PostgreSQL · MySQL) — 표 셋(screening_terms · screening_stats · screening_rejections), 횟수는 없으면 0 으로 넣고 올려서 겹쳐도 잃지 않고, 거절 목록은 (created_at desc, id desc) 인덱스를 타는 키셋, 사전 변경과 운영 기록은 한 트랜잭션. | `--modules screening-jdbc` | 금칙어 저장, 거절 기록 저장 / blocklist storage, screening store | — |
 | `search` | DB 전문 검색 — 다른 모듈이 밀어 넣은 문서(상품 · 노트 …)를 한국어 2글자 조각으로 찾는다(PostgreSQL tsvector · MySQL ngram, 확장 설치 없음). 질의(쪽 · 종류 · 범위 · 정렬 · 하이라이트 위치) · 주인 문서 가리기 · 재색인 작업 · 탈퇴. 밀어 넣기 포트는 platform 의 SearchIndexer 라 다른 모듈이 search 를 모른다. | `--modules search,search-jdbc` | 검색, 전문 검색, 한국어 검색, 부분 일치, 하이라이트, 재색인 / search, full-text search, korean search, ngram, highlight, reindex | `@skeleton/search` |
 | `search-jdbc` | 검색 색인을 DB 에 둔다 (PostgreSQL tsvector + GIN · MySQL ngram FULLTEXT) — 쓰기는 호출자 트랜잭션에 합류, 재색인은 job-queue-jdbc 작업. MySQL 마이그레이션이 불용어를 꺼서 영어 조각이 빠지지 않게 한다. | `--modules search-jdbc` | 검색 저장소, 검색 색인 DB / search storage, search index database | — |
 | `storage` | 저장소 계약(ObjectStorage · PresignedStorage) · 파일 크기/확장자/content-type 검증 + 브라우저 직접 업로드 HTTP(/api/v1/storage: presign · 멀티파트 · 올림 완료 검사 /complete) · 매직 바이트 판정 · 검사기(UploadInspector) 확장 지점 · 버려진 회원 업로드 정리(기본 꺼짐, UploadedKeyUsage 로 쓰이는 파일 보호). | `--modules storage,storage-s3` | 파일 업로드, 이미지 업로드, 첨부파일, 프리사인, 파일 검증 / file upload, image upload, attachment, presigned url, multipart upload | `@skeleton/storage` |
@@ -1878,6 +1880,33 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - 재시도 · 영속 큐가 아니다(job-queue-jdbc)
 - 키워드: 스케줄러, 정기 작업, 크론, 주기 실행, 배치, 외부 스케줄러 / scheduler, cron, scheduled job, periodic task, batch, cloud scheduler
 
+### `screening` — 글을 올리기 전 사전 검사 — 종류(앱이 정함)별 말 사전을 DB 에 두고 메모리 사전으로 검사한다(공백 · 구두점 · 자모 쪼개기 · 영문 · 숫자 우회 표기를 정규화해서 본다). 사전을 고친 뒤 reload() 를 부르면 새 사전, 일별 횟수와 거절 기록(최신순 키셋 커서)을 남기고, 운영자 경로(권한 · 운영 기록 포함)로 사전 · 통계 · 거절 기록을 본다. 저장은 screening-jdbc.
+
+- 종류 · 상태: module · experimental — 위치 `modules/screening`
+- 켜는 법: `--modules screening,screening-jdbc`
+- 의존 한 줄: `implementation(project(":modules:screening"))`
+- 함께 골라야 한다: `screening-jdbc`
+- 설정 접두사 `skeleton.screening` — 키와 기본값 `docs/config/modules/screening.yml`
+- HTTP 경로: `/api/v1/admin/screening`
+- 문서: `docs/modules/screening.md`
+- 쓰지 않는 경우:
+  - screening 은 저장소를 모른다 — screening-jdbc 를 같이 고른다
+  - 꺼짐이 기본이다 — skeleton.screening.enabled=true, 운영자 경로는 admin.enabled=true 를 앱 yml 이 정한다
+  - 말 사전 맞추기일 뿐이다 — 문맥 · 의미를 읽는 필터가 아니다(사전에 없는 말은 지나간다)
+  - 운영자 화면은 없다 — 운영자 경로(권한 screening.read · .manage, 기본 역할 없음)를 부른다
+- 키워드: 금칙어, 욕설 필터, 비속어 필터, 글 검사, 사전 검사, 거절 기록 / profanity filter, banned words, content screening, word blocklist
+
+### `screening-jdbc` — 사전 · 일별 횟수 · 거절 기록을 DB 에 둔다 (PostgreSQL · MySQL) — 표 셋(screening_terms · screening_stats · screening_rejections), 횟수는 없으면 0 으로 넣고 올려서 겹쳐도 잃지 않고, 거절 목록은 (created_at desc, id desc) 인덱스를 타는 키셋, 사전 변경과 운영 기록은 한 트랜잭션.
+
+- 종류 · 상태: module · experimental — 위치 `modules/screening-jdbc`
+- 켜는 법: `--modules screening-jdbc`
+- 의존 한 줄: `implementation(project(":modules:screening-jdbc"))`
+- 자동으로 따라온다: `screening`
+- 문서: `docs/modules/screening-jdbc.md`
+- 쓰지 않는 경우:
+  - DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다
+- 키워드: 금칙어 저장, 거절 기록 저장 / blocklist storage, screening store
+
 ### `search` — DB 전문 검색 — 다른 모듈이 밀어 넣은 문서(상품 · 노트 …)를 한국어 2글자 조각으로 찾는다(PostgreSQL tsvector · MySQL ngram, 확장 설치 없음). 질의(쪽 · 종류 · 범위 · 정렬 · 하이라이트 위치) · 주인 문서 가리기 · 재색인 작업 · 탈퇴. 밀어 넣기 포트는 platform 의 SearchIndexer 라 다른 모듈이 search 를 모른다.
 
 - 종류 · 상태: module · experimental — 위치 `modules/search`
@@ -2192,7 +2221,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 
 - 종류 · 상태: app · stable — 위치 `apps/workbench`
 - 켜는 법: `--with-workbench`
-- 자동으로 따라온다: `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `job-queue-wake-cloudtasks`, `json`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
+- 자동으로 따라온다: `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `screening`, `screening-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `job-queue-wake-cloudtasks`, `json`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
 - HTTP 경로: `/api/v1`, `/api/v1/examples`, `/api/v1/skeleton`, `/api/v1/skeleton/enums`, `/api/v1/skeleton/json`, `/api/v1/skeleton/payments`, `/api/v1/skeleton/polymorphic/contents`
 - 문서: `docs/minimal-composition.md`, `docs/modules/README.md`
 - 짝 프런트(react-skeleton): 항목 `app-workbench` · 조각 `--with-workbench`
