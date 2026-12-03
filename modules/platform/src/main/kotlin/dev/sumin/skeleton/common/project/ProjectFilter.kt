@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.ApiError
 import dev.sumin.skeleton.common.SimpleErrorCode
 import dev.sumin.skeleton.common.TraceIdFilter
 import dev.sumin.skeleton.common.web.RequestPaths
+import jakarta.servlet.DispatcherType
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletRequestWrapper
@@ -57,13 +58,24 @@ class ProjectFilter(
 
     /** 경로 모드: `/apps/{id}/…` 의 id 로 프로젝트를 정하고, 앱에는 접두사를 뗀 경로를 보여 준다. 프로젝트 없는 경로(헬스 …)는 그대로 지나간다 */
     private fun doFilterByPath(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
+        // 비동기 재디스패치: 컨테이너가 래퍼가 보여 주던 접두사 없는 URI 로 다시 부른다 — 첫 디스패치에서 정한 것을 그대로 쓴다
+        if (request.dispatcherType == DispatcherType.ASYNC) {
+            (request.getAttribute(PATH_ROUTE_ATTRIBUTE) as? PathRoute)?.let { run(it, request, response, chain); return }
+        }
         if (isUnscoped(request)) {
             chain.doFilter(request, response)
             return
         }
-        val path = RequestPaths.withinApplication(request)
-        val segments = path.elements().filterIsInstance<PathContainer.PathSegment>().map { it.valueToMatch() }
-        val project = if (segments.size >= 2 && segments[0] == APPS_SEGMENT) registry.byId(segments[1]) else null
+        val elements = RequestPaths.withinApplication(request).elements()
+        // 정규형이 아닌 경로(`//` · `.` · `..` · 접두사의 `;`)는 접두사를 뗀 뒤 URI 와 서블릿 경로가 어긋나므로 받지 않는다
+        if (!isCanonical(elements)) {
+            logger.debug("Refused a request whose path is not in canonical form")
+            write(response, INVALID_PATH)
+            return
+        }
+        // 접두사는 정확히 [구분자, apps, 구분자, id] 네 요소
+        val prefixOk = elements.size >= 4 && (elements[1] as? PathContainer.PathSegment)?.valueToMatch() == APPS_SEGMENT
+        val project = if (prefixOk) registry.byId((elements[3] as PathContainer.PathSegment).valueToMatch()) else null
         if (project == null) {
             logger.debug("Refused a request whose path names no project")
             write(response, UNKNOWN_PROJECT)
@@ -73,10 +85,32 @@ class ProjectFilter(
             write(response, PROJECT_CLOSED)
             return
         }
-        // 접두사(`/apps` + id = 요소 4개: 구분자 · 세그먼트 · 구분자 · 세그먼트)만 뗀다 — 나머지 원문은 그대로
-        val rest = if (path.elements().size <= 4) "/" else path.subPath(4).value()
-        ProjectContext.runIn(project) { chain.doFilter(PrefixStrippedRequest(request, rest), response) }
+        // 접두사를 뗀 나머지 — 요청 URI(원문)와 서블릿 경로(디코드)를 이 한 곳에서 만든다
+        val rest = elements.drop(4)
+        val route = PathRoute(
+            project,
+            if (rest.isEmpty()) "/" else rest.joinToString("") { it.value() },
+            if (rest.isEmpty()) "/" else rest.joinToString("") { (it as? PathContainer.PathSegment)?.valueToMatch() ?: it.value() },
+        )
+        request.setAttribute(PATH_ROUTE_ATTRIBUTE, route)
+        run(route, request, response, chain)
     }
+
+    private fun run(route: PathRoute, request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) =
+        ProjectContext.runIn(route.project) { chain.doFilter(PrefixStrippedRequest(request, route.uriRest, route.servletRest), response) }
+
+    private fun isCanonical(elements: List<PathContainer.Element>): Boolean {
+        elements.forEachIndexed { i, e ->
+            if (e is PathContainer.Separator && elements.getOrNull(i + 1) is PathContainer.Separator) return false
+            if (e is PathContainer.PathSegment) {
+                if (e.valueToMatch() == "." || e.valueToMatch() == "..") return false
+                if (i <= 3 && e.value().contains(';')) return false
+            }
+        }
+        return true
+    }
+
+    private class PathRoute(val project: Project, val uriRest: String, val servletRest: String)
 
     private fun isUnscoped(request: HttpServletRequest): Boolean =
         unscoped.any { RequestPaths.matches(it, request) } || extraUnscoped.flatMap { it.paths() }.any { RequestPaths.matches(RequestPaths.pattern(it), request) }
@@ -98,8 +132,12 @@ class ProjectFilter(
 
         val UNKNOWN_PROJECT = SimpleErrorCode("COMMON.UNKNOWN_PROJECT", HttpStatus.NOT_FOUND, "Unknown project", "This path does not belong to any project of this server.")
 
+        val INVALID_PATH = SimpleErrorCode("COMMON.INVALID_PATH", HttpStatus.BAD_REQUEST, "Invalid path", "The request path is not in canonical form.")
+
         /** 경로 모드의 접두사 `/apps/{id}` 의 첫 마디 */
         const val APPS_SEGMENT = "apps"
+
+        private const val PATH_ROUTE_ATTRIBUTE = "dev.sumin.skeleton.common.project.PATH_ROUTE"
 
         val PROJECT_CLOSED = SimpleErrorCode("COMMON.PROJECT_CLOSED", HttpStatus.SERVICE_UNAVAILABLE, "Service closed", "This service has ended.")
 
@@ -117,8 +155,7 @@ fun interface ProjectUnscopedPaths {
 }
 
 /** 경로 모드에서 앱이 보는 요청 — 접두사 `/apps/{id}` 를 뗀 경로. 라우터 · 보안 체인이 읽는 URI · 서블릿 경로가 모두 같은 값을 준다 */
-private class PrefixStrippedRequest(request: HttpServletRequest, private val rest: String) : HttpServletRequestWrapper(request) {
-    private val servletRest = "/" + request.servletPath.removePrefix("/").split('/', limit = 3).getOrElse(2) { "" }
+private class PrefixStrippedRequest(request: HttpServletRequest, private val rest: String, private val servletRest: String) : HttpServletRequestWrapper(request) {
 
     override fun getRequestURI(): String = contextPath + rest
 
@@ -128,4 +165,7 @@ private class PrefixStrippedRequest(request: HttpServletRequest, private val res
     }
 
     override fun getServletPath(): String = servletRest
+
+    // 나머지 전체가 서블릿 경로다(기본 서블릿 `/` 매핑과 같은 모양)
+    override fun getPathInfo(): String? = null
 }

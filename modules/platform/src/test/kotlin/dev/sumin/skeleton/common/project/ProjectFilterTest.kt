@@ -101,6 +101,37 @@ class ProjectFilterTest {
     }
 
     @Test
+    fun `path mode - a path that is not in canonical form is 400 and never reaches the app, so the stripped prefix cannot skew URI and servlet path`() {
+        listOf(
+            "//apps/a/api/v1/x", "/apps//a/api/v1/x", "/apps/a//api/v1/x", "/apps/a/./api/v1/x", "/apps/a/../b/api/v1/x",
+            "/apps/a/%2e%2e/api/v1/x", "/apps;x=1/a/api/v1/x", "/apps/a;x=1/api/v1/x",
+        ).forEach { path ->
+            var reached = false
+            val res = MockHttpServletResponse()
+            val req = MockHttpServletRequest("GET", path).apply { servletPath = path }
+            ProjectFilter(pathRegistry, ObjectMapper()).doFilter(req, res) { _, _ -> reached = true }
+            assertEquals(400, res.status, path)
+            assertEquals(false, reached, path)
+            assertTrue(res.contentAsString.contains("COMMON.INVALID_PATH"), res.contentAsString)
+        }
+    }
+
+    @Test
+    fun `path mode - an async redispatch sees the already stripped URI and still gets the project and the same plain path`() {
+        val filter = ProjectFilter(pathRegistry, ObjectMapper())
+        val req = MockHttpServletRequest("GET", "/apps/a/api/v1/x").apply { servletPath = "/apps/a/api/v1/x" }
+        filter.doFilter(req, MockHttpServletResponse()) { _, _ -> }
+        // 컨테이너가 비동기 재디스패치를 할 때: 같은 요청 객체, 래퍼가 보여 주던 접두사 없는 URI
+        req.requestURI = "/api/v1/x"; req.servletPath = "/api/v1/x"; req.dispatcherType = jakarta.servlet.DispatcherType.ASYNC
+        var project: String? = null; var uri: String? = null
+        val res = MockHttpServletResponse()
+        filter.doFilter(req, res) { r, _ -> project = ProjectContext.currentOrNull()?.id; uri = (r as jakarta.servlet.http.HttpServletRequest).requestURI }
+        assertEquals(200, res.status)
+        assertEquals("a", project)
+        assertEquals("/api/v1/x", uri)
+    }
+
+    @Test
     fun `a closed project answers 503 service closed - not the 421 of an unknown host - and the app never runs for it`() {
         val (res, seen) = call("old.localhost")
         assertEquals(503, res.status)
