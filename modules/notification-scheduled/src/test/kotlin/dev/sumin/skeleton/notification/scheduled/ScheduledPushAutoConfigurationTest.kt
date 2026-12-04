@@ -69,6 +69,27 @@ class ScheduledPushAutoConfigurationTest {
     }
 
     @Test
+    fun `a project with its own advertising settings fails startup because the sweep reads one table for every project`() {
+        val projects = org.springframework.mock.env.MockEnvironment().apply {
+            setProperty("skeleton.project-routing.mode", "path")
+            setProperty("skeleton.projects.app-a.schema", "app_a")
+            setProperty("skeleton.projects.app-a.config.notification.advertising.types[0]", "reminder.ad")
+            setProperty("skeleton.projects.app-a.config.notification.advertising.fallback-zone", "Asia/Seoul")
+            setProperty("skeleton.projects.app-a.config.notification.advertising.body-suffix", "opt out")
+            setProperty("skeleton.notification.advertising.sender-name", "Example Co.")
+        }.let { dev.sumin.skeleton.common.project.ProjectRegistry.from(it, dev.sumin.skeleton.common.project.ProjectConfigKeys.SUPPORTED) }
+        runner.withUserConfiguration(Store::class.java)
+            .withBean(dev.sumin.skeleton.common.project.ProjectRegistry::class.java, { projects })
+            .withBean(dev.sumin.skeleton.notification.advertising.AdvertisingConsentPolicy::class.java, { dev.sumin.skeleton.notification.advertising.AdvertisingConsentPolicy { _, _ -> dev.sumin.skeleton.notification.advertising.AdvertisingConsent(true, false) } })
+            .withPropertyValues(
+                "skeleton.job-queue.mode=on-request", "skeleton.notification.scheduled.enabled=true", "skeleton.notification.scheduled.type=reminder",
+                "skeleton.notification.advertising.types[0]=reminder.ad", "skeleton.notification.advertising.sender-name=Example Co.", "skeleton.notification.advertising.fallback-zone=Asia/Seoul",
+                "skeleton.notification.advertising.body-suffix=common opt out",
+            )
+            .run { ctx -> assertTrue(failure(ctx).contains("app-a") && failure(ctx).contains("scheduled"), failure(ctx)) }
+    }
+
+    @Test
     fun `a daily limit needs the finished rows kept for at least a day`() {
         runner.withUserConfiguration(Store::class.java)
             .withPropertyValues("skeleton.job-queue.mode=on-request", "skeleton.notification.scheduled.enabled=true", "skeleton.notification.scheduled.type=reminder", "skeleton.notification.scheduled.daily-limit=3", "skeleton.notification.scheduled.keep-finished=1h")

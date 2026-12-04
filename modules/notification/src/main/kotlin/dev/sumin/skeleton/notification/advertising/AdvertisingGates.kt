@@ -38,6 +38,9 @@ class AdvertisingGates(
     /** 전역이든 어느 프로젝트든 광고 종류가 하나라도 켜져 있나(푸시 만료 시간 같은 기동 검사용) */
     fun anyEnabled(): Boolean = global.enabled || own.values.any { it.enabled }
 
+    /** 광고 설정을 직접 적은 프로젝트 id - 프로젝트 문맥 없이 도는 일(한 표를 모든 프로젝트가 같이 쓰는 훑기 등)이 틀린 게이트를 쓰지 않게 기동 때 막는 데 쓴다 */
+    fun projectsWithOwnGate(): Set<String> = own.keys
+
     private companion object {
         const val PREFIX = "skeleton.notification.advertising"
         const val CONFIG_PREFIX = "notification.advertising."

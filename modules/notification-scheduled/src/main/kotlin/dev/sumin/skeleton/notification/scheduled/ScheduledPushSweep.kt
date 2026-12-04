@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory
 class ScheduledPushSweep(
     private val store: ScheduledPushStore,
     private val publisher: NotificationPublisher,
-    private val gate: AdvertisingGate,
+    private val gates: () -> AdvertisingGate,
     private val properties: ScheduledPushProperties,
     private val time: TimeProvider,
 ) {
@@ -59,7 +59,7 @@ class ScheduledPushSweep(
                 return store.finish(push.key, token, ScheduledPushStatus.SKIPPED, SkipReason.TOO_MANY_ATTEMPTS, now)
             }
             if (push.advertising) {
-                when (val decision = gate.decide(push.recipientId)) {
+                when (val decision = gates().decide(push.recipientId)) {
                     AdvertisingDecision.Skip -> return store.finish(push.key, token, ScheduledPushStatus.SKIPPED, SkipReason.NO_CONSENT, now)
                     is AdvertisingDecision.Hold -> return store.reschedule(push.key, token, decision.runAt, now)
                     AdvertisingDecision.SendNow -> Unit
@@ -79,7 +79,7 @@ class ScheduledPushSweep(
 
     private fun event(push: ScheduledPush, now: java.time.Instant): NotificationEvent {
         val type = if (push.advertising) properties.advertisingType else properties.type
-        val branded = if (push.advertising) gate.brand(push.title, push.body, MAX_BRAND_BYTES) else null
+        val branded = if (push.advertising) gates().brand(push.title, push.body, MAX_BRAND_BYTES) else null
         return NotificationEvent(
             topic = properties.topic,
             type = type,

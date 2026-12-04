@@ -29,7 +29,7 @@ class ScheduledPushSweepTest {
     )
 
     private fun properties(limit: Int? = null) = ScheduledPushProperties(enabled = true, type = "reminder", advertisingType = "reminder.ad", dailyLimit = limit)
-    private fun sweep(limit: Int? = null) = ScheduledPushSweep(store, publisher, gate, properties(limit), clock)
+    private fun sweep(limit: Int? = null) = ScheduledPushSweep(store, publisher, { gate }, properties(limit), clock)
     private fun pushes(limit: Int? = null) = ScheduledPushes(store, properties(limit), clock)
 
     private fun push(key: String, at: Instant = T0, to: String = "acc_1", ad: Boolean = false, title: String = "다음 화가 기다려요") =

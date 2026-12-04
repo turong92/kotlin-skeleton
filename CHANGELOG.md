@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### notification-scheduled — 예약 광고 푸시도 프로젝트 광고 게이트로 (2026-12-04)
+
+- `ScheduledPushSweep` 이 전역 게이트 하나 대신 `AdvertisingGates.current()` 로 야간 판정과 「(광고)」 표기를 읽는다(프로젝트가 없으면 지금과 같다). 훑기는 프로젝트 문맥 밖에서 한 표를 모든 프로젝트가 같이 쓰므로, 프로젝트가 자기 `notification.advertising.*` 를 적었으면 기동 때 멈춘다(`AdvertisingGates.projectsWithOwnGate()`).
+
 ### account · platform — 재가입 차단 키를 프로젝트별로 (2026-12-04)
 
 - `account.blocks.secret` 을 프로젝트 `config` 에서 읽는다(`ProjectConfigKeys.SUPPORTED`). 프로젝트 문맥이 있고 그 프로젝트가 키를 직접 적었으면 `AccountBlocks` 의 해시(`blocked` · erase 의 차단 행 · 로그인 아이디 해시)가 그 키로 돈다 — 한 프로세스가 여러 앱 DB 를 오가는 운영 도구가 앱이 저장한 차단 행과 맞출 수 있다. 공통 키는 상속하지 않고 안 적은 프로젝트 · 문맥 없는 일은 전역 키 그대로라 기본 동작은 같다. `AccountBlocks` 는 키를 해시할 때마다 읽는 함수로도 받는다(`ByteArray` 생성자는 그대로).
