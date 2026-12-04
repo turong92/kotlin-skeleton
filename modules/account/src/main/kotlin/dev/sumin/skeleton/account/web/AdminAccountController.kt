@@ -131,8 +131,12 @@ class AdminAccountController(private val callers: AccountCallers, private val ad
         return Response.noContent()
     }
 
-    private fun Account.toAdmin() = AdminAccountResponse(id, email, status.name, roles, displayName, visibleTag, createdAt, lastLoginAt, suspendedReason, purgeAfter, erasedAt, if (admin.loginIdEnabled) java.util.Optional.ofNullable(loginId) else null)
+    private fun Account.toAdmin() = toAdminResponse(admin.loginIdEnabled)
 }
+
+/** 운영자 응답 한 곳 — 계정 보기와 계정 만들기가 같이 쓴다 */
+internal fun Account.toAdminResponse(loginIdEnabled: Boolean) =
+    AdminAccountResponse(id, email, status.name, roles, displayName, visibleTag, createdAt, lastLoginAt, suspendedReason, purgeAfter, erasedAt, if (loginIdEnabled) java.util.Optional.ofNullable(loginId) else null)
 
 /** `GET /admin/accounts/assignable-roles` 의 항목 — 전권 역할은 permissions `["*"]` */
 data class AssignableRoleResponse(val name: String, val permissions: List<String>)

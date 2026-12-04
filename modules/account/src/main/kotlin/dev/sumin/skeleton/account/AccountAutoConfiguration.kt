@@ -285,6 +285,7 @@ class AccountAutoConfiguration {
         rolePermissions: ObjectProvider<RolePermissionSource>,
         deletionChecks: ObjectProvider<dev.sumin.skeleton.common.account.AccountDeletionCheck>,
         passwords: ObjectProvider<PasswordCredentials>,
+        passwordRules: ObjectProvider<PasswordRules>,
         resetLinks: ObjectProvider<ResetLinkIssuer>,
     ): AccountCore = AccountCore(
         accounts, properties, time.getIfAvailable { TimeProvider.systemUtc() }, events, tokens, mailer, links, tasks, limits, captcha,
@@ -294,7 +295,7 @@ class AccountAutoConfiguration {
         superRole = authz.getIfAvailable { AuthzProperties() }.superRole,
         roles = { rolePermissions.getObject() },
         deletionChecks = { deletionChecks.orderedStream().toList() },
-        passwords = { passwords.getIfAvailable() }, resetLinks = { resetLinks.getIfAvailable() },
+        passwords = { passwords.getIfAvailable() }, passwordRules = { passwordRules.getIfAvailable() }, resetLinks = { resetLinks.getIfAvailable() },
     )
 
     /** 닉네임 규칙 — 앱이 같은 타입의 빈을 두면 그것이 쓰인다 (가입 · 프로필 수정 · 제공자 이름 · 시드 · 비교용 키 모두) */

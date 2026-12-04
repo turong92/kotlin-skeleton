@@ -20,6 +20,7 @@ skeleton:
       deny-common: true                # 내장 흔한 비밀번호 목록 거부 (네트워크 호출 없음). 유출 조회는 BreachedPasswordCheck 빈으로
       encoder: bcrypt                  # bcrypt | argon2 (argon2 는 BouncyCastle bcprov 가 클래스패스에 있어야 한다). 옛 해시는 로그인 때 새 방식으로 올라간다
       bcrypt-strength: 10
+      http-enabled: true               # false 면 account-password 의 공개 HTTP 경로(가입 · 찾기 · 재설정 · 비밀번호 변경 · 정책)를 열지 않는다 — 해시 · 규칙 포트만 남아 운영자 계정 만들기(POST /api/v1/admin/accounts, admin.enabled)에 쓴다
     verification:
       code-ttl: 10m                    # 가입 확인 코드(6자리) 유효 시간 — 재전송하면 새로 시작
       max-attempts: 5                  # 코드 하나의 추측 수 — 다 쓰면 그 시도는 죽는다 (410 ACCOUNT.CODE_EXPIRED)
@@ -85,7 +86,7 @@ skeleton:
         footer: ""                     # 바닥글에 덧붙일 한 줄
       log-links: OFF                   # 메일 모듈이 없을 때 링크(토큰 포함)를 로그에 남길까: AUTO(보호 환경이 아니면) | ON | OFF — 보호 환경에서 ON 은 DeployGuard 문제
     admin:
-      enabled: false                   # true 면 /api/v1/admin/accounts (목록 · 정지 · 역할) 를 연다. 호출자는 권한 account.read · account.manage · account.roles 로 나뉜다 (skeleton.authz — docs/modules/platform.md). 옛 admin.role 은 없다: 값이 있으면 기동 실패, 전권 역할 이름은 skeleton.authz.super-role
+      enabled: false                   # true 면 /api/v1/admin/accounts (목록 · 정지 · 역할) 를 연다. 호출자는 권한 account.read · account.manage · account.roles · account.create(계정 만들기 — 해시 · 규칙 포트가 둘 다 있을 때만) 로 나뉜다 (skeleton.authz — docs/modules/platform.md). 옛 admin.role 은 없다: 값이 있으면 기동 실패, 전권 역할 이름은 skeleton.authz.super-role
     bootstrap:
       admin-email: ""                  # 이 이메일이 처음으로 확인되고 활성 전권 역할 보유자(skeleton.authz.super-role, 기본 ADMIN)가 아직 없으면 그 역할을 준다 (비밀번호 기본값 없음)
     social:

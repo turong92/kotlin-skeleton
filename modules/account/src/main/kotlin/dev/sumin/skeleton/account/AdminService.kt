@@ -68,6 +68,32 @@ class AdminService(private val core: AccountCore) {
         core.events.publish(AccountEventType.ACCOUNT_RESTORED, targetId, detail = mapOf("by" to actorId))
     }
 
+    /**
+     * 운영자가 이메일 · 비밀번호 계정을 하나 만든다 — 이메일은 확인된 것으로 친다(메일을 보내지 않는다), 역할은 `default-roles`. 입력 검사는 가입과 같다(주소 모양 · 비밀번호 규칙).
+     * 이미 있거나 차단된 주소는 409 `ACCOUNT.EMAIL_TAKEN`. 호출자 권한은 HTTP 층이 본다. 두 포트([PasswordCredentials] · [PasswordRules])가 없으면 호출할 수 없다 — 그 경우 HTTP 경로 자체가 없다.
+     */
+    fun createAccount(actorId: String, rawEmail: String, password: String): Account {
+        val credentials = checkNotNull(core.passwords()) { "createAccount needs a PasswordCredentials bean" }
+        val rules = checkNotNull(core.passwordRules()) { "createAccount needs a PasswordRules bean" }
+        val email = Emails.normalize(rawEmail)
+        if (!Emails.plausible(email)) throw ApplicationException("Invalid email", PlatformErrorCode.VALIDATION_FAILED)
+        val violations = rules.check(password, email)
+        if (violations.isNotEmpty()) throw PasswordPolicyException(violations)
+        if (core.accountByEmail(email) != null || core.blocks.blocked(email)) throw AccountException(AccountErrorCode.EMAIL_TAKEN)
+        val now = core.time.now()
+        val base = Account(
+            id = core.newAccountId(), email = email, emailVerified = true, status = AccountStatus.ACTIVE, roles = core.props.defaultRoles,
+            displayName = null, locale = null, timeZone = null, createdAt = now, updatedAt = now,
+        )
+        val identity = Identity(core.newIdentityId(), base.id, SignInMethods.PASSWORD, email, true, secret = credentials.hash(password), createdAt = now)
+        val result = core.insertNamed(base, listOf(identity), null, strict = true) { account ->
+            core.atomic.run { core.accounts.insert(account, listOf(identity), null) }
+        }
+        if (result.outcome != AccountCore.NamedInsert.INSERTED) throw AccountException(AccountErrorCode.EMAIL_TAKEN)
+        core.events.publish(AccountEventType.ACCOUNT_CREATED_BY_ADMIN, result.account.id, detail = mapOf("by" to actorId))
+        return result.account
+    }
+
     fun listBlocks(page: Int, size: Int): AccountBlockPage = core.blocks.list(page, size)
 
     fun removeBlock(actorId: String, blockId: Long) {

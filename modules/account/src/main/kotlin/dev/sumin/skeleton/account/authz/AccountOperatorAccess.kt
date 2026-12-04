@@ -49,6 +49,7 @@ object AccountPermissions {
     const val READ = "account.read"
     const val MANAGE = "account.manage"
     const val ROLES = "account.roles"
+    const val CREATE = "account.create"
 
-    val declaration = PermissionDeclaration("account", listOf(DeclaredPermission(READ), DeclaredPermission(MANAGE), DeclaredPermission(ROLES)))
+    val declaration = PermissionDeclaration("account", listOf(DeclaredPermission(READ), DeclaredPermission(MANAGE), DeclaredPermission(ROLES), DeclaredPermission(CREATE)))
 }

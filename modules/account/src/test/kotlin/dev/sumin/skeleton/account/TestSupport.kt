@@ -19,6 +19,14 @@ class FakePasswordCredentials : PasswordCredentials {
     override fun matches(raw: String, hash: String): Boolean = hash == "fake:$raw"
 }
 
+/** 시험용 비밀번호 규칙 포트 — 짧으면 TOO_SHORT(8자 미만), 이메일 앞부분을 품으면 CONTAINS_EMAIL. 실제 규칙은 `account-password` 의 `PasswordPolicy` */
+class FakePasswordRules : PasswordRules {
+    override fun check(password: String, email: String?): List<PasswordViolation> = buildList {
+        if (password.length < 8) add(PasswordViolation.TOO_SHORT)
+        if (email != null && password.contains(email.substringBefore('@'))) add(PasswordViolation.CONTAINS_EMAIL)
+    }
+}
+
 /** 시험용 `password` 수단 — 계정에 비밀번호 줄(identity)이 있는 시험에서 레지스트리가 그 코드를 알게 한다 */
 class FakePasswordSignInMethod : SignInMethod {
     override val code: String = SignInMethods.PASSWORD

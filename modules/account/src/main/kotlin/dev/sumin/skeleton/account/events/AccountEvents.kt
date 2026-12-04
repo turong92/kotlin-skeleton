@@ -11,7 +11,9 @@ enum class AccountEventType {
     DELETION_SCHEDULED, ACCOUNT_RESTORED, ACCOUNT_PURGED, ADMIN_BOOTSTRAPPED,
     /** 이메일 없는 계정(주소를 가진 적 없음, `email.required`)을 본인이 즉시 버렸다 — `via` = fresh_login | reauth | retry */
     ACCOUNT_DISCARDED,
-    ACCOUNT_ERASED_BY_ADMIN, REGISTRATION_BLOCK_ADDED, REGISTRATION_BLOCK_REMOVED, REGISTRATION_BLOCKED, DELETION_CANCELLED,
+    /** 운영자가 이메일 · 비밀번호 계정을 만들었다 — detail `by`(운영자 계정). 비밀번호 · 주소는 싣지 않는다 */
+    ACCOUNT_CREATED_BY_ADMIN,
+    ACCOUNT_ERASED_BY_ADMIN,REGISTRATION_BLOCK_ADDED, REGISTRATION_BLOCK_REMOVED, REGISTRATION_BLOCKED, DELETION_CANCELLED,
     /** 관리자가 `author-profile` 의 연결 조회를 했다 — 대상 계정 + `by`(관리자). detail 에 프로필 id 를 싣지 않는다 */
     AUTHOR_LINK_VIEWED,
     /** 로그인 아이디를 정했다 — 값은 detail 에 싣지 않는다 (`via` = sign_up | gate) */

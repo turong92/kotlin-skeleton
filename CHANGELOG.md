@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### account · account-password — 운영자 계정 만들기 (2026-12-04)
+
+- `POST /api/v1/admin/accounts`(권한 `account.create`, `AdminService.createAccount`): 이메일 · 비밀번호 계정을 운영자가 만든다 — 이메일은 확인된 것으로 치고 메일은 보내지 않는다, 역할은 `default-roles`, 중복 · 차단 409, 규칙 위반 400, 이벤트 `ACCOUNT_CREATED_BY_ADMIN`. 새 포트 `PasswordRules`(`AccountCore.passwordRules`); `PasswordCredentials` + `PasswordRules` 가 **둘 다** 있을 때만 핸들러가 등록된다(없으면 같은 경로의 `POST` 는 405). `account-password` 의 `PasswordPolicy` 가 `PasswordRules` 를 겸한다.
+- 새 설정 `skeleton.account.password.http-enabled`(기본 `true` = 지금 그대로): `false` 면 `account-password` 의 공개 HTTP 경로만 닫고 두 포트는 남긴다 — 가입 화면 없이 운영자만 계정을 만드는 운영 도구용.
+
 ### notification · notification-broadcast — 공지 종류 · 광고 게이트를 프로젝트별로 (2026-12-04)
 
 - `notification.broadcast.{types, channels}` · `notification.push.types` · `notification.advertising.*` 를 프로젝트 `config` 에서 읽는다(`AdvertisingGates`, `BroadcastScopes`; 목록은 덮기). 새 설정 `skeleton.notification.broadcast.channels`(선언 빈 없이 허용할 채널 이름). 프로젝트가 없으면 동작 그대로.

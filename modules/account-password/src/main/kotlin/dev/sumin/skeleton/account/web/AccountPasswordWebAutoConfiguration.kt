@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Bean
 @AutoConfiguration(after = [AccountPasswordAutoConfiguration::class, AccountWebAutoConfiguration::class])
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass(name = ["org.springframework.security.core.Authentication"])
-@ConditionalOnProperty(prefix = "skeleton.account.http", name = ["enabled"], havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "skeleton.account", name = ["http.enabled", "password.http-enabled"], havingValue = "true", matchIfMissing = true)
 class AccountPasswordWebAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean

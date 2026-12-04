@@ -61,6 +61,8 @@ class AccountHarness(
     storage: AccountRepository? = null,
     /** 비밀번호 포트 — null 이면 `account-password` 가 없는 서비스 */
     passwordCredentials: PasswordCredentials? = FakePasswordCredentials(),
+    /** 비밀번호 규칙 포트 — 기본은 있다. null 이면 「계정 만들기」를 쓸 수 없다 */
+    passwordRules: PasswordRules? = FakePasswordRules(),
     socialReauth: SocialReauthVerifier? = null,
     consents: dev.sumin.skeleton.common.consent.SignUpConsentGate? = null,
     atomic: AccountTransaction = AccountTransaction.NONE,
@@ -103,7 +105,7 @@ class AccountHarness(
         CaptchaGate(captcha, captchaRequired), { revoker }, bootstrap, challenges, { socialReauth }, { consents }, atomic,
         AccountBlocks.local(time, props.blocks.retention), magicLinks = { magicLinks }, names = DisplayNames(props.displayName, random), sessionInspector = { sessions }, superRole = superRole,
         roles = { roleSource ?: dev.sumin.skeleton.common.authz.YmlRolePermissionSource(mapOf(superRole to setOf("*")) + rolePermissions) },
-        deletionChecks = { deletionChecks }, passwords = { credentials },
+        deletionChecks = { deletionChecks }, passwords = { credentials }, passwordRules = { passwordRules },
     )
     /** [FakePasswordCredentials] — `account-password` 없이 비밀번호 줄을 흉내 낸다 */
     val credentials: PasswordCredentials? = passwordCredentials

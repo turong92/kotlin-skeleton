@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 // JUnit 은 시험마다 새 인스턴스를 만든다 — 돌아가는 주소의 번호는 클래스 밖(파일 수준)에 둔다
 private val nextTestIp = java.util.concurrent.atomic.AtomicInteger()
+private var bossToken: String? = null
 
 @SpringBootTest(
     classes = [AccountWebTestApplication::class],
@@ -250,11 +251,21 @@ class AccountWebTest {
     // ---- admin
 
     /** 부트스트랩 관리자 — 클래스의 시험들이 한 컨텍스트를 나눠 쓰므로 이미 가입했으면 로그인만 한다 */
-    private fun bossAuth(): String {
+    private fun bossAuth(): String = bossToken ?: run {
         val first = login("boss@example.com")
-        if (first.response.status == 200) return bearer(first)
+        if (first.response.status == 200) return@run bearer(first)
         registered("boss@example.com")
-        return bearer(login("boss@example.com"))
+        bearer(login("boss@example.com"))
+    }.also { bossToken = it }   // 로그인은 계정당 5번까지(per-account=5) — 시험마다 다시 로그인하면 한도에 걸린다
+
+    @Test
+    fun `an admin creates a verified account under the real password policy - a weak password is 400, and the new account can sign in`() {
+        val auth = bossAuth()
+        val email = unique()
+        fun create(pw: String) = mvc.perform(post("/api/v1/admin/accounts").header("Authorization", auth).json("""{"email":"$email","password":"$pw"}"""))
+        create("short").andExpect(status().isBadRequest)
+        create("tangerine-42-moon").andExpect(status().isCreated)
+        assertEquals(200, login(email).response.status)
     }
 
     @Test
