@@ -17,6 +17,7 @@ import dev.sumin.skeleton.account.events.AccountSessionEventListener
 import dev.sumin.skeleton.account.events.DefaultAccountEventPublisher
 import dev.sumin.skeleton.account.events.LoggingAccountEventListener
 import dev.sumin.skeleton.account.mail.AccountLinks
+import dev.sumin.skeleton.common.project.ProjectContext
 import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.account.mail.AccountMailLayout
 import dev.sumin.skeleton.account.mail.AccountMailTemplates
@@ -83,12 +84,21 @@ class AccountAutoConfiguration {
     @ConditionalOnMissingBean(AccountBlockStore::class)
     fun inMemoryAccountBlockStore(): AccountBlockStore = InMemoryAccountBlockStore()
 
-    /** 재가입 차단 해시의 키 — `blocks.secret`, 비면 JWT 비밀에서 파생 (바뀌면 기존 차단이 맞지 않는다: docs/accounts.md) */
+    /**
+     * 재가입 차단 해시의 키 — `blocks.secret`, 비면 JWT 비밀에서 파생 (바뀌면 기존 차단이 맞지 않는다: docs/accounts.md).
+     * 프로젝트 문맥이 있고 그 프로젝트가 `account.blocks.secret` 을 **직접** 적었으면 그 값(파생 없이 그대로 — 앱이 쓰는 키와 같아야 한다), 아니면 위 전역 키
+     */
     @Bean
     @ConditionalOnMissingBean
-    fun accountBlocks(store: AccountBlockStore, properties: AccountProperties, auth: ObjectProvider<AuthProperties>, time: ObjectProvider<TimeProvider>): AccountBlocks {
+    fun accountBlocks(
+        store: AccountBlockStore, properties: AccountProperties, auth: ObjectProvider<AuthProperties>, time: ObjectProvider<TimeProvider>,
+        projects: ObjectProvider<ProjectRegistry>,
+    ): AccountBlocks {
         val secret = properties.blocks.secret.ifBlank { "account-block/" + auth.getIfAvailable { AuthProperties() }.jwt.secret }
-        return AccountBlocks(store, secret.toByteArray(Charsets.UTF_8), properties.blocks.retention, time.getIfAvailable { TimeProvider.systemUtc() })
+        val global = secret.toByteArray(Charsets.UTF_8)
+        val registry = projects.getIfAvailable()
+        val own: Map<String, ByteArray> = registry?.active?.mapNotNull { p -> registry.ownValue(p, "account.blocks.secret")?.let { p.id to it.toByteArray(Charsets.UTF_8) } }?.toMap().orEmpty()
+        return AccountBlocks(store, { ProjectContext.currentOrNull()?.let { own[it.id] } ?: global }, properties.blocks.retention, time.getIfAvailable { TimeProvider.systemUtc() })
     }
 
     @Bean

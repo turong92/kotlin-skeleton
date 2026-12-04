@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### account · platform — 재가입 차단 키를 프로젝트별로 (2026-12-04)
+
+- `account.blocks.secret` 을 프로젝트 `config` 에서 읽는다(`ProjectConfigKeys.SUPPORTED`). 프로젝트 문맥이 있고 그 프로젝트가 키를 직접 적었으면 `AccountBlocks` 의 해시(`blocked` · erase 의 차단 행 · 로그인 아이디 해시)가 그 키로 돈다 — 한 프로세스가 여러 앱 DB 를 오가는 운영 도구가 앱이 저장한 차단 행과 맞출 수 있다. 공통 키는 상속하지 않고 안 적은 프로젝트 · 문맥 없는 일은 전역 키 그대로라 기본 동작은 같다. `AccountBlocks` 는 키를 해시할 때마다 읽는 함수로도 받는다(`ByteArray` 생성자는 그대로).
+
 ### account · account-password — 운영자 계정 만들기 (2026-12-04)
 
 - `POST /api/v1/admin/accounts`(권한 `account.create`, `AdminService.createAccount`): 이메일 · 비밀번호 계정을 운영자가 만든다 — 이메일은 확인된 것으로 치고 메일은 보내지 않는다, 역할은 `default-roles`, 중복 · 차단 409, 규칙 위반 400, 이벤트 `ACCOUNT_CREATED_BY_ADMIN`. 새 포트 `PasswordRules`(`AccountCore.passwordRules`); `PasswordCredentials` + `PasswordRules` 가 **둘 다** 있을 때만 핸들러가 등록된다(없으면 같은 경로의 `POST` 는 405). `account-password` 의 `PasswordPolicy` 가 `PasswordRules` 를 겸한다.
