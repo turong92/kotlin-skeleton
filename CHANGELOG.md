@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### notification-scheduled — 예약 광고 푸시도 프로젝트 광고 게이트로 (2026-12-04)
+
+- `ScheduledPushSweep` 이 전역 게이트 하나 대신 `AdvertisingGates.current()` 로 야간 판정과 「(광고)」 표기를 읽는다(프로젝트가 없으면 지금과 같다). 훑기는 프로젝트 문맥 밖에서 한 표를 모든 프로젝트가 같이 쓰므로, 프로젝트가 자기 `notification.advertising.*` 를 적었으면 기동 때 멈춘다(`AdvertisingGates.projectsWithOwnGate()`).
+
+### account · platform — 재가입 차단 키를 프로젝트별로 (2026-12-04)
+
+- `account.blocks.secret` 을 프로젝트 `config` 에서 읽는다(`ProjectConfigKeys.SUPPORTED`). 프로젝트 문맥이 있고 그 프로젝트가 키를 직접 적었으면 `AccountBlocks` 의 해시(`blocked` · erase 의 차단 행 · 로그인 아이디 해시)가 그 키로 돈다 — 한 프로세스가 여러 앱 DB 를 오가는 운영 도구가 앱이 저장한 차단 행과 맞출 수 있다. 공통 키는 상속하지 않고 안 적은 프로젝트 · 문맥 없는 일은 전역 키 그대로라 기본 동작은 같다. `AccountBlocks` 는 키를 해시할 때마다 읽는 함수로도 받는다(`ByteArray` 생성자는 그대로).
+
+### account · account-password — 운영자 계정 만들기 (2026-12-04)
+
+- `POST /api/v1/admin/accounts`(권한 `account.create`, `AdminService.createAccount`): 이메일 · 비밀번호 계정을 운영자가 만든다 — 이메일은 확인된 것으로 치고 메일은 보내지 않는다, 역할은 `default-roles`, 중복 · 차단 409, 규칙 위반 400, 이벤트 `ACCOUNT_CREATED_BY_ADMIN`. 새 포트 `PasswordRules`(`AccountCore.passwordRules`); `PasswordCredentials` + `PasswordRules` 가 **둘 다** 있을 때만 핸들러가 등록된다(없으면 같은 경로의 `POST` 는 405). `account-password` 의 `PasswordPolicy` 가 `PasswordRules` 를 겸한다.
+- 새 설정 `skeleton.account.password.http-enabled`(기본 `true` = 지금 그대로): `false` 면 `account-password` 의 공개 HTTP 경로만 닫고 두 포트는 남긴다 — 가입 화면 없이 운영자만 계정을 만드는 운영 도구용. 닫히는 것은 가입 · 찾기 · 재설정뿐 아니라 로그인한 사용자의 `password/change` 와 정책 조회도 포함한다. 이때 `GET /auth/methods` 의 `signUp.password` 는 `false`.
+- 운영자 계정 만들기는 `OperatorAuditLog` 에 `account.account.created`(대상 `account`, 새 계정 id)를 계정을 넣는 트랜잭션 안에서 한 줄 남긴다.
+
+### notification · notification-broadcast — 공지 종류 · 광고 게이트를 프로젝트별로 (2026-12-04)
+
+- `notification.broadcast.{types, channels}` · `notification.push.types` · `notification.advertising.{types, fallback-zone, body-suffix, title-prefix, night-start, night-end}` 를 프로젝트 `config` 에서 읽는다(`AdvertisingGates`, `BroadcastScopes`, `PushTypeScopes`; 목록은 덮기). 공지 검사뿐 아니라 푸시 채널 · 푸시 처리기 · 기본 푸시 factory · 광고 메일이 같은 프로젝트 값으로 돈다(프로젝트 푸시 종류로 푸시가 나가고, 프로젝트에서만 광고인 종류도 야간에 보류된다). 새 설정 `skeleton.notification.broadcast.channels`(선언 빈 없이 허용할 채널 이름). 프로젝트가 없으면 동작 그대로.
+- 동의 판정(`consent-type` · `night-consent-type`) · 통지 · 보내는 이 이름(`sender-name`)은 앱 하나에 하나(공통 값) - 프로젝트 `config` 에 적으면 조용히 무시하지 않고 기동이 실패한다. 프로젝트가 광고를 켜려면 공통 `advertising.types` 도 켜져 있어야 하고(동의 어댑터가 그 키로 선다), `body-suffix` 는 그 프로젝트가 직접 적어야 한다(공통 값을 물려받지 않는다). 광고 키를 비워 적은 프로젝트(`types: ""`)는 공통 게이트로 떨어지지 않고 광고가 꺼진다.
+
 ### migration — MySQL 인라인 인덱스 표식 (2026-12-04)
 
 - moderation-jdbc `V20261204010000__moderation.sql` · screening-jdbc `V20261204090000__screening.sql`(MySQL, 아직 main 에 없는 파일)의 인라인 인덱스 · unique key · `character set … collate` 를 `/* [jooq ignore start] */ … /* [jooq ignore stop] */` 안으로. 인덱스 내용은 그대로. `migrations.lock` 의 두 파일 해시를 `--rewrite` 로 갱신.

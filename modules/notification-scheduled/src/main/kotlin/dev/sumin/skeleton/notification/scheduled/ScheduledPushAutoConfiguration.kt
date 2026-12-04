@@ -8,7 +8,7 @@ import dev.sumin.skeleton.common.wake.PeriodicRunCheck
 import dev.sumin.skeleton.common.wake.SimpleOnRequestTask
 import dev.sumin.skeleton.notification.NotificationAutoConfiguration
 import dev.sumin.skeleton.notification.NotificationPublisher
-import dev.sumin.skeleton.notification.advertising.AdvertisingGate
+import dev.sumin.skeleton.notification.advertising.AdvertisingGates
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -29,7 +29,13 @@ import org.springframework.core.env.Environment
 @ConditionalOnProperty(prefix = "skeleton.notification.scheduled", name = ["enabled"], havingValue = "true")
 class ScheduledPushAutoConfiguration {
     @Bean
-    fun scheduledPushSetupCheck(properties: ScheduledPushProperties, store: ObjectProvider<ScheduledPushStore>, gate: AdvertisingGate, environment: Environment): ScheduledPushSetupCheck {
+    fun scheduledPushSetupCheck(properties: ScheduledPushProperties, store: ObjectProvider<ScheduledPushStore>, gates: AdvertisingGates, environment: Environment): ScheduledPushSetupCheck {
+        val gate = gates.current()
+        // 예약 표는 모든 프로젝트가 같이 쓰고 훑기는 프로젝트 문맥 밖에서 돈다 - 프로젝트가 자기 광고 설정을 적었으면 어느 게이트로 읽을지 정할 수 없으니 조용히 틀리지 않고 멈춘다
+        check(gates.projectsWithOwnGate().isEmpty()) {
+            "skeleton.notification.scheduled.enabled=true cannot be combined with project-level notification.advertising settings (${gates.projectsWithOwnGate().sorted().joinToString()}): " +
+                "the sweep reads one table for every project outside a project context - remove the project advertising config or turn the scheduled push off"
+        }
         // 훑기를 돌릴 길이 없으면(scheduler 도 요청 구동 모드도 없다) 예약이 한 통도 안 나가는데 아무 소리도 없다
         PeriodicRunCheck.require("skeleton.notification.scheduled.enabled", environment)
         check(store.getIfAvailable() != null) {
@@ -59,10 +65,10 @@ class ScheduledPushAutoConfiguration {
         @Suppress("UNUSED_PARAMETER") setup: ScheduledPushSetupCheck,
         store: ScheduledPushStore,
         publisher: NotificationPublisher,
-        gate: AdvertisingGate,
+        gates: AdvertisingGates,
         properties: ScheduledPushProperties,
         time: ObjectProvider<TimeProvider>,
-    ): ScheduledPushSweep = ScheduledPushSweep(store, publisher, gate, properties, time.getIfAvailable { TimeProvider.systemUtc() })
+    ): ScheduledPushSweep = ScheduledPushSweep(store, publisher, { gates.current() }, properties, time.getIfAvailable { TimeProvider.systemUtc() })
 
     /** 요청 구동 모드(인스턴스 0대 배포)의 깨우기가 부른다 - 집기가 조건부 갱신이라 타이머와 겹쳐 돌아도 한 번만 나간다 */
     @Bean

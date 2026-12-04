@@ -23,7 +23,7 @@ class PushDeliveryWorker(
     private val mutes: PushTypeMuteStore,
     private val senders: () -> List<PushSender>,
     private val time: TimeProvider,
-    private val gate: AdvertisingGate = AdvertisingGate(AdvertisingProperties(), null, null, time),
+    private val gates: () -> AdvertisingGate = { AdvertisingGate(AdvertisingProperties(), null, null, time) },
     private val tasks: PushTasks? = null,
     private val hooks: NotificationDeliveryHooks = NotificationDeliveryHooks(),
     private val openTokens: PushOpenTokens? = null,
@@ -40,6 +40,7 @@ class PushDeliveryWorker(
         if (expiresAt != null && !now.isBefore(expiresAt)) return dropped(eventId)
         if (mutes.mutedAmong(job.message.type, setOf(job.recipientId)).isNotEmpty()) return dropped(eventId)
         var message = job.message
+        val gate = gates()
         if (job.advertising || gate.isAdvertising(job.message.type)) {
             when (val decision = gate.decide(job.recipientId)) {
                 AdvertisingDecision.Skip -> return dropped(eventId)

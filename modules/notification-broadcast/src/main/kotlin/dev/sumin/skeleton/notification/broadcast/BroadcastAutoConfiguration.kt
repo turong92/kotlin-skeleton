@@ -4,12 +4,13 @@ import dev.sumin.skeleton.common.audience.AudienceSource
 import dev.sumin.skeleton.common.authz.NoOpOperatorAuditLog
 import dev.sumin.skeleton.common.authz.OperatorAuditLog
 import dev.sumin.skeleton.common.authz.PermissionDeclaration
+import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.notification.NotificationAutoConfiguration
 import dev.sumin.skeleton.notification.NotificationChannelDeclaration
 import dev.sumin.skeleton.notification.NotificationInboxRepository
 import dev.sumin.skeleton.notification.NotificationPublisher
-import dev.sumin.skeleton.notification.advertising.AdvertisingGate
+import dev.sumin.skeleton.notification.advertising.AdvertisingGates
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -61,6 +62,20 @@ class BroadcastAutoConfiguration {
         return BroadcastSetupCheck
     }
 
+    /** 지금 범위(프로젝트)의 공지 종류 · 채널 · 푸시 종류 · 광고 게이트 - 프로젝트가 없으면 전역 값 */
+    @Bean
+    @ConditionalOnMissingBean
+    fun broadcastScopes(
+        @Suppress("UNUSED_PARAMETER") setup: BroadcastSetupCheck,
+        properties: BroadcastProperties,
+        gates: AdvertisingGates,
+        projects: ObjectProvider<ProjectRegistry>,
+        environment: Environment,
+    ): BroadcastScopes {
+        val pushTypes = (Binder.get(environment).bind(PUSH_TYPES_KEY, Bindable.listOf(String::class.java)).orElse(null) ?: emptyList()).map { it.trim() }.toSet()
+        return BroadcastScopes(properties, pushTypes, projects.getIfAvailable(), gates)
+    }
+
     @Bean
     @ConditionalOnMissingBean
     fun broadcasts(
@@ -71,21 +86,18 @@ class BroadcastAutoConfiguration {
         inbox: NotificationInboxRepository,
         sources: ObjectProvider<AudienceSource>,
         channels: ObjectProvider<NotificationChannelDeclaration>,
-        gate: AdvertisingGate,
+        scopes: BroadcastScopes,
         properties: BroadcastProperties,
         audit: ObjectProvider<OperatorAuditLog>,
         time: ObjectProvider<TimeProvider>,
-        environment: Environment,
-    ): Broadcasts {
-        val pushTypes = (Binder.get(environment).bind(PUSH_TYPES_KEY, Bindable.listOf(String::class.java)).orElse(null) ?: emptyList()).map { it.trim() }.toSet()
-        return Broadcasts(
+    ): Broadcasts =
+        Broadcasts(
             store, tasks, publisher, inbox,
             { sources.orderedStream().toList() },
             { channels.orderedStream().toList().map { it.key }.toSet() },
-            gate, pushTypes, properties, audit.getIfAvailable { NoOpOperatorAuditLog() },
-            time.getIfAvailable { TimeProvider.systemUtc() }, BroadcastEvents(gate, properties.topic),
+            scopes, properties, audit.getIfAvailable { NoOpOperatorAuditLog() },
+            time.getIfAvailable { TimeProvider.systemUtc() }, BroadcastEvents(scopes::gate, properties.topic),
         )
-    }
 
     @Bean
     @ConditionalOnMissingBean
@@ -95,13 +107,13 @@ class BroadcastAutoConfiguration {
         tasks: BroadcastTasks,
         publisher: NotificationPublisher,
         sources: ObjectProvider<AudienceSource>,
-        gate: AdvertisingGate,
+        scopes: BroadcastScopes,
         properties: BroadcastProperties,
         time: ObjectProvider<TimeProvider>,
     ): BroadcastStepRunner =
         BroadcastStepRunner(
-            store, tasks, publisher, { sources.orderedStream().toList() }, gate, properties,
-            time.getIfAvailable { TimeProvider.systemUtc() }, BroadcastEvents(gate, properties.topic),
+            store, tasks, publisher, { sources.orderedStream().toList() }, scopes::gate, properties,
+            time.getIfAvailable { TimeProvider.systemUtc() }, BroadcastEvents(scopes::gate, properties.topic),
         )
 
     /** 채널이 알리는 전달 과정(넣음 · 결과 · 클릭)을 공지 통계로 세고, 취소된 공지의 큐 속 푸시를 멈춘다 */

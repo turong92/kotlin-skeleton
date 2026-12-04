@@ -19,7 +19,7 @@ class PushAdvertisingWorkerTest {
     private val tasks = RecordingPushTasks()
     private val policy = FakeAdvertisingPolicy()
     private val properties = AdvertisingProperties(types = listOf("promo.tips"), fallbackZone = "Asia/Seoul", senderName = "Example Co.")
-    private val worker = PushDeliveryWorker(devices, mutes, { listOf(sender) }, clock, AdvertisingGate(properties, policy, null, clock), tasks)
+    private val worker = PushDeliveryWorker(devices, mutes, { listOf(sender) }, clock, { AdvertisingGate(properties, policy, null, clock) }, tasks)
 
     private fun job(device: PushDevice, advertising: Boolean = true, type: String = "promo.tips") = PushJob(
         device.id, device.accountId,

@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.notification.advertising.AdvertisingConsentPolicy
 import dev.sumin.skeleton.notification.advertising.AdvertisingGate
+import dev.sumin.skeleton.notification.advertising.AdvertisingGates
 import dev.sumin.skeleton.notification.advertising.AdvertisingProperties
 import dev.sumin.skeleton.notification.advertising.AdvertisingRecipientZones
 import java.time.Instant
@@ -59,6 +60,18 @@ class NotificationAutoConfiguration {
         check(problems.isEmpty()) { "skeleton.notification.advertising is not configured completely: ${problems.joinToString("; ")}" }
         return gate
     }
+
+    /** 지금 범위(프로젝트 문맥)의 광고 게이트 - 프로젝트가 자기 광고 설정을 적었으면 그 게이트, 아니면 위 전역 게이트. 프로젝트 게이트의 구성 오류는 여기서(기동 때) 잡는다 */
+    @Bean
+    @ConditionalOnMissingBean
+    fun advertisingGates(
+        advertisingGate: AdvertisingGate,
+        projects: ObjectProvider<ProjectRegistry>,
+        policy: ObjectProvider<AdvertisingConsentPolicy>,
+        zones: ObjectProvider<AdvertisingRecipientZones>,
+        time: ObjectProvider<TimeProvider>,
+    ): AdvertisingGates =
+        AdvertisingGates(advertisingGate, projects.getIfAvailable(), policy.getIfAvailable(), zones.getIfAvailable(), time.getIfAvailable { TimeProvider.systemUtc() })
 
     /** 채널(푸시 …)이 전달 과정을 알릴 곳 - 빈으로 올라온 [NotificationDeliveryHook] 들을 모은다. 고리가 없으면 아무 일도 안 한다 */
     @Bean

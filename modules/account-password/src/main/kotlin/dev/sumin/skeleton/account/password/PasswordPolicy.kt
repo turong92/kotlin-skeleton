@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.account.password
 
 import dev.sumin.skeleton.account.AccountProperties
+import dev.sumin.skeleton.account.PasswordRules
 import dev.sumin.skeleton.account.PasswordViolation
 import org.slf4j.LoggerFactory
 
@@ -22,9 +23,9 @@ data class PasswordPolicyView(
     val forbidEmailLocalPart: Boolean,
 )
 
-interface PasswordPolicy {
+interface PasswordPolicy : PasswordRules {
     /** 위반 목록 (비면 통과). [email] 은 "이메일 앞부분 포함 금지" 검사용 */
-    fun check(password: String, email: String?): List<PasswordViolation>
+    override fun check(password: String, email: String?): List<PasswordViolation>
 
     fun describe(): PasswordPolicyView
 }

@@ -35,6 +35,8 @@
 
 오류: 404 `BROADCAST.NOT_FOUND` · 409 `INVALID_STATE` · 400 `UNKNOWN_TYPE` `UNKNOWN_CHANNEL` `UNKNOWN_AUDIENCE` `INVALID_AUDIENCE`(`data.reason`) `INVALID_LINK` `INVALID_SCHEDULE` · 429 `TEST_TOO_SOON`. 제목(1~100자) · 본문(2000자)은 `COMMON.VALIDATION_FAILED`. 성공한 보내기 · 예약 · 취소 · 이어 보내기는 같은 트랜잭션에서 `OperatorAuditLog` 에 `notification-broadcast.notice.sent|scheduled|cancelled|resumed`(대상 = 공지 id)를 남기고, 공지 줄에도 누가 · 언제가 남는다.
 
+**프로젝트별**(`skeleton.project-routing.mode=path`): 공지 종류 `types` · `channels` · 푸시 종류 `notification.push.types` · 광고 게이트(`notification.advertising.*`)를 프로젝트 `config` 에 적으면 그 프로젝트의 `/options` · 검사 · 광고 표지 · 대상 걸러내기가 그 값으로 돈다(목록은 공통 목록을 덮는다). 프로젝트가 없으면 지금과 같다. 키 표: `docs/multi-project.md`.
+
 **켜는 법**: `notification-broadcast-jdbc` 를 얹고(`job-queue-jdbc` 켜짐 · 두 마이그레이션 적용), `skeleton.notification.broadcast.enabled=true` + `types`. 대상은 `AudienceSource` 빈 — `account`(`all` · `role`) · `workspace`(`workspace`)가 낸다. 앱은 세그먼트(「지난달 결제한 사람」)를 빈 하나로 더한다. 채널은 `NotificationChannelDeclaration` 빈(푸시가 `push` 를 낸다). 메일 같은 채널을 붙이는 앱은 선언 하나 + `NotificationEvent.channels` 를 지키는 구독자 하나. 푸시로 보내려면 `notification-push` 를 켜고 `push.types` 에 그 종류를 넣는다(서비스 필수 공지는 `notification.preferences.types` 에 넣지 않아 끌 수 없게 둔다).
 
 | 항목 | 내용 |

@@ -114,6 +114,14 @@ data class DiscardAccountRequest(
 
 data class SuspendRequest(@field:Size(max = 200) val reason: String? = null)
 
+/** 운영자의 계정 만들기 — 이메일 · 비밀번호 둘뿐 (규칙은 서비스가 본다). `toString` 은 가린다 */
+data class AdminCreateAccountRequest(
+    @field:NotBlank @field:Email @field:Size(max = 254) val email: String?,
+    @field:NotBlank @field:Size(max = 128) val password: String?,
+) {
+    override fun toString() = "AdminCreateAccountRequest(email=<redacted>, password=<redacted>)"
+}
+
 /** 운영자 지우기의 사유 — 차단 줄에 남는다 (개인정보를 적지 않는다) */
 data class AdminEraseRequest(@field:Size(max = 200) val reason: String? = null)
 

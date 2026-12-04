@@ -2,7 +2,7 @@ package dev.sumin.skeleton.notification.push
 
 import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
-import dev.sumin.skeleton.notification.advertising.AdvertisingGate
+import dev.sumin.skeleton.notification.advertising.AdvertisingGates
 import dev.sumin.skeleton.notification.NotificationAutoConfiguration
 import dev.sumin.skeleton.notification.NotificationChannelDeclaration
 import dev.sumin.skeleton.notification.NotificationDeliveryHooks
@@ -53,7 +53,12 @@ class PushAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(PushMessageFactory::class)
-    fun pushMessageFactory(properties: PushProperties, gate: AdvertisingGate): PushMessageFactory = DefaultPushMessageFactory(properties, gate)
+    fun pushMessageFactory(properties: PushProperties, gates: AdvertisingGates): PushMessageFactory = DefaultPushMessageFactory(properties, gates::current)
+
+    /** 지금 프로젝트의 푸시 종류 - 프로젝트가 `notification.push.types` 를 적으면 공통 목록을 덮는다 */
+    @Bean
+    @ConditionalOnMissingBean
+    fun pushTypeScopes(properties: PushProperties, projects: ObjectProvider<ProjectRegistry>): PushTypeScopes = PushTypeScopes(properties, projects.getIfAvailable())
 
     @Bean
     @ConditionalOnMissingBean
@@ -66,12 +71,13 @@ class PushAutoConfiguration {
         mutes: PushTypeMuteStore,
         tasks: PushTasks,
         senders: ObjectProvider<PushSender>,
-        gate: AdvertisingGate,
+        gates: AdvertisingGates,
         hooks: NotificationDeliveryHooks,
+        pushTypes: PushTypeScopes,
     ): PushNotificationChannel {
-        // 광고 푸시는 야간 보류(최대 11시간)를 견뎌야 한다 - 푸시 만료(ttl)가 그보다 짧으면 보류된 광고가 만료돼 사라진다
-        check(!gate.enabled || properties.ttl >= MIN_ADVERTISING_TTL) { "skeleton.notification.push.ttl must be at least 12 hours when skeleton.notification.advertising.types is set (a night hold can last 11 hours and must not expire the advertisement)" }
-        return PushNotificationChannel(registry, properties, factory, devices, mutes, tasks, { senders.orderedStream().toList() }, gate, hooks)
+        // 광고 푸시는 야간 보류(최대 11시간)를 견뎌야 한다 - 푸시 만료(ttl)가 그보다 짧으면 보류된 광고가 만료돼 사라진다(프로젝트의 광고 종류도 같다)
+        check(!gates.anyEnabled() || properties.ttl >= MIN_ADVERTISING_TTL) { "skeleton.notification.push.ttl must be at least 12 hours when skeleton.notification.advertising.types is set (a night hold can last 11 hours and must not expire the advertisement)" }
+        return PushNotificationChannel(registry, properties, factory, devices, mutes, tasks, { senders.orderedStream().toList() }, gates::current, hooks, pushTypes::current)
     }
 
     @Bean
@@ -82,12 +88,12 @@ class PushAutoConfiguration {
         mutes: PushTypeMuteStore,
         senders: ObjectProvider<PushSender>,
         time: ObjectProvider<TimeProvider>,
-        gate: AdvertisingGate,
+        gates: AdvertisingGates,
         tasks: PushTasks,
         hooks: NotificationDeliveryHooks,
         openTokens: ObjectProvider<PushOpenTokens>,
     ): PushDeliveryWorker =
-        PushDeliveryWorker(devices, mutes, { senders.orderedStream().toList() }, time.getIfAvailable { TimeProvider.systemUtc() }, gate, tasks, hooks, openTokens.getIfAvailable())
+        PushDeliveryWorker(devices, mutes, { senders.orderedStream().toList() }, time.getIfAvailable { TimeProvider.systemUtc() }, gates::current, tasks, hooks, openTokens.getIfAvailable())
 
     /** 붙어 있는 채널 이름표 - `NotificationEvent.channels` 에 쓰는 `push` */
     @Bean

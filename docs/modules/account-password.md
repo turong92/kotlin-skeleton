@@ -1,7 +1,7 @@
 # account-password
 
 `account` 위에 얹는 **이메일 + 비밀번호** 수단 — 가입 · 이메일 코드 확인, 비밀번호 찾기 · 재설정 · 변경, 비밀번호 정책 · 해시, **로그인 시도 제한 · 로그인 결과 기록**.
-`account` 는 이 모듈을 모른다: `PasswordCredentials`(해시 만들기 · 맞는지 보기) · `ResetLinkIssuer`(재설정 링크) 두 포트와 `AccountCore.passwords` · `resetLinks` 공급자만 가지고, 이 모듈이 빈으로 채운다.
+`account` 는 이 모듈을 모른다: `PasswordCredentials`(해시 만들기 · 맞는지 보기) · `PasswordRules`(비밀번호 규칙 검사 — `PasswordPolicy` 가 겸한다) · `ResetLinkIssuer`(재설정 링크) 세 포트와 `AccountCore.passwords` · `resetLinks` 공급자만 가지고, 이 모듈이 빈으로 채운다.
 소셜 · 링크만 쓰는 서비스는 이 모듈을 빼면 비밀번호 경로가 하나도 남지 않는다(`/auth/methods` 의 `signUp.password` 도 꺼진다, 다시 인증은 코드 · 소셜로). **`auth-password` 와 같이 둔다 · 같이 뺀다** — 한도 · 기록 고리(`LoginThrottle` · `LoginRecorder`)는 여기, `POST /auth/login` 은 거기이고 둘은 auth 의 `LoginHooks` 계약으로만 이어진다.
 설정은 그대로 `skeleton.account.*`(`AccountProperties` 는 `account` 에 있다 — 와이어 호환), 에러 코드 · 경로 · `ReauthInput.currentPassword` 도 그대로다. 시드 계정에 비밀번호가 있는데 이 모듈이 없으면 **기동 실패**다.
 

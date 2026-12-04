@@ -61,6 +61,8 @@ class AccountCore(
     val deletionChecks: () -> List<dev.sumin.skeleton.common.account.AccountDeletionCheck> = { emptyList() },
     /** 비밀번호 해시 · 확인 — `account-password` 가 없으면 null (비밀번호 수단이 없는 서비스: 다시 인증은 메일 코드 · 소셜 길로, 시드 계정은 기동 실패) */
     val passwords: () -> PasswordCredentials? = { null },
+    /** 비밀번호 규칙 — 없으면 null (운영자의 계정 만들기가 닫힌다) */
+    val passwordRules: () -> PasswordRules? = { null },
     /** 비밀번호 재설정 링크를 만드는 고리 — `account-password` 가 없으면 null ("이미 계정이 있어요" 메일에서 재설정 · 비밀번호 찾기 줄이 빠진다) */
     val resetLinks: () -> ResetLinkIssuer? = { null },
 ) {

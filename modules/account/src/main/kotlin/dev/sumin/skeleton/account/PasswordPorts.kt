@@ -13,6 +13,15 @@ interface PasswordCredentials {
 }
 
 /**
+ * 비밀번호 규칙 포트 — 새 비밀번호가 규칙을 지키는지만 본다(위반 목록, 비면 통과). `account-password` 의 `PasswordPolicy` 가 이것을 겸한다.
+ * 운영자의 「계정 만들기」는 [PasswordCredentials] 와 이 포트가 **둘 다** 있을 때만 열린다.
+ */
+interface PasswordRules {
+    /** [email] 은 "이메일 앞부분 포함 금지" 같은 검사용 */
+    fun check(password: String, email: String?): List<PasswordViolation>
+}
+
+/**
  * 비밀번호 재설정 링크를 만들어 주는 고리 — `account-password` 가 있을 때만 빈으로 내놓는다. 재설정 요청과 "이미 계정이 있어요" 메일이 **같은 길**이다:
  * 같은 계정 상태 규칙 · 같은 주소별 한도 · 같은 토큰. [onlyIfNoneOpen]: 열린 토큰이 있으면 만들지 않는다. 줄 수 없으면(상태 · 한도) null.
  */

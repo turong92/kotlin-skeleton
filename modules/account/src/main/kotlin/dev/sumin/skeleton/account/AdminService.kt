@@ -4,11 +4,14 @@ import dev.sumin.skeleton.account.events.AccountEventType
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.authz.ALL_PERMISSIONS
+import dev.sumin.skeleton.common.authz.NoOpOperatorAuditLog
+import dev.sumin.skeleton.common.authz.OperatorAction
+import dev.sumin.skeleton.common.authz.OperatorAuditLog
 
 /**
  * 운영자 연산 — 호출자가 권한을 가졌는지는 HTTP 층(`OperatorAccess`)이 본다. 여기서는 사고를 막는 규칙(자기 정지 · 마지막 전권 · 정의된 역할만 · 권한 상승 막기)만.
  */
-class AdminService(private val core: AccountCore) {
+class AdminService(private val core: AccountCore, private val audit: OperatorAuditLog = NoOpOperatorAuditLog()) {
     private val roles get() = core.roles
     private val adminRole get() = core.superRole
 
@@ -66,6 +69,36 @@ class AdminService(private val core: AccountCore) {
         // 유예가 끝났으면 되살릴 수 없다 — 지우기와 되살리기 중 하나만 이긴다 (저장소가 한 문장으로 판정한다)
         if (!core.accounts.restore(targetId, core.reopenedStatus(target), core.time.now())) throw AccountException(AccountErrorCode.NOT_FOUND)
         core.events.publish(AccountEventType.ACCOUNT_RESTORED, targetId, detail = mapOf("by" to actorId))
+    }
+
+    /**
+     * 운영자가 이메일 · 비밀번호 계정을 하나 만든다 — 이메일은 확인된 것으로 친다(메일을 보내지 않는다), 역할은 `default-roles`. 입력 검사는 가입과 같다(주소 모양 · 비밀번호 규칙).
+     * 이미 있거나 차단된 주소는 409 `ACCOUNT.EMAIL_TAKEN`. 호출자 권한은 HTTP 층이 본다. 두 포트([PasswordCredentials] · [PasswordRules])가 없으면 호출할 수 없다 — 그 경우 HTTP 경로 자체가 없다.
+     */
+    fun createAccount(actorId: String, rawEmail: String, password: String): Account {
+        val credentials = checkNotNull(core.passwords()) { "createAccount needs a PasswordCredentials bean" }
+        val rules = checkNotNull(core.passwordRules()) { "createAccount needs a PasswordRules bean" }
+        val email = Emails.normalize(rawEmail)
+        if (!Emails.plausible(email)) throw ApplicationException("Invalid email", PlatformErrorCode.VALIDATION_FAILED)
+        val violations = rules.check(password, email)
+        if (violations.isNotEmpty()) throw PasswordPolicyException(violations)
+        if (core.accountByEmail(email) != null || core.blocks.blocked(email)) throw AccountException(AccountErrorCode.EMAIL_TAKEN)
+        val now = core.time.now()
+        val base = Account(
+            id = core.newAccountId(), email = email, emailVerified = true, status = AccountStatus.ACTIVE, roles = core.props.defaultRoles,
+            displayName = null, locale = null, timeZone = null, createdAt = now, updatedAt = now,
+        )
+        val identity = Identity(core.newIdentityId(), base.id, SignInMethods.PASSWORD, email, true, secret = credentials.hash(password), createdAt = now)
+        val result = core.insertNamed(base, listOf(identity), null, strict = true) { account ->
+            core.atomic.run {
+                core.accounts.insert(account, listOf(identity), null).also { inserted ->
+                    if (inserted) audit.record(OperatorAction(actorId, "account.account.created", "account", account.id))
+                }
+            }
+        }
+        if (result.outcome != AccountCore.NamedInsert.INSERTED) throw AccountException(AccountErrorCode.EMAIL_TAKEN)
+        core.events.publish(AccountEventType.ACCOUNT_CREATED_BY_ADMIN, result.account.id, detail = mapOf("by" to actorId))
+        return result.account
     }
 
     fun listBlocks(page: Int, size: Int): AccountBlockPage = core.blocks.list(page, size)

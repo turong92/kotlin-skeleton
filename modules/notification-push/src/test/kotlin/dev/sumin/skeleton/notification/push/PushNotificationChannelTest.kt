@@ -29,7 +29,7 @@ class PushNotificationChannelTest {
     private fun channel(
         props: PushProperties = properties,
         senders: List<PushSender> = listOf(webSender),
-    ) = PushNotificationChannel(broker, props, DefaultPushMessageFactory(props, AdvertisingGate(AdvertisingProperties(), null, null, TimeProvider.systemUtc())), devices, mutes, tasks, { senders })
+    ) = PushNotificationChannel(broker, props, DefaultPushMessageFactory(props) { AdvertisingGate(AdvertisingProperties(), null, null, TimeProvider.systemUtc()) }, devices, mutes, tasks, { senders })
 
     private fun event(
         type: String = "comment.created",
@@ -118,7 +118,7 @@ class PushNotificationChannelTest {
         devices.add("acc_a", "inst_a2_0123456789")
         val hook = RecordingDeliveryHook()
         PushNotificationChannel(
-            broker, properties, DefaultPushMessageFactory(properties, AdvertisingGate(AdvertisingProperties(), null, null, TimeProvider.systemUtc())),
+            broker, properties, DefaultPushMessageFactory(properties) { AdvertisingGate(AdvertisingProperties(), null, null, TimeProvider.systemUtc()) },
             devices, mutes, tasks, { listOf(webSender) }, hooks = NotificationDeliveryHooks(hook),
         ).use {
             broker.publish(event().copy(id = "evt_none", channels = emptySet()))

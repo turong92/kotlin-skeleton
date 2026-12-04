@@ -13,11 +13,11 @@ import dev.sumin.skeleton.notification.advertising.AdvertisingGate
  */
 class DefaultPushMessageFactory(
     private val properties: PushProperties,
-    private val gate: AdvertisingGate,
+    private val gates: () -> AdvertisingGate,
 ) : PushMessageFactory {
     override fun create(event: NotificationEvent): PushMessage {
         val urgency = if (event.severity == NotificationSeverity.ERROR || event.severity == NotificationSeverity.WARNING) PushUrgency.HIGH else PushUrgency.NORMAL
-        val lockScreen = if (gate.isAdvertising(event.type)) LockScreen.FULL else properties.lockScreen
+        val lockScreen = if (gates().isAdvertising(event.type)) LockScreen.FULL else properties.lockScreen
         return when (lockScreen) {
             LockScreen.FULL -> PushMessage(
                 eventId = event.id, type = event.type, title = event.title ?: event.type, body = event.message,

@@ -29,6 +29,7 @@ class SecretsStayOutOfToStringTest {
         assertHidden(SocialReauthRequest("kakao", secret))
         assertHidden(LoginIdAvailabilityRequest(secret))
         assertHidden(LoginIdRequest(secret))
+        assertHidden(AdminCreateAccountRequest(secret, secret))
         assertHidden(LoginIdForgotRequest(secret, secret))
         assertHidden(CodeRequest(secret))
         assertHidden(LoginIdAvailabilityResponse(secret, false, "TAKEN"))

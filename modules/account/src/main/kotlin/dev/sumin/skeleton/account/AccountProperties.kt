@@ -72,6 +72,8 @@ data class AccountProperties(
         /** 새 해시 방식: bcrypt (추가 의존 없음) | argon2 (BouncyCastle 이 클래스패스에 있어야 한다). 옛 해시는 로그인 때 새 방식으로 올라간다 */
         val encoder: String = "bcrypt",
         val bcryptStrength: Int = 10,
+        /** `false` 면 `account-password` 의 공개 HTTP 경로(가입 · 찾기 · 재설정 · 비밀번호 변경 · 정책)를 열지 않는다 — 해시 · 규칙 포트만 내서 운영자 계정 만들기에 쓴다 (`skeleton.account.admin.enabled=true`). 기본 true = 지금 그대로 */
+        val httpEnabled: Boolean = true,
     ) {
         init {
             require(minLength in 1..maxBytes) { "skeleton.account.password.min-length must be between 1 and max-bytes" }

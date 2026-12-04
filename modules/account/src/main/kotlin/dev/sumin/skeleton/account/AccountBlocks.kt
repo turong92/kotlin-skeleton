@@ -72,10 +72,13 @@ class InMemoryAccountBlockStore : AccountBlockStore {
  */
 class AccountBlocks(
     private val store: AccountBlockStore,
-    private val key: ByteArray,
+    /** 해시할 때마다 읽는 키 — 프로젝트 문맥이 있으면 그 프로젝트의 키를 돌려주는 식으로 쓴다 (자동 구성). 값은 로그 · toString 에 나오지 않는다 */
+    private val keyOf: () -> ByteArray,
     private val retention: Duration,
     private val time: TimeProvider,
 ) {
+    constructor(store: AccountBlockStore, key: ByteArray, retention: Duration, time: TimeProvider) : this(store, { key }, retention, time)
+
     fun emailHash(email: String): String = hmac("email:" + Emails.normalize(email))
 
     fun identityHash(method: String, subject: String): String =
@@ -116,7 +119,7 @@ class AccountBlocks(
     fun sweep(): Int = store.sweepExpired(time.now())
 
     private fun hmac(text: String): String =
-        HexFormat.of().formatHex(Mac.getInstance("HmacSHA256").also { it.init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(text.toByteArray(Charsets.UTF_8)))
+        HexFormat.of().formatHex(Mac.getInstance("HmacSHA256").also { it.init(SecretKeySpec(keyOf(), "HmacSHA256")) }.doFinal(text.toByteArray(Charsets.UTF_8)))
 
     companion object {
         const val EMAIL = "email"

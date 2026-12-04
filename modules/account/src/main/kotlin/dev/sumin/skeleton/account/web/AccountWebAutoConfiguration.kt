@@ -6,6 +6,8 @@ import dev.sumin.skeleton.account.AccountRepository
 import dev.sumin.skeleton.account.AdminService
 import dev.sumin.skeleton.account.DeletionService
 import dev.sumin.skeleton.account.EmailChangeService
+import dev.sumin.skeleton.account.PasswordCredentials
+import dev.sumin.skeleton.account.PasswordRules
 import dev.sumin.skeleton.account.ProfileService
 import dev.sumin.skeleton.account.Reauth
 import dev.sumin.skeleton.account.signin.IdentityService
@@ -14,6 +16,7 @@ import dev.sumin.skeleton.common.web.ClientIps
 import dev.sumin.skeleton.common.web.PublicEndpointContributor
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -25,7 +28,7 @@ import org.springframework.context.annotation.Bean
  * 인증은 앱의 보안 설정이 건다 (`auth` 의 기본 체인은 모든 경로에 인증을 요구하고, 가입 · 확인 · 재설정 경로는 [PublicEndpointContributor] 로 연다).
  * 관리자 경로는 `skeleton.account.admin.enabled=true` 일 때만 등록된다.
  */
-@AutoConfiguration(after = [AccountAutoConfiguration::class])
+@AutoConfiguration(after = [AccountAutoConfiguration::class], afterName = ["dev.sumin.skeleton.account.password.AccountPasswordAutoConfiguration"])
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass(name = ["org.springframework.security.core.Authentication"])
 @ConditionalOnProperty(prefix = "skeleton.account.http", name = ["enabled"], havingValue = "true", matchIfMissing = true)
@@ -101,6 +104,13 @@ class AccountWebAutoConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnProperty(prefix = "skeleton.account.admin", name = ["enabled"], havingValue = "true")
     fun adminAccountController(callers: AccountCallers, admin: AdminService, purge: dev.sumin.skeleton.account.AccountPurgeService): AdminAccountController = AdminAccountController(callers, admin, purge)
+
+    /** 비밀번호 해시 · 규칙 두 포트가 다 있을 때만 — 없으면 이 경로가 없다(기본 구성은 그대로). 그래서 `account-password` 뒤에서 평가한다 */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "skeleton.account.admin", name = ["enabled"], havingValue = "true")
+    @ConditionalOnBean(PasswordCredentials::class, PasswordRules::class)
+    fun adminCreateAccountController(callers: AccountCallers, admin: AdminService): AdminCreateAccountController = AdminCreateAccountController(callers, admin)
 
     @Bean
     @ConditionalOnMissingBean

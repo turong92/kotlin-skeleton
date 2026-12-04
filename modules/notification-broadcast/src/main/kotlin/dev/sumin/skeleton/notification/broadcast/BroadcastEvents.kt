@@ -14,7 +14,9 @@ internal object BroadcastIds {
 }
 
 /** 공지 줄 → 알림 이벤트. 본문 길이 한도는 알림함 칸(제목 255 · 본문 2000자)과 같다 */
-internal class BroadcastEvents(private val gate: AdvertisingGate, private val topic: String) {
+internal class BroadcastEvents(private val gates: () -> AdvertisingGate, private val topic: String) {
+    private val gate: AdvertisingGate get() = gates()
+
     fun event(
         broadcast: Broadcast,
         eventId: String,
