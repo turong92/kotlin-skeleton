@@ -186,6 +186,44 @@ class ProjectRegistryTest {
         }
     }
 
+    data class TypeList(val types: List<String> = emptyList())
+
+    @Test
+    fun `notification keys are per-project settings and a project list replaces the common list instead of merging with it`() {
+        val keys = listOf(
+            "notification.broadcast.types[0]", "notification.broadcast.channels[0]", "notification.push.types[0]",
+            "notification.advertising.types[0]", "notification.advertising.fallback-zone", "notification.advertising.sender-name", "notification.advertising.body-suffix",
+            "notification.advertising.title-prefix", "notification.advertising.consent-type", "notification.advertising.night-consent-type", "notification.advertising.night-start", "notification.advertising.night-end",
+        )
+        ProjectRegistry.from(env(*twoProjects, *keys.map { "skeleton.projects.a.config.$it" to "x" }.toTypedArray()), ProjectConfigKeys.SUPPORTED)
+        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env(*twoProjects, "skeleton.projects.a.config.notification.advertising.reconfirm-after" to "1d"), ProjectConfigKeys.SUPPORTED) }
+
+        val registry = ProjectRegistry.from(
+            env(*twoProjects, "skeleton.notification.push.types[0]" to "g1", "skeleton.notification.push.types[1]" to "g2", "skeleton.projects.a.config.notification.push.types[0]" to "only-a"),
+            ProjectConfigKeys.SUPPORTED,
+        )
+        assertEquals(listOf("only-a"), registry.bind(registry.byId("a")!!, "skeleton.notification.push", TypeList::class.java).types)
+        assertEquals(listOf("g1", "g2"), registry.bind(registry.byId("b")!!, "skeleton.notification.push", TypeList::class.java).types)
+        // 공통 값이 쉼표 한 줄이어도 덮는다
+        val commaRegistry = ProjectRegistry.from(env(*twoProjects, "skeleton.notification.push.types" to "g1,g2", "skeleton.projects.a.config.notification.push.types[0]" to "only-a"), ProjectConfigKeys.SUPPORTED)
+        assertEquals(listOf("only-a"), commaRegistry.bind(commaRegistry.byId("a")!!, "skeleton.notification.push", TypeList::class.java).types)
+    }
+
+    @Test
+    fun `a project notification list given by environment variables is bound`() {
+        val envVars = mapOf(
+            "SKELETON_PROJECTS_A_HOSTS_0" to "a.localhost",
+            "SKELETON_PROJECTS_A_SCHEMA" to "a",
+            "SKELETON_PROJECTS_A_CONFIG_NOTIFICATION_PUSH_TYPES_0" to "from-env-1",
+            "SKELETON_PROJECTS_A_CONFIG_NOTIFICATION_PUSH_TYPES_1" to "from-env-2",
+            "SKELETON_NOTIFICATION_PUSH_TYPES_0" to "common",
+        )
+        val env = org.springframework.core.env.StandardEnvironment()
+        env.propertySources.addFirst(org.springframework.core.env.SystemEnvironmentPropertySource("test-systemEnvironment", envVars))
+        val registry = ProjectRegistry.from(env, ProjectConfigKeys.SUPPORTED)
+        assertEquals(listOf("from-env-1", "from-env-2"), registry.bind(registry.projects.single(), "skeleton.notification.push", TypeList::class.java).types)
+    }
+
     @Test
     fun `social login keys are per-project settings`() {
         ProjectRegistry.from(

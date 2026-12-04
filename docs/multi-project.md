@@ -55,6 +55,7 @@ skeleton:
 | 일별 활동 기록의 시간대 | `auth-session.activity.zone` | 활동 날짜를 세는 시간대가 프로젝트마다(대시보드 시간대와 같게). 보존 기간은 서버 공통 |
 | CORS 허용 출처 | `web.cors.*` | 요청의 프로젝트가 고른다 (`skeleton.web.cors.enabled=true` 일 때) |
 | 워크스페이스 초대 메일 링크 주소 · 언어 · 로그 링크 | `workspace.mail.*` | 초대를 켠 앱만. 링크 주소는 프로젝트마다 필수(공통 값으로 내려가지 않는다) |
+| 공지 · 푸시 종류와 광고 게이트 | `notification.broadcast.{types, channels}` · `notification.push.types` · `notification.advertising.{types, fallback-zone, sender-name, body-suffix, title-prefix, consent-type, night-consent-type, night-start, night-end}` | 프로젝트가 목록을 적으면 공통 목록을 **덮는다**(합치지 않는다), 안 적은 키는 공통 값으로 내려간다. 광고 키를 하나라도 적은 프로젝트는 자기 광고 게이트를 만든다(`types` 를 켜면 `fallback-zone` · `sender-name` · `body-suffix` 필수 — 빠지면 그 프로젝트 이름과 함께 기동 실패); 안 적은 프로젝트는 공통 게이트. 환경변수로는 `SKELETON_PROJECTS_<ID>_CONFIG_NOTIFICATION_BROADCAST_TYPES_0` 꼴 |
 | 계정 메일 링크 주소 · 브랜드 · 제목 접두사 | `account.mail.*` | 내장 메일 틀은 프로젝트마다 한 번 만든다 (앱이 자기 `AccountMailTemplates` 빈을 두면 그것을 모두가 쓴다) |
 | 시드 계정 | `account.seed.accounts[n].*` | 기동 때 프로젝트마다 그 스키마에 만든다 |
 | 소셜 로그인 (Google · Kakao · Naver) | `auth-social.providers.<id>.{enabled, client-id, client-secret, redirect-uri, …}` | 프로젝트마다 제공자를 따로 만든다 — A 에서 켠 제공자는 B 의 `/auth/methods` · 로그인 · 연결에 없다 |

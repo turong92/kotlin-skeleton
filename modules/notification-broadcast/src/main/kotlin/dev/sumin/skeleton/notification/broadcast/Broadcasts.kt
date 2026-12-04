@@ -9,7 +9,6 @@ import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.notification.NotificationEvent
 import dev.sumin.skeleton.notification.NotificationInboxRepository
 import dev.sumin.skeleton.notification.NotificationPublisher
-import dev.sumin.skeleton.notification.advertising.AdvertisingGate
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -25,8 +24,7 @@ class Broadcasts internal constructor(
     private val inbox: NotificationInboxRepository,
     private val sources: () -> List<AudienceSource>,
     private val channelNames: () -> Set<String>,
-    private val gate: AdvertisingGate,
-    private val pushTypes: Set<String>,
+    private val scopes: BroadcastScopes,
     private val properties: BroadcastProperties,
     private val audit: OperatorAuditLog,
     private val time: TimeProvider,
@@ -36,8 +34,8 @@ class Broadcasts internal constructor(
     private val lastTest = ConcurrentHashMap<String, Instant>()
 
     fun options(): BroadcastOptions = BroadcastOptions(
-        types = properties.typeList.map { BroadcastTypeOption(it, advertising = gate.isAdvertising(it), push = gate.isAdvertising(it) || it in pushTypes) },
-        channels = channelNames().sorted(),
+        types = scopes.types().map { BroadcastTypeOption(it, advertising = scopes.gate().isAdvertising(it), push = scopes.gate().isAdvertising(it) || it in scopes.pushTypes()) },
+        channels = allowedChannels().sorted(),
         audiences = sources().map { BroadcastAudienceOption(it.kind, it.param) },
     )
 
@@ -135,7 +133,7 @@ class Broadcasts internal constructor(
 
     private fun checked(input: BroadcastContent): BroadcastContent {
         val type = input.type.trim()
-        if (type !in properties.typeList) throw BroadcastException(BroadcastErrorCode.UNKNOWN_TYPE, "Unknown broadcast type '$type'")
+        if (type !in scopes.types()) throw BroadcastException(BroadcastErrorCode.UNKNOWN_TYPE, "Unknown broadcast type '$type'")
         val title = input.title.trim()
         if (title.isEmpty()) throw FieldValidationException("title", "Required", "title must not be blank")
         if (title.length > MAX_TITLE) throw FieldValidationException("title", "Size", "title must be at most $MAX_TITLE characters")
@@ -143,11 +141,14 @@ class Broadcasts internal constructor(
         if (body != null && body.length > MAX_BODY) throw FieldValidationException("body", "Size", "body must be at most $MAX_BODY characters")
         val link = input.link?.trim()?.takeIf { it.isNotEmpty() }
         if (link != null && !NotificationEvent.isValidLink(link)) throw BroadcastException(BroadcastErrorCode.INVALID_LINK, "link must be an in-app path")
-        val declared = channelNames()
+        val declared = allowedChannels()
         val channels = input.channels.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         channels.firstOrNull { it !in declared }?.let { throw BroadcastException(BroadcastErrorCode.UNKNOWN_CHANNEL, "Unknown channel '$it'") }
         return BroadcastContent(type, title, body, link, channels, checkedAudience(input.audience))
     }
+
+    /** 선언 빈이 알리는 채널 + 설정(`channels`)으로 허용한 채널 */
+    private fun allowedChannels(): Set<String> = channelNames() + scopes.channels()
 
     private fun checkedAudience(raw: BroadcastAudience): BroadcastAudience {
         val kind = raw.kind.trim().ifEmpty { BroadcastAudience.ALL }

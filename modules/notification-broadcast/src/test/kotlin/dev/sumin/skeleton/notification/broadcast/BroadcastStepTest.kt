@@ -16,7 +16,7 @@ class BroadcastStepTest {
     private val properties = BroadcastProperties(enabled = true, types = listOf("notice.service", "promo.x"), batchSize = 2, recipientsPerMinute = 60)
 
     private fun runner(gate: AdvertisingGate = plainGate()) =
-        BroadcastStepRunner(store, tasks, publisher, { listOf(StaticAudience("everyone", everyone)) }, gate, properties, TimeProvider.fixed(T0), BroadcastEvents(gate, properties.topic))
+        BroadcastStepRunner(store, tasks, publisher, { listOf(StaticAudience("everyone", everyone)) }, { gate }, properties, TimeProvider.fixed(T0), BroadcastEvents({ gate }, properties.topic))
 
     /** 보내기와 같은 상태: SENDING + 토큰 */
     private fun started(type: String = "notice.service", channels: List<String> = emptyList()): BroadcastStep {

@@ -19,6 +19,8 @@ data class BroadcastProperties(
     val enabled: Boolean = false,
     /** 운영자가 고를 알림 종류 */
     val types: List<String> = emptyList(),
+    /** 채널 선언 빈이 없는 프로세스(일만 넣는 운영 도구)에서도 공지에 달 수 있게 허용할 채널 이름 (예: `push`) */
+    val channels: List<String> = emptyList(),
     /** 알림함 topic (화면의 「공지」 탭 거르기에 쓴다) */
     val topic: String = "broadcast",
     /** 한 묶음(= 알림 한 번 · 작업 하나)의 받는 사람 수. 1~1000 */
@@ -36,6 +38,8 @@ data class BroadcastProperties(
 ) {
     /** 앞뒤 공백을 떼고 빈 글자 · 중복을 뺀, 설정 순서 그대로의 목록 */
     val typeList: List<String> = types.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    val channelList: List<String> = channels.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     data class Admin(
         /** true 면 운영자 경로가 열린다 (꺼져 있으면 경로가 없어 404) */

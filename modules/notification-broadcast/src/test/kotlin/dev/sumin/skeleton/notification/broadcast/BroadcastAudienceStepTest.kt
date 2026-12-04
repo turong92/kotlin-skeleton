@@ -31,7 +31,7 @@ class BroadcastAudienceStepTest {
     private val properties = BroadcastProperties(enabled = true, types = listOf("notice.service", "promo.x"), batchSize = 2, recipientsPerMinute = 60)
 
     private fun runner(gate: AdvertisingGate = plainGate(), sources: List<AudienceSource> = listOf(followers)) =
-        BroadcastStepRunner(store, tasks, publisher, { sources }, gate, properties, TimeProvider.fixed(T0), BroadcastEvents(gate, properties.topic))
+        BroadcastStepRunner(store, tasks, publisher, { sources }, { gate }, properties, TimeProvider.fixed(T0), BroadcastEvents({ gate }, properties.topic))
 
     private fun started(type: String = "notice.service", kind: String = "followers", param: String? = "s1"): BroadcastStep {
         store.insert(draft(type = type).let { it.copy(content = it.content.copy(audience = BroadcastAudience(kind, param))) })

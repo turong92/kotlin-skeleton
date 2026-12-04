@@ -52,6 +52,10 @@ class ProjectRegistry private constructor(
     fun ownValue(project: Project, key: String): String? =
         project.config.entries.firstOrNull { configKey(it.key) == configKey(key) }?.value?.takeIf { it.isNotBlank() }
 
+    /** 이 프로젝트가 `config` 에 [prefix](`skeleton.` 아래, 예: `notification.advertising.`) 아래 값을 **직접** 적었는가 — 공통 값으로 내려간 것은 안 센다 */
+    fun hasOwnConfig(project: Project, prefix: String): Boolean =
+        project.config.any { (key, value) -> value.isNotBlank() && configKey(key).startsWith(configKey(prefix)) }
+
     /** 공통 `skeleton.<key>` 값 (프로젝트 `config` 가 덮기 전) */
     fun sharedValue(key: String): String? =
         (environment.getProperty("$ROOT.$key") ?: environment.getProperty("$ROOT.$key[0]"))?.takeIf { it.isNotBlank() }   // 목록은 `a[0]` 꼴로도 적힌다

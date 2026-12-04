@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### notification · notification-broadcast — 공지 종류 · 광고 게이트를 프로젝트별로 (2026-12-04)
+
+- `notification.broadcast.{types, channels}` · `notification.push.types` · `notification.advertising.*` 를 프로젝트 `config` 에서 읽는다(`AdvertisingGates`, `BroadcastScopes`; 목록은 덮기). 새 설정 `skeleton.notification.broadcast.channels`(선언 빈 없이 허용할 채널 이름). 프로젝트가 없으면 동작 그대로.
+
 ### migration — MySQL 인라인 인덱스 표식 (2026-12-04)
 
 - moderation-jdbc `V20261204010000__moderation.sql` · screening-jdbc `V20261204090000__screening.sql`(MySQL, 아직 main 에 없는 파일)의 인라인 인덱스 · unique key · `character set … collate` 를 `/* [jooq ignore start] */ … /* [jooq ignore stop] */` 안으로. 인덱스 내용은 그대로. `migrations.lock` 의 두 파일 해시를 `--rewrite` 로 갱신.

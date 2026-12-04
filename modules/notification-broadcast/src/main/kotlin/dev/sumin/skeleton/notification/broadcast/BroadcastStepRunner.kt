@@ -16,11 +16,13 @@ class BroadcastStepRunner internal constructor(
     private val tasks: BroadcastTasks,
     private val publisher: NotificationPublisher,
     private val sources: () -> List<AudienceSource>,
-    private val gate: AdvertisingGate,
+    private val gates: () -> AdvertisingGate,
     private val properties: BroadcastProperties,
     private val time: TimeProvider,
     private val events: BroadcastEvents,
 ) {
+    private val gate: AdvertisingGate get() = gates()
+
     fun run(step: BroadcastStep) {
         store.transaction {
             val broadcast = store.findForUpdate(step.id) ?: return@transaction
