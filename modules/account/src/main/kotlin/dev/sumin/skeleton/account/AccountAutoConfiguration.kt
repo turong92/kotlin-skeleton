@@ -338,7 +338,8 @@ class AccountAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun adminService(core: AccountCore): AdminService = AdminService(core)
+    fun adminService(core: AccountCore, audit: ObjectProvider<dev.sumin.skeleton.common.authz.OperatorAuditLog>): AdminService =
+        AdminService(core, audit.getIfAvailable { dev.sumin.skeleton.common.authz.NoOpOperatorAuditLog() })
 
     @Bean
     @ConditionalOnMissingBean(TestAccountMarks::class)

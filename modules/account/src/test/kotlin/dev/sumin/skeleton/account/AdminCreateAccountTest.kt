@@ -31,6 +31,19 @@ class AdminCreateAccountTest {
     }
 
     @Test
+    fun `the creation is written to the operator audit log with the actor and the new account id only`() {
+        val created = h.admin.createAccount("acc_boss", "new@example.com", "tangerine-42-moon")
+        assertEquals(listOf(dev.sumin.skeleton.common.authz.OperatorAction("acc_boss", "account.account.created", "account", created.id)), h.audit.actions.toList())
+    }
+
+    @Test
+    fun `a refused creation leaves no audit line`() {
+        h.activeAccount("ann@example.com")
+        code { h.admin.createAccount("acc_boss", "ann@example.com", "tangerine-42-moon") }
+        assertTrue(h.audit.actions.isEmpty())
+    }
+
+    @Test
     fun `an existing address is 409 EMAIL_TAKEN and nothing is written`() {
         h.activeAccount("ann@example.com")
         assertEquals("ACCOUNT.EMAIL_TAKEN", code { h.admin.createAccount("acc_boss", "ANN@example.com", "tangerine-42-moon") })

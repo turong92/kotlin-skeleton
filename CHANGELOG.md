@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### account · account-password — 운영자 계정 만들기 (2026-12-04)
 
 - `POST /api/v1/admin/accounts`(권한 `account.create`, `AdminService.createAccount`): 이메일 · 비밀번호 계정을 운영자가 만든다 — 이메일은 확인된 것으로 치고 메일은 보내지 않는다, 역할은 `default-roles`, 중복 · 차단 409, 규칙 위반 400, 이벤트 `ACCOUNT_CREATED_BY_ADMIN`. 새 포트 `PasswordRules`(`AccountCore.passwordRules`); `PasswordCredentials` + `PasswordRules` 가 **둘 다** 있을 때만 핸들러가 등록된다(없으면 같은 경로의 `POST` 는 405). `account-password` 의 `PasswordPolicy` 가 `PasswordRules` 를 겸한다.
-- 새 설정 `skeleton.account.password.http-enabled`(기본 `true` = 지금 그대로): `false` 면 `account-password` 의 공개 HTTP 경로만 닫고 두 포트는 남긴다 — 가입 화면 없이 운영자만 계정을 만드는 운영 도구용.
+- 새 설정 `skeleton.account.password.http-enabled`(기본 `true` = 지금 그대로): `false` 면 `account-password` 의 공개 HTTP 경로만 닫고 두 포트는 남긴다 — 가입 화면 없이 운영자만 계정을 만드는 운영 도구용. 닫히는 것은 가입 · 찾기 · 재설정뿐 아니라 로그인한 사용자의 `password/change` 와 정책 조회도 포함한다. 이때 `GET /auth/methods` 의 `signUp.password` 는 `false`.
+- 운영자 계정 만들기는 `OperatorAuditLog` 에 `account.account.created`(대상 `account`, 새 계정 id)를 계정을 넣는 트랜잭션 안에서 한 줄 남긴다.
 
 ### notification · notification-broadcast — 공지 종류 · 광고 게이트를 프로젝트별로 (2026-12-04)
 

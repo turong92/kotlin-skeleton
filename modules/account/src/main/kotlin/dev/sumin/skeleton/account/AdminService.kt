@@ -4,11 +4,14 @@ import dev.sumin.skeleton.account.events.AccountEventType
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.authz.ALL_PERMISSIONS
+import dev.sumin.skeleton.common.authz.NoOpOperatorAuditLog
+import dev.sumin.skeleton.common.authz.OperatorAction
+import dev.sumin.skeleton.common.authz.OperatorAuditLog
 
 /**
  * 운영자 연산 — 호출자가 권한을 가졌는지는 HTTP 층(`OperatorAccess`)이 본다. 여기서는 사고를 막는 규칙(자기 정지 · 마지막 전권 · 정의된 역할만 · 권한 상승 막기)만.
  */
-class AdminService(private val core: AccountCore) {
+class AdminService(private val core: AccountCore, private val audit: OperatorAuditLog = NoOpOperatorAuditLog()) {
     private val roles get() = core.roles
     private val adminRole get() = core.superRole
 
@@ -87,7 +90,11 @@ class AdminService(private val core: AccountCore) {
         )
         val identity = Identity(core.newIdentityId(), base.id, SignInMethods.PASSWORD, email, true, secret = credentials.hash(password), createdAt = now)
         val result = core.insertNamed(base, listOf(identity), null, strict = true) { account ->
-            core.atomic.run { core.accounts.insert(account, listOf(identity), null) }
+            core.atomic.run {
+                core.accounts.insert(account, listOf(identity), null).also { inserted ->
+                    if (inserted) audit.record(OperatorAction(actorId, "account.account.created", "account", account.id))
+                }
+            }
         }
         if (result.outcome != AccountCore.NamedInsert.INSERTED) throw AccountException(AccountErrorCode.EMAIL_TAKEN)
         core.events.publish(AccountEventType.ACCOUNT_CREATED_BY_ADMIN, result.account.id, detail = mapOf("by" to actorId))

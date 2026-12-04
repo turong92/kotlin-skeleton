@@ -119,7 +119,9 @@ class AccountHarness(
     val erasers = java.util.concurrent.CopyOnWriteArrayList<dev.sumin.skeleton.common.erasure.AccountErasureListener>()
     val deletion = DeletionService(core)
     val purge = AccountPurgeService(core) { erasers.toList() }
-    val admin = AdminService(core)
+    /** 운영 기록 — 담아 두고 시험에서 꺼내 본다 */
+    val audit = dev.sumin.skeleton.account.web.RecordingAudit()
+    val admin = AdminService(core, audit)
     val discard = DiscardService(core, purge)
     val profile = ProfileService(core, dev.sumin.skeleton.account.signin.SignInMethodRegistry(listOf(FakePasswordSignInMethod())))
 

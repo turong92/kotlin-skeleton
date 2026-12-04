@@ -7,6 +7,7 @@ import dev.sumin.skeleton.account.password.PasswordPolicy
 import dev.sumin.skeleton.accounttest.AccountTestBeans
 import dev.sumin.skeleton.accounttest.AccountWebTestApplication
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.springframework.beans.factory.annotation.Autowired
@@ -43,6 +44,12 @@ class AdminCreateAccountPortsTest {
 @Import(AccountTestBeans::class)
 class AdminCreateAccountPortsOnlyTest {
     @Autowired lateinit var ctx: ApplicationContext
+
+    @Test
+    fun `sign-up methods do not advertise a password sign-up the closed public path cannot serve`() {
+        val view = ctx.getBean(AuthMethodsController::class.java).methods().body!!.value
+        assertFalse(view.signUp.password)
+    }
 
     @Test
     fun `no public password controller, but both ports and the admin create controller are there`() {
