@@ -43,7 +43,7 @@ class PushAdvertisingChannelTest {
         gatePolicy: AdvertisingConsentPolicy? = policy,
     ): PushNotificationChannel {
         val gate = AdvertisingGate(adProps, gatePolicy, null, clock)
-        return PushNotificationChannel(broker, props, factory ?: DefaultPushMessageFactory(props, gate), devices, mutes, tasks, { listOf(web, fcm) }, gate)
+        return PushNotificationChannel(broker, props, factory ?: DefaultPushMessageFactory(props) { gate }, devices, mutes, tasks, { listOf(web, fcm) }, { gate })
     }
 
     private fun ad(vararg recipients: String, type: String = "promo.tips", title: String? = "신기능 안내") = NotificationEvent(

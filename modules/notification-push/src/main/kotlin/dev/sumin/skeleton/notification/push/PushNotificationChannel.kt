@@ -31,11 +31,11 @@ class PushNotificationChannel(
     private val mutes: PushTypeMuteStore,
     private val tasks: PushTasks,
     private val senders: () -> List<PushSender>,
-    private val gate: AdvertisingGate = AdvertisingGate(AdvertisingProperties(), null, null, TimeProvider.systemUtc()),
+    private val gates: () -> AdvertisingGate = { AdvertisingGate(AdvertisingProperties(), null, null, TimeProvider.systemUtc()) },
     private val hooks: NotificationDeliveryHooks = NotificationDeliveryHooks(),
+    private val pushTypes: () -> Set<String> = { properties.pushTypes.toSet() },
 ) : AutoCloseable {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val types = properties.pushTypes.toSet()
 
     private val subscription: NotificationSubscription =
         registry.subscribe(subscriber = NotificationSubscriber { event -> onNotification(event) })
@@ -51,8 +51,9 @@ class PushNotificationChannel(
     private fun push(event: NotificationEvent) {
         if (event.recipientIds.isEmpty()) return
         if (event.channels?.contains(PushChannel.KEY) == false) return
+        val gate = gates()
         val advertising = gate.isAdvertising(event.type)
-        if (!advertising && event.type !in types) return
+        if (!advertising && event.type !in pushTypes()) return
         // 받는 사람마다 언제 보내나(null = 지금). 광고는 동의 · 야간 판정으로 사람을 빼거나 미룬다 - 푸시를 끈 사람 거르기는 정보성에만 있다(광고는 동의가 정한다)
         val runAtOf: Map<String, Instant?> = if (advertising) {
             event.recipientIds.mapNotNull { id ->

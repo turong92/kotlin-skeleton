@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### notification · notification-broadcast — 공지 종류 · 광고 게이트를 프로젝트별로 (2026-12-04)
 
-- `notification.broadcast.{types, channels}` · `notification.push.types` · `notification.advertising.*` 를 프로젝트 `config` 에서 읽는다(`AdvertisingGates`, `BroadcastScopes`; 목록은 덮기). 새 설정 `skeleton.notification.broadcast.channels`(선언 빈 없이 허용할 채널 이름). 프로젝트가 없으면 동작 그대로.
+- `notification.broadcast.{types, channels}` · `notification.push.types` · `notification.advertising.{types, fallback-zone, body-suffix, title-prefix, night-start, night-end}` 를 프로젝트 `config` 에서 읽는다(`AdvertisingGates`, `BroadcastScopes`, `PushTypeScopes`; 목록은 덮기). 공지 검사뿐 아니라 푸시 채널 · 푸시 처리기 · 기본 푸시 factory · 광고 메일이 같은 프로젝트 값으로 돈다(프로젝트 푸시 종류로 푸시가 나가고, 프로젝트에서만 광고인 종류도 야간에 보류된다). 새 설정 `skeleton.notification.broadcast.channels`(선언 빈 없이 허용할 채널 이름). 프로젝트가 없으면 동작 그대로.
+- 동의 판정(`consent-type` · `night-consent-type`) · 통지 · 보내는 이 이름(`sender-name`)은 앱 하나에 하나(공통 값) - 프로젝트 `config` 에 적으면 조용히 무시하지 않고 기동이 실패한다. 프로젝트가 광고를 켜려면 공통 `advertising.types` 도 켜져 있어야 하고(동의 어댑터가 그 키로 선다), `body-suffix` 는 그 프로젝트가 직접 적어야 한다(공통 값을 물려받지 않는다). 광고 키를 비워 적은 프로젝트(`types: ""`)는 공통 게이트로 떨어지지 않고 광고가 꺼진다.
 
 ### migration — MySQL 인라인 인덱스 표식 (2026-12-04)
 

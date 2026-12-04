@@ -3,6 +3,7 @@ package dev.sumin.skeleton.common.project
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -192,11 +193,14 @@ class ProjectRegistryTest {
     fun `notification keys are per-project settings and a project list replaces the common list instead of merging with it`() {
         val keys = listOf(
             "notification.broadcast.types[0]", "notification.broadcast.channels[0]", "notification.push.types[0]",
-            "notification.advertising.types[0]", "notification.advertising.fallback-zone", "notification.advertising.sender-name", "notification.advertising.body-suffix",
-            "notification.advertising.title-prefix", "notification.advertising.consent-type", "notification.advertising.night-consent-type", "notification.advertising.night-start", "notification.advertising.night-end",
+            "notification.advertising.types[0]", "notification.advertising.fallback-zone", "notification.advertising.body-suffix",
+            "notification.advertising.title-prefix", "notification.advertising.night-start", "notification.advertising.night-end",
         )
         ProjectRegistry.from(env(*twoProjects, *keys.map { "skeleton.projects.a.config.$it" to "x" }.toTypedArray()), ProjectConfigKeys.SUPPORTED)
-        assertFailsWith<IllegalStateException> { ProjectRegistry.from(env(*twoProjects, "skeleton.projects.a.config.notification.advertising.reconfirm-after" to "1d"), ProjectConfigKeys.SUPPORTED) }
+        // 동의 판정 · 통지 · 보내는 이 이름은 앱 하나에 하나(공통 값) - 프로젝트가 적으면 조용히 무시하지 않고 기동이 실패한다
+        listOf("reconfirm-after", "sender-name", "consent-type", "night-consent-type").forEach { key ->
+            assertFailsWith<IllegalStateException>(key) { ProjectRegistry.from(env(*twoProjects, "skeleton.projects.a.config.notification.advertising.$key" to "x"), ProjectConfigKeys.SUPPORTED) }
+        }
 
         val registry = ProjectRegistry.from(
             env(*twoProjects, "skeleton.notification.push.types[0]" to "g1", "skeleton.notification.push.types[1]" to "g2", "skeleton.projects.a.config.notification.push.types[0]" to "only-a"),
@@ -207,6 +211,13 @@ class ProjectRegistryTest {
         // 공통 값이 쉼표 한 줄이어도 덮는다
         val commaRegistry = ProjectRegistry.from(env(*twoProjects, "skeleton.notification.push.types" to "g1,g2", "skeleton.projects.a.config.notification.push.types[0]" to "only-a"), ProjectConfigKeys.SUPPORTED)
         assertEquals(listOf("only-a"), commaRegistry.bind(commaRegistry.byId("a")!!, "skeleton.notification.push", TypeList::class.java).types)
+    }
+
+    @Test
+    fun `a project that wrote a blank value for a key has its own config for that prefix`() {
+        val registry = ProjectRegistry.from(env(*twoProjects, "skeleton.projects.a.config.notification.advertising.types" to ""), ProjectConfigKeys.SUPPORTED)
+        assertTrue(registry.hasOwnConfig(registry.byId("a")!!, "notification.advertising."))
+        assertFalse(registry.hasOwnConfig(registry.byId("b")!!, "notification.advertising."))
     }
 
     @Test

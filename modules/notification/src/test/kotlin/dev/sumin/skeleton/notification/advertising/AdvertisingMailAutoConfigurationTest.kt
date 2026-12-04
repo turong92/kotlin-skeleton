@@ -20,8 +20,7 @@ class AdvertisingMailAutoConfigurationTest {
     private val runner = ApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(AdvertisingMailAutoConfiguration::class.java))
         .withBean(MailSender::class.java, { MailSender { delivered += it; MailSendResult(accepted = true) } })
-        .withBean(AdvertisingGate::class.java, { gate })
-        .withBean(AdvertisingProperties::class.java, { properties })
+        .withBean(AdvertisingGates::class.java, { AdvertisingGates(gate, null, null, null, TimeProvider.systemUtc()) })
 
     private val message = MailMessage(to = listOf("a@example.com"), subject = "s", text = "t", notificationType = "promo.tips", accountId = "acc_a")
 

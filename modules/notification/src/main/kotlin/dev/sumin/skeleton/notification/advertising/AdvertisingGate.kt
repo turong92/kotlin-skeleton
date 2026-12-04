@@ -66,6 +66,9 @@ class AdvertisingGate(
 
     val enabled: Boolean get() = typeSet.isNotEmpty()
 
+    /** 이 게이트를 만든 설정 - 메일 꼬리 문구처럼 게이트 밖 채널이 같은 값을 읽는다 */
+    val properties: AdvertisingProperties get() = advertising
+
     /** 설정된 광고 종류(설정 순서 그대로) */
     val types: List<String> get() = advertising.typeList
 

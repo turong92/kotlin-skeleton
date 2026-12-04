@@ -47,8 +47,11 @@ class BroadcastProjectScopeTest {
             "skeleton.projects.app-a.config.notification.push.types[0]=story.new",
             "skeleton.projects.app-a.config.notification.advertising.types[0]=story.new",
             "skeleton.projects.app-a.config.notification.advertising.fallback-zone=Asia/Seoul",
-            "skeleton.projects.app-a.config.notification.advertising.sender-name=App A",
             "skeleton.projects.app-a.config.notification.advertising.body-suffix=opt out in settings",
+            "skeleton.notification.advertising.types[0]=promo.global",
+            "skeleton.notification.advertising.fallback-zone=Asia/Seoul",
+            "skeleton.notification.advertising.sender-name=Example Co.",
+            "skeleton.notification.advertising.body-suffix=common opt out",
         )
 
     private fun <T> inProject(registry: ProjectRegistry, id: String?, block: () -> T): T = if (id == null) block() else ProjectContext.runIn(registry.byId(id)!!, block)
@@ -106,7 +109,7 @@ class BroadcastProjectScopeTest {
     @Test
     fun `a project whose advertising settings are incomplete stops the start`() {
         runner.withPropertyValues("skeleton.projects.app-b.config.notification.advertising.types[0]=x").run {
-            assertTrue(generateSequence(it.startupFailure) { e -> e.cause }.any { e -> "app-b" in e.message.orEmpty() && "sender-name" in e.message.orEmpty() })
+            assertTrue(generateSequence(it.startupFailure) { e -> e.cause }.any { e -> "app-b" in e.message.orEmpty() && "body-suffix" in e.message.orEmpty() })
         }
     }
 }
