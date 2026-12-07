@@ -20,6 +20,7 @@ import org.springframework.security.authentication.TestingAuthenticationToken
 import org.springframework.security.core.authority.AuthorityUtils
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -79,5 +80,25 @@ class InquiryAdminWebTest {
 
         mvc.perform(put("/api/v1/admin/inquiries/999/status").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNotFound)
         mvc.perform(put("/api/v1/admin/inquiries/$id/status").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content("""{"status":"X"}""")).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `replying needs the handle permission, shows the reply, audits without the text and answers a second reply with 409`() {
+        val id = seed("답할 문의입니다 하나 둘")
+        val body = """{"body":"확인했어요"}"""
+        mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("reader")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden)
+        assertEquals(emptyList(), audits)
+
+        mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.value.status").value("DONE"))
+            .andExpect(jsonPath("$.value.reply.body").value("확인했어요"))
+            .andExpect(jsonPath("$.value.reply.at").value("2026-11-01T00:00:00Z"))
+        assertEquals(listOf(OperatorAction("handler", "inquiry.replied", "inquiry", id.toString(), emptyMap())), audits)
+
+        mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict)
+        mvc.perform(get("/api/v1/admin/inquiries").principal(who("reader"))).andExpect(jsonPath("$.values[0].reply.body").value("확인했어요"))
+        mvc.perform(post("/api/v1/admin/inquiries/999/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNotFound)
+        mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content("""{"body":" "}""")).andExpect(status().isBadRequest)
     }
 }

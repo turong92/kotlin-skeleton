@@ -111,7 +111,11 @@ class InquiryAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun inquiryAdminService(repository: InquiryRepository, time: TimeProvider): InquiryAdminService = InquiryAdminService(repository, time)
+    fun inquiryAdminService(
+        repository: InquiryRepository,
+        time: TimeProvider,
+        replyListeners: ObjectProvider<InquiryReplyListener>,
+    ): InquiryAdminService = InquiryAdminService(repository, time, replyListeners.orderedStream().toList())
 
     @Bean
     @ConditionalOnMissingBean(name = ["inquiryPermissionDeclaration"])

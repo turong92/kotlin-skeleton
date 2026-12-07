@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.inquiry.jdbc
 
+import dev.sumin.skeleton.inquiry.InquiryAdminReader
 import dev.sumin.skeleton.inquiry.InquiryRepository
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
 import javax.sql.DataSource
@@ -26,4 +27,9 @@ class InquiryJdbcAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(InquiryRepository::class)
     fun jdbcInquiryRepository(dataSource: DataSource, dialect: SqlDialect): InquiryRepository = JdbcInquiryRepository(NamedParameterJdbcTemplate(dataSource), dialect)
+
+    /** 통합 어드민 같은 다른 프로세스가 앱 DB 를 읽을 때 쓰는 읽기 포트 — 쓰기는 [InquiryRepository] · 앱 api 를 거친다 */
+    @Bean
+    @ConditionalOnMissingBean(InquiryAdminReader::class)
+    fun jdbcInquiryAdminReader(dataSource: DataSource, dialect: SqlDialect): InquiryAdminReader = JdbcInquiryAdminReader(NamedParameterJdbcTemplate(dataSource), dialect)
 }
