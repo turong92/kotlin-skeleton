@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### inquiry · inquiry-jdbc · job-queue-jdbc — 통합 어드민용 관리 메커니즘 (2026-12-07)
+
+- `inquiry`: 운영자 답(`InquiryReply`, 문의마다 한 번 — 둘째는 409 `INQUIRY.ALREADY_REPLIED`) · `POST /api/v1/admin/inquiries/{id}/reply`(`inquiry.handle`, 감사 `inquiry.replied` 에 본문 없음) · `InquiryReplyListener`(답 뒤, 던지면 답도 되돌아간다 — `InquiryAdminService.reply` 와 컨트롤러가 `TransactionOperations` 로 저장 · 리스너 · 감사를 한 트랜잭션으로 묶는다) · 읽기 전용 포트 `InquiryAdminReader`(목록 거름 · 쪽 · 상세). 응답 줄에 `reply` 가 붙고 `InquiryRepository` 에 `reply(id, reply)` 가 늘었다(직접 구현한 저장소는 더한다).
+- `inquiry-jdbc`: 마이그레이션 `V20261207100000__inquiry_reply.sql`(더하기만 — `reply_body` · `replied_at` · `replied_by`, PostgreSQL · MySQL) · `JdbcInquiryAdminReader`.
+- `job-queue-jdbc`: `JdbcJobAdminReader`(목록 · 상세 · 종류×상태 개수, 읽기 전용) · `JobAdminService.retry`(DEAD 만 대기로 — 아니면 409 `JOB.NOT_RETRYABLE`, 없으면 404 `JOB.NOT_FOUND`; 커밋 뒤 일꾼 · `JobWake` 깨우기). 마이그레이션 없음.
+
 ### notification-scheduled — 예약 광고 푸시도 프로젝트 광고 게이트로 (2026-12-04)
 
 - `ScheduledPushSweep` 이 전역 게이트 하나 대신 `AdvertisingGates.current()` 로 야간 판정과 「(광고)」 표기를 읽는다(프로젝트가 없으면 지금과 같다). 훑기는 프로젝트 문맥 밖에서 한 표를 모든 프로젝트가 같이 쓰므로, 프로젝트가 자기 `notification.advertising.*` 를 적었으면 기동 때 멈춘다(`AdvertisingGates.projectsWithOwnGate()`).

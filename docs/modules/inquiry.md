@@ -27,7 +27,7 @@
 | `POST /api/v1/admin/inquiries/{id}/reply {body}` | `inquiry.handle` | 운영자의 답을 적는다(1~2000자, NUL 불가 — 아니면 400 `INQUIRY.INVALID`). 저장하면 `DONE` 이 되고 처리 시각 = 답 시각. **문의마다 한 번** — 둘째는 409 `INQUIRY.ALREADY_REPLIED`. 목록 · 응답 줄에 `reply {body, at}` 가 붙는다(쓴 운영자 표시는 싣지 않는다) |
 
 권한은 기본 역할이 없어 전권(`ADMIN`)만 가진다 — 역할 관리에서 나눠 준다. 처리 표시는 `OperatorAuditLog` 에 `inquiry.status.changed`(대상 = 문의 번호, 상태만), 답은 `inquiry.replied`(본문 없음)를 남긴다.
-**답이 문의한 사람에게 가는 길**은 앱이 정한다 — `InquiryReplyListener`(여럿 가능)를 빈으로 두면 답을 저장한 뒤 불린다(메일 · 알림함). **던지면 답 쓰기가 실패해 그대로 올라간다** — 부르는 쪽 트랜잭션이 답까지 되돌려 운영자가 다시 보낼 수 있다(리스너가 없으면 답은 기록만 된다). 저장소 포트에 `reply(id, reply)` 가 늘었다(직접 구현한 `InquiryRepository` 는 이 메서드를 더한다 — 이미 답이 있으면 null).
+**답이 문의한 사람에게 가는 길**은 앱이 정한다 — `InquiryReplyListener`(여럿 가능)를 빈으로 두면 답을 저장한 뒤 불린다(메일 · 알림함). **던지면 답 쓰기가 실패해 그대로 올라간다** — `InquiryAdminService.reply`(저장 · 상태 변경 · 리스너)는 `TransactionOperations` 빈이 있으면 한 트랜잭션이고(없으면 트랜잭션 없이 돈다), 운영자 경로는 감사 기록(`inquiry.replied`)까지 한 트랜잭션으로 묶는다. 그래서 리스너나 감사가 던지면 답까지 되돌아가 운영자가 다시 보낼 수 있다(리스너가 없으면 답은 기록만 된다). 저장소 포트에 `reply(id, reply)` 가 늘었다(직접 구현한 `InquiryRepository` 는 이 메서드를 더한다 — 이미 답이 있으면 null).
 **읽기 포트** `InquiryAdminReader`(`page(InquiryFilter(status, kind, replied), page, size)` · `get(id)`) — 다른 프로세스(통합 어드민)가 앱 DB 를 **직접 읽을** 때 쓰는 select 전용 포트다. `inquiry-jdbc` 가 JDBC 구현을 자동으로 등록한다(`@ConditionalOnMissingBean`). 최신순, `size` 최대 200, 거름 조건에 맞는 전체 수를 같이 준다. 쓰기(답 · 처리 표시)는 읽기 포트가 아니라 앱 api(위 경로)를 거친다.
 이 모듈이 주는 운영 쪽은 목록 · 처리 표시 · 답까지다 — 운영 화면은 앱이 만든다(`InquiryAdminService` 빈을 써도 된다).
 

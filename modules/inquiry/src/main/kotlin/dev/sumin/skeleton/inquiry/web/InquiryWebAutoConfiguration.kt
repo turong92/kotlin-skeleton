@@ -9,6 +9,7 @@ import dev.sumin.skeleton.inquiry.InquiryAutoConfiguration
 import dev.sumin.skeleton.inquiry.InquiryService
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
+import org.springframework.transaction.support.TransactionOperations
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -41,6 +42,11 @@ class InquiryWebAutoConfiguration {
     @ConditionalOnBean(InquiryAdminService::class)
     @ConditionalOnProperty(prefix = "skeleton.inquiry.admin", name = ["enabled"], havingValue = "true")
     @ConditionalOnMissingBean
-    fun inquiryAdminController(inquiries: InquiryAdminService, access: OperatorAccess, audit: OperatorAuditLog): InquiryAdminController =
-        InquiryAdminController(inquiries, access, audit)
+    fun inquiryAdminController(
+        inquiries: InquiryAdminService,
+        access: OperatorAccess,
+        audit: OperatorAuditLog,
+        transactions: ObjectProvider<TransactionOperations>,
+    ): InquiryAdminController =
+        InquiryAdminController(inquiries, access, audit, transactions.getIfAvailable { TransactionOperations.withoutTransaction() })
 }

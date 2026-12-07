@@ -19,7 +19,6 @@ class JdbcJobQueue(
     /** 있으면 넣은 잡이 **커밋된 뒤**(트랜잭션 밖이면 바로) 그 실행 시각에 깨우기가 불리게 예약한다 — 롤백된 잡은 예약하지 않는다. 인스턴스가 0대여도 일감이 처리된다 */
     private val jobWake: JobWake? = null,
 ) : JobQueue {
-    private val log = LoggerFactory.getLogger(javaClass)
 
     override fun enqueue(type: String, payloadJson: String, runAt: Instant?, maxAttempts: Int?): Long {
         require(type.isNotBlank()) { "Job type must not be blank." }
@@ -30,21 +29,25 @@ class JdbcJobQueue(
         return id
     }
 
-    private fun afterCommit() {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-                override fun afterCommit() = signal()
-            })
-        } else {
+    private fun afterCommit() = runAfterCommit(onCommitted)
+}
+
+private val wakeLog = LoggerFactory.getLogger(JdbcJobQueue::class.java)
+
+/** 트랜잭션이 활성이면 커밋 뒤에(롤백이면 부르지 않는다), 아니면 바로 [signal] 을 부른다. 실패는 삼킨다(폴링이 안전망) — 잡을 넣을 때와 다시 시도할 때 같은 길 */
+internal fun runAfterCommit(signal: () -> Unit) {
+    val safe = {
+        try {
             signal()
+        } catch (ex: Exception) {
+            wakeLog.warn("Waking the job worker failed: {}", ex.javaClass.simpleName)
         }
     }
-
-    private fun signal() {
-        try {
-            onCommitted()
-        } catch (ex: Exception) {
-            log.warn("Waking the job worker failed: {}", ex.javaClass.simpleName)
-        }
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun afterCommit() = safe()
+        })
+    } else {
+        safe()
     }
 }

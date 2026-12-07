@@ -17,6 +17,7 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.transaction.support.TransactionOperations
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -67,6 +68,7 @@ class InquiryAdminController(
     private val inquiries: InquiryAdminService,
     private val access: OperatorAccess,
     private val audit: OperatorAuditLog,
+    private val transactions: TransactionOperations = TransactionOperations.withoutTransaction(),
 ) {
     @GetMapping
     fun list(
@@ -90,8 +92,10 @@ class InquiryAdminController(
     @PostMapping("/{id}/reply")
     fun reply(authentication: Authentication?, @PathVariable id: Long, @RequestBody body: InquiryReplyRequest): DataResponse<AdminInquiryResponse> {
         val operator = operator(authentication, InquiryPermissions.HANDLE)
-        val updated = inquiries.reply(id, body.body, operator.accountId)
-        audit.record(OperatorAction(operator.accountId, "inquiry.replied", "inquiry", id.toString()))
+        // 답 저장 · 상태 변경 · 리스너 · 감사 기록이 한 트랜잭션 — 리스너나 감사가 던지면 답도 되돌아가 운영자가 다시 보낼 수 있다
+        val updated = transactions.execute {
+            inquiries.reply(id, body.body, operator.accountId).also { audit.record(OperatorAction(operator.accountId, "inquiry.replied", "inquiry", id.toString())) }
+        }!!
         return Response.ok(AdminInquiryResponse.of(updated))
     }
 

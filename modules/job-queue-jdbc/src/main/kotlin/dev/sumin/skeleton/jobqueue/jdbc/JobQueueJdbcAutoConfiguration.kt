@@ -40,8 +40,12 @@ class JobQueueJdbcAutoConfiguration {
     /** DEAD 잡 다시 시도 — 앱 api 가 서비스 자격으로 부른다. 성공하면 일꾼을 깨워 바로 집게 한다 */
     @Bean
     @ConditionalOnMissingBean
-    fun jobAdminService(repository: JdbcJobRepository, timeProvider: ObjectProvider<TimeProvider>, worker: ObjectProvider<JobQueueWorker>) =
-        JobAdminService(repository, timeProvider.getIfAvailable { TimeProvider.systemUtc() }, onRetried = { worker.getIfAvailable()?.wake() })
+    fun jobAdminService(
+        repository: JdbcJobRepository,
+        timeProvider: ObjectProvider<TimeProvider>,
+        worker: ObjectProvider<JobQueueWorker>,
+        jobWake: ObjectProvider<JobWake>,
+    ) = JobAdminService(repository, timeProvider.getIfAvailable { TimeProvider.systemUtc() }, onRetried = { worker.getIfAvailable()?.wake() }, jobWake = jobWake.getIfAvailable())
 
     @Bean
     @ConditionalOnMissingBean

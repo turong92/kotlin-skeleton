@@ -3,6 +3,8 @@ package dev.sumin.skeleton.jobqueue.jdbc
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.ErrorCode
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.wake.JobWake
+import dev.sumin.skeleton.common.wake.requestAfterCommit
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -52,18 +54,26 @@ class JdbcJobAdminReader(private val jdbc: JdbcClient, private val dialect: SqlD
     }
 }
 
-/** 운영자가 DEAD 잡을 다시 돌리게 한다 — 시도 횟수를 0 으로 되돌려 새로 시작한다. [onRetried] 는 바로 집게 일꾼을 깨우는 고리(없어도 다음 판에 집힌다) */
+/**
+ * 운영자가 DEAD 잡을 다시 돌리게 한다 — 시도 횟수를 0 으로 되돌려 새로 시작한다.
+ * 깨우기는 잡을 넣을 때([JdbcJobQueue])와 같다: 바깥 트랜잭션이 **커밋된 뒤**(없으면 바로) [onRetried] 로 같은 프로세스의 일꾼을, [jobWake] 로 0대로 내려간 인스턴스를 깨운다.
+ * 둘 다 없어도 다음 폴링에 집힌다.
+ */
 class JobAdminService(
     private val repository: JdbcJobRepository,
     private val time: TimeProvider,
     private val onRetried: () -> Unit = {},
+    private val jobWake: JobWake? = null,
 ) {
     /** DEAD 가 아니면(대기 · 실행 중 · 끝남) [JobNotRetryableException] — 실행 중인 잡을 건드리지 않는다. 없으면 [JobNotFoundException] */
     fun retry(id: Long): Job {
         val current = repository.findById(id) ?: throw JobNotFoundException()
-        if (current.status != JobStatus.DEAD || !repository.retryDead(id, time.now())) throw JobNotRetryableException()
-        onRetried()
-        return repository.findById(id) ?: throw JobNotFoundException()
+        val now = time.now()
+        if (current.status != JobStatus.DEAD || !repository.retryDead(id, now)) throw JobNotRetryableException()
+        val retried = repository.findById(id) ?: throw JobNotFoundException()
+        runAfterCommit { onRetried() }
+        jobWake?.requestAfterCommit(now)
+        return retried
     }
 }
 
