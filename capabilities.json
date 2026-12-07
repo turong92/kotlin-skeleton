@@ -3859,6 +3859,7 @@
         "prefixes": [
           "skeleton.authz",
           "skeleton.config.validation",
+          "skeleton.crac.warm-up",
           "skeleton.deploy",
           "skeleton.http",
           "skeleton.observability.links",

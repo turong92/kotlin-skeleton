@@ -33,6 +33,7 @@ enum class ClientIpMode {
     /**
      * 엣지(Cloudflare Worker 등)가 원점 비밀 헤더 `X-Origin-Auth` 를 싣는다 — 원점은 그 SHA-256 이 `edge-secret-sha256` 목록에 있을 때만 요청을 받고(아니면 403),
      * 그때만 `CF-Connecting-IP` · `CF-IPCountry` 를 읽는다. 소켓 피어 · `trusted-proxies` 는 보지 않는다(공개 주소로 직접 붙는 Cloud Run 같은 곳).
+     * 세 헤더 이름은 `origin-auth-header` · `client-ip-header` · `country-header` 로 바꿀 수 있다(Cloudflare 가 아닌 엣지).
      * [EdgeSecretExemptPaths] 의 POST 경로와 GET · HEAD `/health`(플랫폼 기동 확인) 만 비밀 없이 통과하되 CF 헤더는 믿지 않는다.
      */
     EDGE_SECRET,
@@ -40,7 +41,8 @@ enum class ClientIpMode {
 
 /**
  * 요청 한 건의 클라이언트 — [ip] 는 감사 · 사람 확인(`remoteip`)용, [limitKey] 는 요청 한도 · 중복 키(IPv6 는 /64).
- * [country] 는 Cloudflare 가 붙인 접속 나라(`CF-IPCountry`, ISO-3166 두 글자 대문자) - **[ClientIpMode.CLOUDFLARE] 이고 피어가 믿는 프록시일 때만** 읽는다(아니면 헤더를 누구든 쓸 수 있다). 모르면 null.
+ * [country] 는 엣지가 붙인 접속 나라(기본 `CF-IPCountry`, ISO-3166 두 글자 대문자) - **[ClientIpMode.CLOUDFLARE] 이고 피어가 믿는 프록시일 때, 또는 [ClientIpMode.EDGE_SECRET] 이고
+ * 원점 비밀이 맞을 때만** 읽는다(아니면 헤더를 누구든 쓸 수 있다). 모르면 null.
  */
 data class ClientAddress(val ip: String, val limitKey: String, val country: String? = null)
 
@@ -67,6 +69,10 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
         hexBytes(hash)
     }
 
+    private val originAuthHeader = props.originAuthHeader.trim()
+    private val clientIpHeader = props.clientIpHeader.trim()
+    private val edgeCountryHeader = props.countryHeader.trim()
+
     init {
         require(mode == null || mode == ClientIpMode.DIRECT || mode == ClientIpMode.EDGE_SECRET || proxies.isNotEmpty()) {
             "skeleton.web.client-ip.mode=${mode?.name?.lowercase()} needs skeleton.web.client-ip.trusted-proxies"
@@ -74,17 +80,33 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
         require(mode != ClientIpMode.EDGE_SECRET || edgeHashes.size in 1..2) {
             "skeleton.web.client-ip.mode=edge-secret needs one or two skeleton.web.client-ip.edge-secret-sha256 entries"
         }
+        if (mode == ClientIpMode.EDGE_SECRET) {
+            // 헤더 이름은 HTTP token(RFC 7230 tchar)이고 셋이 서로 달라야 한다(대소문자 무시) - 같으면 비밀이 주소 · 나라로 읽힌다
+            val names = listOf("origin-auth-header" to originAuthHeader, "client-ip-header" to clientIpHeader, "country-header" to edgeCountryHeader)
+            names.forEach { (name, value) ->
+                require(value.isNotEmpty()) { "skeleton.web.client-ip.$name must not be blank" }
+                require(HEADER_TOKEN.matches(value)) { "skeleton.web.client-ip.$name must be an HTTP header name (RFC 7230 token)" }
+            }
+            names.forEachIndexed { i, (name, value) ->
+                names.drop(i + 1).firstOrNull { it.second.equals(value, ignoreCase = true) }?.let { (other, _) ->
+                    throw IllegalArgumentException("skeleton.web.client-ip.$name and skeleton.web.client-ip.$other must be different headers")
+                }
+            }
+        }
     }
+
+    /** 접속 나라를 읽는 헤더 — 응답이 나라로 갈리면 `Vary` 에 이 이름을 싣는다. [ClientIpMode.EDGE_SECRET] 만 `country-header` 를 따르고 나머지는 `CF-IPCountry` */
+    val countryHeader: String get() = if (mode == ClientIpMode.EDGE_SECRET) edgeCountryHeader else CF_IP_COUNTRY
 
     /** [ClientIpMode.EDGE_SECRET] 인가 — [ClientIpFilter] 가 관문을 세운다 */
     val edgeSecret: Boolean get() = mode == ClientIpMode.EDGE_SECRET
 
     /**
-     * 요청의 `X-Origin-Auth` 가 목록의 해시 중 하나로 풀리나. 헤더가 없거나 둘 이상이거나 비었거나 [MAX_ORIGIN_HEADER] 자를 넘으면 해시하지 않고 거절한다.
+     * 요청의 원점 비밀 헤더(기본 `X-Origin-Auth`)가 목록의 해시 중 하나로 풀리나. 헤더가 없거나 둘 이상이거나 비었거나 [MAX_ORIGIN_HEADER] 자를 넘으면 해시하지 않고 거절한다.
      * 해시 비교는 상수 시간이다 — 값은 어디에도 남기지 않는다.
      */
     fun originAuthorized(request: HttpServletRequest): Boolean {
-        val values = request.getHeaders(ORIGIN_AUTH)?.toList().orEmpty()
+        val values = request.getHeaders(originAuthHeader)?.toList().orEmpty()
         val value = values.singleOrNull() ?: return false
         if (value.isBlank() || value.length > MAX_ORIGIN_HEADER) return false
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
@@ -98,7 +120,7 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
     fun describe(): String = when (mode) {
         null -> "unset (remoteAddr as the servlet layer reports it; ForwardedHeaderFilter lets any caller choose it)"
         ClientIpMode.DIRECT -> "direct (no forwarding header is trusted)"
-        ClientIpMode.EDGE_SECRET -> "edge-secret (CF headers believed only with a valid X-Origin-Auth; ${edgeHashes.size} secret hash(es))"
+        ClientIpMode.EDGE_SECRET -> "edge-secret ($clientIpHeader, $edgeCountryHeader believed only with a valid $originAuthHeader; ${edgeHashes.size} secret hash(es))"
         else -> "${mode.name.lowercase()} (trusted proxies ${proxies.joinToString(",")})"
     }
 
@@ -111,8 +133,9 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
         val remote = literal(request.remoteAddr) ?: return raw(request.remoteAddr)
         if (mode == ClientIpMode.EDGE_SECRET) {
             if (!originAuthorized(request)) return address(remote)
-            val country = countryOf(request.getHeader(CF_IP_COUNTRY))
-            return address(literal(request.getHeader(CF_CONNECTING_IP)) ?: remote, country)
+            // 같은 이름 헤더가 여럿이면(엣지가 덮어쓰지 않고 덧붙인 경우 포함) 어느 값이 엣지 것인지 알 수 없다 - 정확히 하나일 때만 믿는다
+            val country = countryOf(singleHeader(request, edgeCountryHeader))
+            return address(literal(singleHeader(request, clientIpHeader)) ?: remote, country)
         }
         if (mode == ClientIpMode.DIRECT || !trusted(remote)) return address(remote)
         if (mode == ClientIpMode.CLOUDFLARE) {
@@ -122,6 +145,9 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
         }
         return resolveChain(request, remote)
     }
+
+    private fun singleHeader(request: HttpServletRequest, name: String): String? =
+        request.getHeaders(name)?.toList().orEmpty().singleOrNull()
 
     /** Cloudflare 의 「모름」(`XX`) · Tor(`T1`) 은 나라가 아니다 */
     private fun countryOf(header: String?): String? =
@@ -186,6 +212,7 @@ class ClientIps(props: WebProperties.ClientIp = WebProperties.ClientIp()) {
         const val ORIGIN_AUTH = "X-Origin-Auth"
         private const val MAX_ORIGIN_HEADER = 8192
         private val SHA256_HEX = Regex("[0-9a-f]{64}")
+        private val HEADER_TOKEN = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
         private fun hexBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
         private val COUNTRY = Regex("[A-Z]{2}")
         private val IPV4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")

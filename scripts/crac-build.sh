@@ -2,7 +2,7 @@
 # CRaC 체크포인트 이미지를 만든다 (Dockerfile.crac · docs/native-image.md "CRaC") — 선택 · 실험.
 #   scripts/crac-build.sh [--app <앱 디렉토리 이름>] [--tag <이미지:태그>] [--ffmpeg]
 # 순서: (1) `base` 단계(앱 jar + Zulu CRaC JDK)를 만든다 (2) 그 이미지로 앱을 **체크포인트 환경으로 띄워** Warp 체크포인트를 `.crac/` 에 만든다 (3) 그 이미지 위에 체크포인트를 얹어 굳힌다.
-# 환경변수: CRAC_ENV_FILE(체크포인트 때 앱에 줄 환경변수 파일 — `docker run --env-file` 형식 KEY=VALUE, DB 주소 · 비밀번호 등. **이 값이 이미지에 굳는다**. 명령줄에 비밀을 적지 않으려고 파일로 받는다) · CRAC_DOCKER_ARGS(체크포인트 컨테이너의 docker run 인자, 예: "--add-host host.docker.internal:host-gateway")
+# 환경변수: CRAC_ENV_FILE(체크포인트 때 앱에 줄 환경변수 파일 — `docker run --env-file` 형식 KEY=VALUE, DB 주소 · 비밀번호 등. **이 값이 이미지에 굳는다**. 명령줄에 비밀을 적지 않으려고 파일로 받는다) · CRAC_DOCKER_ARGS(체크포인트 컨테이너의 docker run 인자, 예: "--add-host host.docker.internal:host-gateway". **복원할 곳과 같은 크기로 찍는다** — 예 Cloud Run 1 CPU · 1Gi 면 "--cpus=1 --memory=1g": 힙 최대 · GC 스레드 같은 JVM 자동 설정이 체크포인트에 굳는다, docs/native-image.md CRaC 9)
 # 앱은 DB 에 붙어야 뜬다(체크포인트가 빈 생성 뒤에 찍힌다) — 체크포인트용 DB 를 미리 띄워 둔다. `.crac/`(비밀이 든 core.img)는 이미지를 굳힌 뒤 이 스크립트가 비운다(.gitignore 에도 있다). 이 스크립트는 `CracPool.kt` 같은 체크포인트 준비(소켓 닫기)가 있는 앱에서만 성공한다 — 스켈레톤 레포의 시험 조립용이다.
 set -euo pipefail
 cd "$(dirname "$0")/.."

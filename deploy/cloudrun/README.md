@@ -4,7 +4,7 @@
 
 | 만드는 것 | 이름(`N` = 선언의 `name`) |
 |---|---|
-| Artifact Registry(불변 태그, 최근 10개) | `N` |
+| Artifact Registry(불변 태그, 최근 2개 = 서비스 중 + 직전 하나 — 실패한 후보는 워크플로가 지운다, 그래서 배포 계정은 이 저장소 `repoAdmin`) | `N` |
 | 서비스 계정 · WIF(GitHub OIDC, 앱 레포 한 개만) | `N-run` · `N-deploy` |
 | Secret Manager 그릇 + 무작위 값 | 선언 `secrets` · `ORIGIN_AUTH_SECRET` · `SMOKE_*` · 플랫폼 비밀 |
 | Cloud Tasks 큐 · Scheduler (`cloudrun.wake` 가 있을 때만) | `N-drain` · `N-tick` |
@@ -27,6 +27,10 @@ cloud prod terraform -chdir=deploy/cloudrun plan
 - Cloudflare 토큰은 환경변수 `CLOUDFLARE_API_TOKEN`.
 - 처음 한 번 사람이 하는 일: 프로젝트 · 결제 연결, `serviceusage` · `cloudresourcemanager` API 켜기, state 버킷 만들기.
 - 출력의 `github_variables`(kotlin 레포) · `web_github_variables`(react 레포)를 GitHub 레포 변수로 옮긴다.
+
+## CPU 상시 할당 (선택)
+
+기본은 요청을 처리하는 동안에만 CPU 가 붙는다. 선언에 `cloudrun.cpu_always_allocated: true` 를 넣으면 배포 플래그에 `--no-cpu-throttling` 이 붙어 요청이 없을 때도 CPU 를 받는다. 비용이 든다 — 인스턴스가 떠 있는 시간 내내 CPU(와 메모리) 요금이 붙고 요청 중에만 내는 가격표와 다르다(가격은 GCP 문서에서 확인). 응답을 보낸 뒤에도 백그라운드 스레드가 돌아야 할 때(배경 작업 · 큐 소비 · 캐시 데우기)에만 켠다. 없거나 `false` 면 `--cpu-throttling` 을 붙인다 — 플래그를 늘 명시하는 이유: `gcloud run deploy` 는 빠진 플래그를 이전 리비전 값으로 유지해, 한 번 켠 뒤 칸을 지워도 꺼지지 않는다. 최소 인스턴스 0 과 같이 쓰면 요청이 있는 동안만 떠 있으므로 효과가 작다.
 
 ## 바깥 감시 (선택)
 

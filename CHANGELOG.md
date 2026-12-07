@@ -62,6 +62,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### screening · screening-jdbc - 글 올리기 전 사전 검사 (2026-12-04)
 
 - 새 모듈 `screening`(+ 저장소 `screening-jdbc`): **기본 꺼짐**(`skeleton.screening.enabled=false`). 사전(종류 · 원문 · 정규화형)을 메모리로 검사하고 `reload()` 로 다시 읽는다. 표 셋(`screening_terms` · `screening_stats` · `screening_rejections`, PostgreSQL · MySQL 마이그레이션 `V20261204090000`, 새 표). 거절 목록은 `(created_at desc, id desc)` 키셋 커서. 운영자 경로 `/api/v1/admin/screening`(`admin.enabled`, 기본 꺼짐 → 404, 권한 `screening.read` · `.manage`), 사전 변경은 `OperatorAuditLog` 에 같은 트랜잭션으로 남는다.
+### Artifact Registry 보관 개수 10 → 2 — deploy/cloudrun (2026-12-03)
+
+`deploy/cloudrun/module` 의 이미지 저장소 정리 규칙이 최근 2개(지금 것 + 롤백 하나)만 남긴다. CRaC 체크포인트 이미지는 수백 MB 라 10개면 무료 한도(0.5GB)를 넘는다. 이미 배포한 프로젝트는 다음 `terraform apply` 때 옛 이미지가 지워진다 — 지운 이미지를 가리키는 옛 리비전으로는 롤백할 수 없다. 후보가 연달아 실패하면 남은 2개가 다 실패 이미지가 되어 서비스 중인 이미지가 지워질 수 있으므로, `deploy-cloudrun.yml` 은 이미지를 올린 뒤 실패 · 취소되면 그 후보 이미지를 지운다(서비스 중인 다이제스트이거나 조회에 실패하면 지우지 않는다). 그래서 배포 계정의 이 저장소 역할이 `artifactregistry.writer` → `repoAdmin` 이다 — 다음 `terraform apply` 전까지는 지우기가 경고만 낸다.
+
+### Cloud Run CPU 상시 할당 옵션 — deploy/cloudrun (2026-12-03)
+
+`deploy/app.yaml` 의 `cloudrun.cpu_always_allocated: true` 면 `render.sh` 가 `deploy-flags.txt` 에 `--no-cpu-throttling` 을 더한다(요청이 없을 때도 CPU — 떠 있는 시간 내내 요금이 붙는다). 없거나 `false` 면 `--cpu-throttling` 을 더한다(플래그를 늘 명시한다 — `gcloud run deploy` 는 빠진 플래그를 이전 리비전 값으로 유지해 한 번 켠 뒤 지워도 꺼지지 않는다). 불리언이 아니면 종료 코드 2. **이미 배포한 프로젝트가 받는 동작 변경**: 콘솔이나 gcloud 로 CPU 상시 할당을 손으로 켜 둔 서비스는 이 칸에 `true` 를 적지 않으면 다음 배포 때 다시 요청 중에만 CPU 를 받는다. 설명: `deploy/cloudrun/README.md` · `docs/cloud-run-scale-to-zero.md`.
+
+### CRaC 문서 바로잡기 — native-image (2026-12-03)
+
+`LD_BIND_NOW=1` + `GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX,-AVX2,-AVX512F,-AVX_Fast_Unaligned_Load,-XSAVE,-XSAVEC` 를 체크포인트와 복원 양쪽에 두면 다른 CPU 기종에서 복원된 실측을 4번 항목에 적었다(옛 서술 「살지 않았다」는 AVX-512 만 끈 경우). 체크포인트 직전 예열 · keep-alive 설명과, 배포 환경의 Cloud Run Job 으로 실제 비밀 · DB 로 체크포인트를 찍는 방식(문서만)을 더했다.
+
+### CRaC 체크포인트 직전 예열 · keep-alive 비우기 — platform (2026-12-03)
+
+`skeleton.crac.warm-up.paths`(공개 읽기 GET 경로 목록, 기본 비어 있음)를 선언하면 `-Pcrac` 로 찍는 체크포인트 직전(`-Dspring.context.checkpoint=onRefresh`, 웹 서버를 열기 전)에 MockMvc 로 그 경로를 `rounds`(기본 3)번 방문한다. `tls-handshake: true` 면 메모리 TLS 핸드셰이크도 한다(기본 꺼짐). 선언이 없으면 아무 일도 하지 않고, `org.crac` 가 클래스패스에 없으면(일반 실행 · 시험 · 네이티브) 빈 자체가 서지 않는다. 방문은 앱의 필터 체인을 타되 원점 관문(`ClientIpFilter`)은 뺀다 — `edge-secret` 모드는 체크포인트 때 비밀을 몰라 403 이다. 끝으로 예열이 JDK 로 연 keep-alive 연결이 닫힐 때까지 기다린다(열린 소켓은 체크포인트를 막는다; `-Dhttp.keepAlive=false` 는 스냅샷에 굳어 복원한 서비스의 keep-alive 도 꺼지므로 쓰지 않는다). 이 스켈레톤으로 만든 다른 앱의 실측: 콜드 첫 요청 1.45s → 0.7s 대. 루트 `build.gradle.kts` 의 `-Pcrac` 는 `spring-test` 도 실행 클래스패스에 올린다. 설정: `docs/config/modules/platform.yml`.
+
+### Cloud Run 기동 확인 기본을 TCP 로 — deploy (2026-12-02)
+
+`render.sh` 가 이제 기본으로 `--startup-probe=tcpSocket.port=<port>,periodSeconds=1,timeoutSeconds=1,failureThreshold=240` 을 낸다. 선언에 `cloudrun.startup_probe: http` 를 적으면 예전처럼 health 경로(아래 2026-11-24 항목) — **이미 배포한 프로젝트가 받는 동작 변경**. 요청이 기다리는 콜드 스타트에서 health 한 번 왕복을 뺀다(Spring 앱은 Flyway 가 먼저 DB 에 붙어 DB 가 죽으면 TCP 여도 기동이 실패한다). 대신 배포 때 미리 뜬 인스턴스의 마무리(포트가 열린 뒤 도는 Runner · Ready 이벤트)가 늘 수 있다 — 고르는 법과 콜드 스타트 줄이는 순서(Next.js SSR 포함)는 `docs/cloud-run-scale-to-zero.md` 3절. 그 밖의 값은 거부(종료 2).
+
+### 문서: Cloudflare 없이 Cloud Run 에 — 직접 둔 엣지 (2026-12-01)
+
+`docs/deploy-cloudrun.md` 7절: 직접 운영하는 엣지(nginx 등)를 `edge-secret` 의 엣지로 쓰는 계약(비밀 · 클라이언트 주소 · 나라 헤더 덮어쓰기, 주소는 Cloud Run 앞단이 붙인 `X-Forwarded-For` 끝 항목 — 앞에 홉이 더 있으면 그만큼 앞, `X-Forwarded-Host` · `-Proto` · `-Port` 는 바깥 값으로 덮어쓰고 `Forwarded` · `X-Forwarded-Prefix` · `X-Real-IP` 는 비우기, 원점 TLS 검사), 비밀 · SHA-256 만들기, `proxy` 모드가 맞지 않는 까닭. `deploy/cloudrun` terraform 은 여전히 Cloudflare 자원을 늘 만든다. 문서만 바꿨다 — 앱 쪽 헤더 이름 설정은 바로 아래 항목.
+
+### edge-secret 의 헤더 이름을 설정으로 — platform · catalog (2026-12-01)
+
+`skeleton.web.client-ip.origin-auth-header` · `client-ip-header` · `country-header`(기본 `X-Origin-Auth` · `CF-Connecting-IP` · `CF-IPCountry`)로 `edge-secret` 모드가 읽는 헤더 이름을 바꾼다. Cloudflare 가 아닌 엣지(Cloud Run 앞에 직접 둔 nginx 등)가 CF 이름을 흉내 내지 않아도 된다. 원점 호스트 자체가 Cloudflare 프록시 뒤에 있으면 Cloudflare 가 아닌 엣지가 `CF-Connecting-IP` 를 실은 요청을 Cloudflare 가 거절하므로, 그때는 다른 이름이 필수다. 바꾸면 CF 이름은 읽지 않는다. `cloudflare` 모드는 그대로 CF 헤더만 읽는다. 이름은 HTTP token(RFC 7230)이어야 하고 셋이 서로 달라야 한다(대소문자 무시) — 비었거나 어긋나면 기동 실패. 카탈로그 공개 읽기의 `Vary` 는 설정한 나라 헤더를 싣는다(`PaymentCountryRouting.countryHeader`). `edge-secret` 은 클라이언트 주소 · 나라 헤더가 정확히 한 값일 때만 믿는다 — 같은 이름 헤더가 여럿이면(엣지가 덮어쓰지 않고 덧붙인 경우) 소켓 주소 · 나라 없음으로 본다. 설정하지 않으면 동작은 그대로다. `docs/client-ip.md` 에서 「나라 헤더는 cloudflare 모드에서만 믿는다」던 문장을 edge-secret 도 읽는다로 바로잡았다.
+
+### 멈춘 WebP 통과 — storage-image (2026-11-25)
+
+`skeleton.storage.image.webp-passthrough=true`(기본 꺼짐)면 `display` 상자 안의 멈춘 WebP 는 `display` 를 다시 인코딩하지 않고 원본 그대로 쓴다(그림 마디만 있을 때 - EXIF · XMP · 다른 마디가 있으면 지금처럼 다시 인코딩). 지금까지는 브라우저가 이미 줄여 올린 WebP 도 JPEG 로 다시 만들어 오히려 커질 수 있었다. `thumb` 은 그대로 만든다(그 디코드가 내용 확인). 짝: `@skeleton/storage` 업로더의 브라우저 WebP 변환 옵션.
 
 ### Cloud Run 기동 확인을 HTTP `/health` 로 — deploy · platform (2026-11-24)
 

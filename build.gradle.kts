@@ -66,7 +66,10 @@ configure(subprojects.filter { it.buildFile.isFile }) {
 // (Spring 의 `-Dspring.context.checkpoint=onRefresh` 가 클래스패스에 이것을 요구한다). 안 주면 아무 일도 하지 않는다(기본 JVM 빌드는 그대로).
 if (providers.gradleProperty("crac").isPresent) {
     subprojects {
-        plugins.withId("org.springframework.boot") { dependencies.add("runtimeOnly", "org.crac:crac") }
+        plugins.withId("org.springframework.boot") {
+            dependencies.add("runtimeOnly", "org.crac:crac")
+            dependencies.add("runtimeOnly", "org.springframework:spring-test")   // 체크포인트 직전 예열(`skeleton.crac.warm-up`, modules/platform)의 MockMvc
+        }
     }
 }
 

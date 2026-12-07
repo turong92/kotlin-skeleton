@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 import org.springframework.mock.web.MockHttpServletRequest
 
 /**
- * 접속 나라 → 결제사 · 해지·환불 정책은 서버가 정한다. 나라를 믿는 길은 Cloudflare 모드의 `CF-IPCountry` 와 로컬 스위치뿐이고,
+ * 접속 나라 → 결제사 · 해지·환불 정책은 서버가 정한다. 나라를 믿는 길은 Cloudflare 모드 또는 원점 비밀이 맞는 edge-secret 의 나라 헤더와 로컬 스위치뿐이고,
  * 화면이 보낸 결제사는 서버가 정한 것과 다르면 먹지 않는다.
  */
 class PaymentCountryRoutingTest {
@@ -52,7 +52,7 @@ class PaymentCountryRoutingTest {
     }
 
     @Test
-    fun `CF-IPCountry is not believed unless the client ip mode is cloudflare - the configured default country decides`() {
+    fun `CF-IPCountry is not believed in direct mode - the configured default country decides`() {
         val route = routing(direct).of(request("US"))
         assertEquals("KR", route.country)
         assertEquals("toss", route.provider)

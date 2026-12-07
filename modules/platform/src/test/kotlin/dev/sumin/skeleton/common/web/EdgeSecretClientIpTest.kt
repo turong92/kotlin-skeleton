@@ -165,6 +165,147 @@ class EdgeSecretClientIpTest {
             }
     }
 
+    /** Cloudflare 가 아닌 엣지(직접 운영하는 nginx 등)는 자기 헤더 이름을 쓴다 — CF 이름을 흉내 내지 않아도 된다 */
+    private fun customIps(hash: String) = ClientIps(
+        WebProperties.ClientIp(
+            mode = ClientIpMode.EDGE_SECRET,
+            edgeSecretSha256 = listOf(hash),
+            originAuthHeader = "X-Edge-Auth",
+            clientIpHeader = "X-Client-IP",
+            countryHeader = "X-Client-Country",
+        ),
+    )
+
+    @Test
+    fun `custom header names carry the secret, client ip and country`() {
+        val ips = customIps(sha256(secretA))
+        val out = run(filter(ips), ips) {
+            addHeader("X-Edge-Auth", secretA)
+            addHeader("X-Client-IP", "198.51.100.20")
+            addHeader("X-Client-Country", "us")
+        }
+        assertTrue(out.passed)
+        assertEquals("198.51.100.20", out.client?.ip)
+        assertEquals("US", out.client?.country)
+        assertEquals("X-Client-Country", ips.countryHeader)
+    }
+
+    @Test
+    fun `client ip and country headers with more than one value are not believed`() {
+        val ips = ips(sha256(secretA))
+        val out = run(filter(ips), ips) {
+            addHeader("X-Origin-Auth", secretA)
+            addHeader("CF-Connecting-IP", "198.51.100.20")
+            addHeader("CF-Connecting-IP", "192.0.2.77")
+            addHeader("CF-IPCountry", "KR")
+            addHeader("CF-IPCountry", "US")
+        }
+        assertTrue(out.passed)
+        assertEquals("203.0.113.9", out.client?.ip)
+        assertNull(out.client?.country)
+    }
+
+    @Test
+    fun `with custom names the Cloudflare names are neither the gate nor believed`() {
+        val ips = customIps(sha256(secretA))
+        // 비밀을 옛 이름으로 보내면 관문을 못 넘는다
+        val oldName = run(filter(ips), ips) { addHeader("X-Origin-Auth", secretA); addHeader("X-Client-IP", "198.51.100.20") }
+        assertEquals(403, oldName.status)
+        assertEquals(false, oldName.passed)
+        // 비밀이 맞아도 CF 이름의 주소 · 나라는 읽지 않는다 - 피어 주소, 나라 없음
+        val forged = run(filter(ips), ips) {
+            addHeader("X-Edge-Auth", secretA)
+            addHeader("CF-Connecting-IP", "198.51.100.20")
+            addHeader("CF-IPCountry", "KR")
+        }
+        assertTrue(forged.passed)
+        assertEquals("203.0.113.9", forged.client?.ip)
+        assertNull(forged.client?.country)
+    }
+
+    @Test
+    fun `header names change only edge-secret - cloudflare mode keeps CF-IPCountry`() {
+        assertEquals("CF-IPCountry", ips(sha256(secretA)).countryHeader)
+        assertEquals("CF-IPCountry", ClientIps().countryHeader)
+        val cloudflare = ClientIps(
+            WebProperties.ClientIp(mode = ClientIpMode.CLOUDFLARE, trustedProxies = listOf("127.0.0.1/32"), clientIpHeader = "X-Client-IP", countryHeader = "X-Client-Country"),
+        )
+        assertEquals("CF-IPCountry", cloudflare.countryHeader)
+        val request = MockHttpServletRequest().apply {
+            remoteAddr = "127.0.0.1"
+            addHeader("CF-Connecting-IP", "198.51.100.20")
+            addHeader("CF-IPCountry", "KR")
+            addHeader("X-Client-IP", "192.0.2.1")
+            addHeader("X-Client-Country", "US")
+        }
+        assertEquals(ClientAddress("198.51.100.20", "198.51.100.20", "KR"), cloudflare.of(request))
+    }
+
+    @Test
+    fun `blank header names fail startup naming the property`() {
+        val runner = WebApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(WebPolicyAutoConfiguration::class.java))
+            .withBean(ObjectMapper::class.java, { ObjectMapper() })
+        listOf("origin-auth-header", "client-ip-header", "country-header").forEach { name ->
+            runner.withPropertyValues(
+                "skeleton.web.client-ip.mode=edge-secret",
+                "skeleton.web.client-ip.edge-secret-sha256=${sha256(secretA)}",
+                "skeleton.web.client-ip.$name= ",
+            ).run { context ->
+                val message = generateSequence(context.startupFailure as Throwable?) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
+                assertTrue(message.contains("skeleton.web.client-ip.$name"), message)
+            }
+        }
+    }
+
+    @Test
+    fun `header names that are not HTTP tokens or that repeat fail startup naming the property`() {
+        val runner = WebApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(WebPolicyAutoConfiguration::class.java))
+            .withBean(ObjectMapper::class.java, { ObjectMapper() })
+        val bad = listOf(
+            listOf("origin-auth-header=X Edge Auth") to listOf("origin-auth-header"),
+            listOf("client-ip-header=X-Client:IP") to listOf("client-ip-header"),
+            listOf("country-header=X-Country(2)") to listOf("country-header"),
+            listOf("client-ip-header=X-Origin-Auth") to listOf("origin-auth-header", "client-ip-header"),
+            listOf("origin-auth-header=X-Edge", "country-header=x-edge") to listOf("origin-auth-header", "country-header"),
+            listOf("client-ip-header=X-Client", "country-header=X-CLIENT") to listOf("client-ip-header", "country-header"),
+        )
+        bad.forEach { (extra, named) ->
+            runner.withPropertyValues(
+                "skeleton.web.client-ip.mode=edge-secret",
+                "skeleton.web.client-ip.edge-secret-sha256=${sha256(secretA)}",
+                *extra.map { "skeleton.web.client-ip.$it" }.toTypedArray(),
+            ).run { context ->
+                val message = generateSequence(context.startupFailure as Throwable?) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
+                named.forEach { assertTrue(message.contains("skeleton.web.client-ip.$it"), "$extra: $message") }
+            }
+        }
+    }
+
+    @Test
+    fun `custom header names bind from properties`() {
+        WebApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(WebPolicyAutoConfiguration::class.java))
+            .withBean(ObjectMapper::class.java, { ObjectMapper() })
+            .withPropertyValues(
+                "skeleton.web.client-ip.mode=edge-secret",
+                "skeleton.web.client-ip.edge-secret-sha256=${sha256(secretA)}",
+                "skeleton.web.client-ip.origin-auth-header=X-Edge-Auth",
+                "skeleton.web.client-ip.client-ip-header=X-Client-IP",
+                "skeleton.web.client-ip.country-header=X-Client-Country",
+            ).run { context ->
+                val ips = context.getBean(ClientIps::class.java)
+                val request = MockHttpServletRequest().apply {
+                    remoteAddr = "203.0.113.9"
+                    addHeader("X-Edge-Auth", secretA)
+                    addHeader("X-Client-IP", "198.51.100.20")
+                    addHeader("X-Client-Country", "JP")
+                }
+                assertEquals(ClientAddress("198.51.100.20", "198.51.100.20", "JP"), ips.resolve(request))
+            }
+    }
+
     @Test
     fun `edge-secret does not require trusted-proxies`() {
         val runner = WebApplicationContextRunner()

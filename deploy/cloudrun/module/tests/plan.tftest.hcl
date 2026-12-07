@@ -75,7 +75,7 @@ run "edge_secret_sha_is_sha256_of_origin_secret" {
   }
 }
 
-run "registry_deletes_old_images_and_keeps_ten" {
+run "registry_deletes_old_images_and_keeps_two" {
   command = plan
 
   assert {
@@ -83,8 +83,17 @@ run "registry_deletes_old_images_and_keeps_ten" {
     error_message = "KEEP 만 있으면 아무것도 지워지지 않는다 — DELETE 정책이 있어야 한다"
   }
   assert {
-    condition     = one([for p in google_artifact_registry_repository.this.cleanup_policies : p.most_recent_versions[0].keep_count if p.action == "KEEP"]) == 10
-    error_message = "최근 10개는 남긴다"
+    condition     = one([for p in google_artifact_registry_repository.this.cleanup_policies : p.most_recent_versions[0].keep_count if p.action == "KEEP"]) == 2
+    error_message = "최근 2개는 남긴다"
+  }
+}
+
+run "deploy_account_can_delete_failed_candidate_image" {
+  command = plan
+
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.deploy_writer.role == "roles/artifactregistry.repoAdmin"
+    error_message = "후보가 실패하면 워크플로가 그 이미지를 지운다 — 배포 계정에 이 저장소의 삭제 권한이 있어야 한다"
   }
 }
 

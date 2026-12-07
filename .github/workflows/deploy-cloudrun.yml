@@ -167,3 +167,26 @@ jobs:
           gcloud run services update-traffic "$SERVICE" \
             --project "$GCP_PROJECT_ID" --region "$GCP_REGION" \
             --to-tags candidate=100
+
+      # 저장소는 최근 2개만 남긴다 — 실패한 후보가 그 자리를 차지하면 서비스 중인 이미지가 정리 정책에 지워진다.
+      # 이미지를 올린 뒤 어느 단계든 실패 · 취소되면 그 이미지를 지운다. 서비스 중인지 확인하지 못하면 지우지 않고, 지우기 실패는 경고만 낸다
+      - name: 실패한 후보 이미지 지우기
+        if: (failure() || cancelled()) && env.DIGEST != ''
+        run: |
+          json="$(gcloud run services describe "$SERVICE" --project "$GCP_PROJECT_ID" --region "$GCP_REGION" --format=json)" \
+            || { echo "::warning::서비스를 조회하지 못해 후보 이미지를 지우지 않는다: ${IMAGE_REPO}@${DIGEST}"; exit 0; }
+          # 서비스 중인 리비전이 같은 다이제스트를 쓰면(첫 배포 · 같은 커밋 재실행) 지우지 않는다
+          serving=false
+          revs="$(jq -r '[.status.traffic[]? | select(.percent > 0) | .revisionName] | unique | .[]' <<<"$json")" \
+            || { echo "::warning::트래픽 정보를 읽지 못해 후보 이미지를 지우지 않는다"; exit 0; }
+          for rev in $revs; do
+            img="$(gcloud run revisions describe "$rev" --project "$GCP_PROJECT_ID" --region "$GCP_REGION" --format='value(spec.containers[0].image)')" \
+              || { echo "::warning::리비전 $rev 을 조회하지 못해 후보 이미지를 지우지 않는다"; exit 0; }
+            case "$img" in *"$DIGEST"*) serving=true ;; esac
+          done
+          if [ "$serving" = true ]; then
+            echo "::notice::후보 이미지가 서비스 중인 리비전과 같다 — 지우지 않는다"
+          else
+            gcloud artifacts docker images delete "${IMAGE_REPO}@${DIGEST}" --delete-tags --quiet \
+              || echo "::warning::실패한 후보 이미지를 지우지 못했다 — 다음 배포 전에 수동으로 지운다: ${IMAGE_REPO}@${DIGEST}"
+          fi

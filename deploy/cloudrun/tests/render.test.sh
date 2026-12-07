@@ -58,6 +58,26 @@ echo "ok render fails 2 on env collision with platform"
 [ "$(code_of bash "$RENDER" "$FX/app-reserved.yaml" "$TMP/reserved")" = "2" ] || fail "render fails 2 on reserved build env names"
 echo "ok render fails 2 on reserved build env names"
 
+# render emits http startup probe when declared, rejects unknown kinds (기본 tcp 는 위 expected 가 본다)
+yq '.cloudrun.startup_probe = "http" | .health = "/healthz"' "$FX/app.yaml" > "$TMP/app-http.yaml"
+bash "$RENDER" "$TMP/app-http.yaml" "$TMP/http" || fail "http probe render (exit $?)"
+grep -qx -- "--startup-probe=httpGet.path=/healthz,periodSeconds=1,timeoutSeconds=1,failureThreshold=240" "$TMP/http/deploy-flags.txt" || fail "http probe flag"
+yq '.cloudrun.startup_probe = "grpc"' "$FX/app.yaml" > "$TMP/app-badprobe.yaml"
+[ "$(code_of bash "$RENDER" "$TMP/app-badprobe.yaml" "$TMP/badprobe")" = "2" ] || fail "unknown probe kind must fail 2"
+echo "ok render emits http startup probe when declared"
+
+# render 는 CPU 플래그를 늘 명시한다 — 빠진 플래그는 gcloud 가 이전 리비전 값으로 유지해 true 에서 false · 칸 삭제로 돌아가지 못한다 (칸이 없을 때는 위 expected 가 --cpu-throttling 을 본다)
+yq '.cloudrun.cpu_always_allocated = true' "$FX/app.yaml" > "$TMP/app-cpu.yaml"
+bash "$RENDER" "$TMP/app-cpu.yaml" "$TMP/cpu" || fail "cpu_always_allocated render (exit $?)"
+grep -qx -- "--no-cpu-throttling" "$TMP/cpu/deploy-flags.txt" || fail "cpu_always_allocated: true 면 --no-cpu-throttling"
+! grep -qx -- "--cpu-throttling" "$TMP/cpu/deploy-flags.txt" || fail "true 면 --cpu-throttling 은 없다"
+yq '.cloudrun.cpu_always_allocated = false' "$FX/app.yaml" > "$TMP/app-cpu-off.yaml"
+bash "$RENDER" "$TMP/app-cpu-off.yaml" "$TMP/cpu-off" || fail "cpu_always_allocated false render (exit $?)"
+diff -u "$FX/expected/deploy-flags.txt" "$TMP/cpu-off/deploy-flags.txt" || fail "cpu_always_allocated: false 는 칸이 없을 때와 같다(--cpu-throttling)"
+yq '.cloudrun.cpu_always_allocated = "yes"' "$FX/app.yaml" > "$TMP/app-cpu-bad.yaml"
+[ "$(code_of bash "$RENDER" "$TMP/app-cpu-bad.yaml" "$TMP/cpu-bad")" = "2" ] || fail "cpu_always_allocated 가 불리언이 아니면 2"
+echo "ok render always states the cpu throttling flag"
+
 # render fails 2 without cloudrun block
 [ "$(code_of bash "$RENDER" "$FX/app-nocloudrun.yaml" "$TMP/nocr")" = "2" ] || fail "render fails 2 without cloudrun block"
 echo "ok render fails 2 without cloudrun block"

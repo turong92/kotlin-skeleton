@@ -25,7 +25,7 @@
 
 **공개 읽기**(`skeleton.catalog.http.enabled=true` 일 때만, 로그인 없이, 꺼져 있으면 404): `GET /api/v1/catalog/products?kind=SUBSCRIPTION|ONE_TIME` →
 `{ currency|null, products: [{ code, kind, level|null, highlighted, sortOrder, texts: { <locale>: { name, description|null } }, prices: [{ code, period|null, amount, currency, compareAtAmount|null, saleEndsAt|null }] }] }`.
-통화가 나라마다 달라지므로 `Cache-Control: private, max-age=60` + `Vary: CF-IPCountry`(로컬 나라 스위치가 켜져 있으면 `X-Dev-Country` 도).
+통화가 나라마다 달라지므로 `Cache-Control: private, max-age=60` + `Vary: CF-IPCountry`(edge-secret 모드에서 `skeleton.web.client-ip.country-header` 를 바꿨으면 그 이름, 로컬 나라 스위치가 켜져 있으면 `X-Dev-Country` 도).
 
 **운영자 경로**(`skeleton.catalog.admin.enabled=true` 일 때만, 꺼져 있으면 404) - 모든 호출에 `catalog.manage`(기본 역할 없음 - 전권 역할만, 익명 401 · 권한 없음 403), 모든 쓰기가 `OperatorAuditLog` 에 한 줄:
 
