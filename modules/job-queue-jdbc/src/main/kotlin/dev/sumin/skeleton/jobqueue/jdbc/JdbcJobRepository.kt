@@ -225,23 +225,35 @@ class JdbcJobRepository(
         jdbc.sql("select count(*) from jobs where status = :status").param("status", status.name)
             .query(Long::class.java).single()
 
-    private fun map(rs: ResultSet, @Suppress("UNUSED_PARAMETER") rowNum: Int): Job = Job(
-        id = rs.getLong("id"),
-        type = rs.getString("job_type"),
-        payloadJson = rs.getString("payload_json"),
-        status = JobStatus.valueOf(rs.getString("status")),
-        attempts = rs.getInt("attempts"),
-        maxAttempts = rs.getInt("max_attempts"),
-        nextRunAt = dialect.readInstant(rs, "next_run_at")!!,
-        lockedBy = rs.getString("locked_by"),
-        lockedAt = dialect.readInstant(rs, "locked_at"),
-        lastError = rs.getString("last_error"),
-        createdAt = dialect.readInstant(rs, "created_at")!!,
-        updatedAt = dialect.readInstant(rs, "updated_at")!!,
-        logContext = rs.getString("log_context"),
-        lane = rs.getString("lane"),
-    )
+    /**
+     * 운영자가 DEAD 잡을 다시 돌린다 — 대기(PENDING)로, 시도 횟수 0, 지금 집힐 수 있게. **DEAD 일 때만** 바꾼다(0행이면 false) — 실행 중인 잡의 임대를 건드리지 않는다.
+     * 마지막 오류(`last_error`)는 남긴다(다음 시도가 덮어쓴다).
+     */
+    fun retryDead(id: Long, now: Instant): Boolean =
+        jdbc.sql(
+            """update jobs set status = 'PENDING', attempts = 0, next_run_at = :now, locked_by = null, locked_at = null, updated_at = :now
+               where id = :id and status = 'DEAD'""",
+        ).param("id", id).param("now", dialect.instantParam(now)).update() > 0
+
+    private fun map(rs: ResultSet, @Suppress("UNUSED_PARAMETER") rowNum: Int): Job = rs.toJob(dialect)
 }
+
+internal fun ResultSet.toJob(dialect: SqlDialect): Job = Job(
+    id = getLong("id"),
+    type = getString("job_type"),
+    payloadJson = getString("payload_json"),
+    status = JobStatus.valueOf(getString("status")),
+    attempts = getInt("attempts"),
+    maxAttempts = getInt("max_attempts"),
+    nextRunAt = dialect.readInstant(this, "next_run_at")!!,
+    lockedBy = getString("locked_by"),
+    lockedAt = dialect.readInstant(this, "locked_at"),
+    lastError = getString("last_error"),
+    createdAt = dialect.readInstant(this, "created_at")!!,
+    updatedAt = dialect.readInstant(this, "updated_at")!!,
+    logContext = getString("log_context"),
+    lane = getString("lane"),
+)
 
 /** [JdbcJobRepository.recoverStale] 결과 — [recovered] 는 PENDING 으로 되돌린 수, [dead] 는 시도를 다 써서 DEAD 로 보낸 잡 */
 data class StaleRecovery(val recovered: Int, val dead: List<Job>)
