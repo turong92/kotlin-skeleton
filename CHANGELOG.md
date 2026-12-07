@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### admin-service-caller — 통합 어드민의 서비스 자격 호출 모듈 (2026-12-07)
+
+- 새 모듈. 헤더 `X-Admin-Service-Token`(상수 시간 비교) + `X-Admin-Operator` 로 들어온 요청을 설정한 계정 하나로 인증하고, 권한은 `skeleton.admin-service.permissions` 로만 준다(`*` 는 기동 때 거절). `HttpSecurity` · `OperatorAccess` 에 `BeanPostProcessor` 로 붙고, 토큰 또는 계정 id 가 비면 꺼짐(기본). 문서 `docs/modules/admin-service-caller.md`.
+
 ### notification-scheduled — 예약 광고 푸시도 프로젝트 광고 게이트로 (2026-12-04)
 
 - `ScheduledPushSweep` 이 전역 게이트 하나 대신 `AdvertisingGates.current()` 로 야간 판정과 「(광고)」 표기를 읽는다(프로젝트가 없으면 지금과 같다). 훑기는 프로젝트 문맥 밖에서 한 표를 모든 프로젝트가 같이 쓰므로, 프로젝트가 자기 `notification.advertising.*` 를 적었으면 기동 때 멈춘다(`AdvertisingGates.projectsWithOwnGate()`).

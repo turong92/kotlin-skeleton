@@ -101,6 +101,7 @@
 | `reward-jdbc` | 지급 건 저장 · 작업을 DB 에 두고 일꾼을 job-queue 에 얹기 | [reward-jdbc](reward-jdbc.md) |
 | `api-key` | API 키 — 발급(다시 인증) · 범위(표시한 경로만, 기본 거부) · 만료 · 회수 · 키별 한도 · 요청 인증 | [api-key](api-key.md) |
 | `api-key-jdbc` | API 키 저장을 DB 에 두기 (해시만 저장) | [api-key-jdbc](api-key-jdbc.md) |
+| `admin-service-caller` | 통합 어드민이 공유 토큰(헤더)으로 운영 경로를 서비스 자격으로 대신 부르는 길 — 설정한 계정 · 권한만, 기본 꺼짐 | [admin-service-caller](admin-service-caller.md) |
 | `app-control` | 재배포 없이 끄고 켜기 — 기능 스위치 · 점검 모드(503 + Retry-After) · 모바일 최소 버전(강제 업데이트), 클라이언트가 읽는 GET /api/v1/app/config | [app-control](app-control.md) |
 | `app-control-jdbc` | 스위치 · 점검 · 플랫폼 버전을 DB 에 두기 (읽기는 전체 한 번 + 짧은 캐시) | [app-control-jdbc](app-control-jdbc.md) |
 | `moderation` | 신고 받기 · 자동 숨김(문턱) · 대기열 · 인정 · 기각 · 가리기 · 풀기, 상태 변경 때마다 같은 트랜잭션에 일 한 줄 | [moderation](moderation.md) |
