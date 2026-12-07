@@ -1,0 +1,8 @@
+# admin-service-caller — 통합 어드민이 서비스 자격(공유 토큰)으로 앱의 운영 경로를 대신 부르는 길. 기본은 꺼짐.
+skeleton:
+  admin-service:
+    token: ""            # 비밀(어드민 쪽 설정과 같은 값). 비면 꺼진다. 환경변수로만 준다
+    account-id: ""       # 서비스 자격이 행세할 계정 id(비밀 아님). 비면 꺼진다
+    permissions: []      # 서비스 자격이 가질 권한 전부 — 예: [notice.manage]. 비면 없음, 전권(*)이 아니다
+    paths:               # 헤더가 통하는 경로(PathPattern). 모듈 기본은 /api/v1/admin 아래 전부
+      - /api/v1/admin/**

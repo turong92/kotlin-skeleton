@@ -252,6 +252,51 @@
       }
     },
     {
+      "id": "admin-service-caller",
+      "kind": "module",
+      "module": "admin-service-caller",
+      "path": "modules/admin-service-caller",
+      "status": "experimental",
+      "summary": "통합 어드민 서버가 앱의 운영 경로를 서비스 자격(공유 토큰 헤더 + 감사용 운영자 표시)으로 대신 부르는 길 — 맞는 토큰이면 설정한 계정 하나로 인증되고 권한은 설정한 목록뿐(전권 아님). 상수 시간 비교, 틀리면 401, 토큰 · 계정 id 가 비면 꺼짐.",
+      "starter": false,
+      "newProjectFlag": "--modules admin-service-caller",
+      "autoIncludes": [],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.admin-service"],
+        "snippet": "docs/config/modules/admin-service-caller.yml"
+      },
+      "basePaths": [],
+      "secrets": [
+        {
+          "env": ["<P>_ADMIN_SERVICE_TOKEN"],
+          "whenMissing": "공유 토큰 — 선언의 secrets: (무작위로 충분)에 이름만 적고, 만들어진 값을 어드민 쪽 설정에 같은 값으로 복사한다. 토큰 또는 계정 id(env:)가 비면 기능이 꺼진다(기동은 된다)"
+        }
+      ],
+      "docs": ["docs/modules/admin-service-caller.md"],
+      "frontend": null,
+      "notFor": [
+        "사람의 로그인(JWT)을 대신하지 않는다 — 어드민 서버가 서비스로 부르는 길이다",
+        "전권(*)을 주지 않는다 — 서비스 자격이 가질 권한을 설정 permissions 에 적은 만큼만",
+        "앱 전용 문(약관 재동의 등)은 앱이 AdminServiceAuthentication · NonInteractiveAuthentication 을 읽어 서비스 자격을 건너뛰게 끼운다",
+        "헤더가 통하는 곳은 설정 paths 뿐이다(기본 /api/v1/admin 아래) — 그 밖의 경로는 평소 인증 규칙 그대로"
+      ],
+      "keywords": {
+        "ko": ["서비스 토큰", "통합 어드민", "서버끼리 호출", "공유 토큰", "서비스 계정"],
+        "en": [
+          "service token",
+          "admin service caller",
+          "central admin",
+          "shared secret header",
+          "service account"
+        ]
+      }
+    },
+    {
       "id": "ads-admob",
       "kind": "module",
       "module": "ads-admob",
@@ -5240,6 +5285,7 @@
       "starter": false,
       "newProjectFlag": "--with-workbench",
       "autoIncludes": [
+        "admin-service-caller",
         "ads-admob",
         "ads-web-rewarded",
         "ads-web-rewarded-jdbc",
