@@ -10,7 +10,9 @@ import dev.sumin.skeleton.inquiry.InMemoryInquiryRepository
 import dev.sumin.skeleton.inquiry.InquiryAdminService
 import dev.sumin.skeleton.inquiry.InquiryKind
 import dev.sumin.skeleton.inquiry.InquiryPermissions
+import dev.sumin.skeleton.inquiry.InquiryReplyListener
 import dev.sumin.skeleton.inquiry.NewInquiry
+import dev.sumin.skeleton.inquiry.RecordingTransactions
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,6 +22,7 @@ import org.springframework.security.authentication.TestingAuthenticationToken
 import org.springframework.security.core.authority.AuthorityUtils
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -31,11 +34,15 @@ class InquiryAdminWebTest {
     private val repository = InMemoryInquiryRepository()
     private val permissions = mapOf("reader" to setOf(InquiryPermissions.READ), "handler" to setOf(InquiryPermissions.READ, InquiryPermissions.HANDLE))
     private val audits = mutableListOf<OperatorAction>()
+    private val auditInsideTx = mutableListOf<Boolean>()
+    private val tx = RecordingTransactions()
+    private var failReplyListener = false
     private val mvc: MockMvc = MockMvcBuilders.standaloneSetup(
         InquiryAdminController(
-            InquiryAdminService(repository, TimeProvider.fixed(now)),
+            InquiryAdminService(repository, TimeProvider.fixed(now), listOf(InquiryReplyListener { if (failReplyListener) error("알림함 실패") }), tx),
             object : OperatorAccess { override fun permissionsOf(ref: OperatorRef) = permissions[ref.accountId].orEmpty() },
-            OperatorAuditLog { audits += it },
+            OperatorAuditLog { auditInsideTx += tx.active; audits += it },
+            tx,
         ),
     ).setControllerAdvice(GlobalExceptionHandler()).build()
 
@@ -79,5 +86,37 @@ class InquiryAdminWebTest {
 
         mvc.perform(put("/api/v1/admin/inquiries/999/status").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNotFound)
         mvc.perform(put("/api/v1/admin/inquiries/$id/status").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content("""{"status":"X"}""")).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `replying needs the handle permission, shows the reply, audits without the text and answers a second reply with 409`() {
+        val id = seed("답할 문의입니다 하나 둘")
+        val body = """{"body":"확인했어요"}"""
+        mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("reader")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden)
+        assertEquals(emptyList(), audits)
+
+        mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.value.status").value("DONE"))
+            .andExpect(jsonPath("$.value.reply.body").value("확인했어요"))
+            .andExpect(jsonPath("$.value.reply.at").value("2026-11-01T00:00:00Z"))
+        assertEquals(listOf(OperatorAction("handler", "inquiry.replied", "inquiry", id.toString(), emptyMap())), audits)
+        assertEquals(listOf(true), auditInsideTx)
+
+        mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict)
+        mvc.perform(get("/api/v1/admin/inquiries").principal(who("reader"))).andExpect(jsonPath("$.values[0].reply.body").value("확인했어요"))
+        mvc.perform(post("/api/v1/admin/inquiries/999/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isNotFound)
+        mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content("""{"body":" "}""")).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `when the reply listener fails the transaction rolls back and no audit is written`() {
+        val id = seed("알림이 실패할 문의입니다")
+        failReplyListener = true
+        runCatching {
+            mvc.perform(post("/api/v1/admin/inquiries/$id/reply").principal(who("handler")).contentType(MediaType.APPLICATION_JSON).content("""{"body":"답"}"""))
+        }
+        assertEquals(listOf(false), tx.committed)
+        assertEquals(emptyList(), audits)
     }
 }

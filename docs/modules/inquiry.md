@@ -24,8 +24,12 @@
 | `GET /api/v1/admin/inquiries?status&limit` | `inquiry.read` | 최신순 목록(`limit` 기본 100 · 최대 200, `status` = `NEW`·`DONE`, 모르는 값은 400). 줄 `{id, kind, body, replyEmail, signedIn, context, lang, status, createdAt, handledAt}` — 계정 id 는 없다(로그인해서 보냈는지만). 본문 · 이메일 원문이 드니 꼭 필요한 운영자에게만 |
 | `PUT /api/v1/admin/inquiries/{id}/status {status}` | `inquiry.handle` | `DONE`(처리 시각을 적는다) · `NEW`(되돌리면 비운다). 없는 번호 404 `INQUIRY.NOT_FOUND` |
 
-권한은 기본 역할이 없어 전권(`ADMIN`)만 가진다 — 역할 관리에서 나눠 준다. 처리 표시는 `OperatorAuditLog` 에 `inquiry.status.changed`(대상 = 문의 번호, 상태만)를 남긴다. 답장은 화면에서 `replyEmail` 을 복사해 직접 보낸다(메일 발송 기능은 없다).
-이 모듈이 주는 운영 쪽은 목록과 처리 표시까지다 — 운영 화면은 앱이 만든다(`InquiryAdminService` 빈을 써도 된다).
+| `POST /api/v1/admin/inquiries/{id}/reply {body}` | `inquiry.handle` | 운영자의 답을 적는다(1~2000자, NUL 불가 — 아니면 400 `INQUIRY.INVALID`). 저장하면 `DONE` 이 되고 처리 시각 = 답 시각. **문의마다 한 번** — 둘째는 409 `INQUIRY.ALREADY_REPLIED`. 목록 · 응답 줄에 `reply {body, at}` 가 붙는다(쓴 운영자 표시는 싣지 않는다) |
+
+권한은 기본 역할이 없어 전권(`ADMIN`)만 가진다 — 역할 관리에서 나눠 준다. 처리 표시는 `OperatorAuditLog` 에 `inquiry.status.changed`(대상 = 문의 번호, 상태만), 답은 `inquiry.replied`(본문 없음)를 남긴다.
+**답이 문의한 사람에게 가는 길**은 앱이 정한다 — `InquiryReplyListener`(여럿 가능)를 빈으로 두면 답을 저장한 뒤 불린다(메일 · 알림함). **던지면 답 쓰기가 실패해 그대로 올라간다** — `InquiryAdminService.reply`(저장 · 상태 변경 · 리스너)는 `TransactionOperations` 빈이 있으면 한 트랜잭션이고(없으면 트랜잭션 없이 돈다), 운영자 경로는 감사 기록(`inquiry.replied`)까지 한 트랜잭션으로 묶는다. 그래서 리스너나 감사가 던지면 답까지 되돌아가 운영자가 다시 보낼 수 있다(리스너가 없으면 답은 기록만 된다). 저장소 포트에 `reply(id, reply)` 가 늘었다(직접 구현한 `InquiryRepository` 는 이 메서드를 더한다 — 이미 답이 있으면 null).
+**읽기 포트** `InquiryAdminReader`(`page(InquiryFilter(status, kind, replied), page, size)` · `get(id)`) — 다른 프로세스(통합 어드민)가 앱 DB 를 **직접 읽을** 때 쓰는 select 전용 포트다. `inquiry-jdbc` 가 JDBC 구현을 자동으로 등록한다(`@ConditionalOnMissingBean`). 최신순, `size` 최대 200, 거름 조건에 맞는 전체 수를 같이 준다. 쓰기(답 · 처리 표시)는 읽기 포트가 아니라 앱 api(위 경로)를 거친다.
+이 모듈이 주는 운영 쪽은 목록 · 처리 표시 · 답까지다 — 운영 화면은 앱이 만든다(`InquiryAdminService` 빈을 써도 된다).
 
 | 항목 | 내용 |
 |---|---|
@@ -35,7 +39,7 @@
 | 설정 접두사 | `skeleton.inquiry` — [docs/config/modules/inquiry.yml](../config/modules/inquiry.yml) |
 | 기본 동작 | 켜짐. 저장은 인메모리, 사람 확인은 항상 통과, 서블릿 앱이면 `POST /api/v1/inquiries` 도 켜진다. 운영자 경로는 꺼짐(404). |
 | 부팅에 필요한 것 | `TimeProvider` 빈(platform). 운영에는 `inquiry-jdbc`(저장)와 사람 확인이 필요하다. |
-| 교체 지점 | `InquiryRepository`, `InquiryHumanCheck`(사람 확인), `InquiryListener`(접수 뒤 — 여럿 가능), `InquiryController`, `InquiryAdminController`, `inquiryPermissionDeclaration`, `inquiryOwnerAlert` |
+| 교체 지점 | `InquiryRepository`, `InquiryHumanCheck`(사람 확인), `InquiryListener`(접수 뒤 — 여럿 가능), `InquiryReplyListener`(답 뒤 — 여럿 가능), `InquiryAdminReader`, `InquiryController`, `InquiryAdminController`, `inquiryPermissionDeclaration`, `inquiryOwnerAlert` |
 | 마이그레이션 | 없음 (`inquiry-jdbc` 가 가진다) |
 | 프론트 짝 | `@skeleton/inquiry` |
 | 테스트 | `modules/inquiry/src/test` |

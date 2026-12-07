@@ -11,10 +11,14 @@
 | 설정 접두사 | `skeleton.job-queue` — [docs/config/modules/job-queue-jdbc.yml](../config/modules/job-queue-jdbc.yml) |
 | 기본 동작 | 켜짐. |
 | 부팅에 필요한 것 | `DataSource` 와 `db-*` 모듈 하나, 그리고 이 모듈의 마이그레이션이 적용된 스키마. |
-| 교체 지점 | `JobQueue`, `JobLanes`(차선 - 기본 없음), `JobWake`(platform 의 포트 - 있으면 커밋 뒤 · drain 끝에 깨우기를 예약, 기본 없음) |
+| 교체 지점 | `JobQueue`, `JdbcJobAdminReader`, `JobAdminService`, `JobLanes`(차선 - 기본 없음), `JobWake`(platform 의 포트 - 있으면 커밋 뒤 · drain 끝에 깨우기를 예약, 기본 없음) |
 | 마이그레이션 | `modules/job-queue-jdbc/src/main/resources/db/migration/postgresql`, `modules/job-queue-jdbc/src/main/resources/db/migration/mysql` |
 | 프론트 짝 | 없음 |
 | 테스트 | `modules/job-queue-jdbc/src/dbTest` (PostgreSQL · MySQL 컨테이너로 두 번 돈다 (`postgresTest`, `mysqlTest`)) |
+
+**관리용 읽기와 다시 시도** — 통합 어드민 같은 다른 프로세스가 앱 DB 를 직접 읽을 때 쓴다(경로는 이 모듈이 만들지 않는다 — 앱이 api 로 감싼다).
+- `JdbcJobAdminReader`(select 만 — 읽기 전용 DB 계정으로도 돈다): `page(JobFilter(status, type), page, size)` 는 `updated_at desc, id desc` 순에 전체 수를 같이 주고(`size` 1~200), `get(id)`, `counts()` 는 종류 × 상태별 줄 수(DONE 제외). 줄에 `payloadJson` 원문이 있어 개인정보가 섞일 수 있다 — 읽기 기록은 부르는 쪽이 남긴다.
+- `JobAdminService.retry(id)`: **DEAD 인 잡만** 대기(PENDING)로 되돌린다(시도 횟수 0, 지금 집힐 수 있게, 임대 비움 — 마지막 오류는 다음 시도가 덮어쓸 때까지 남는다). DEAD 가 아니면 409 `JOB.NOT_RETRYABLE`, 없으면 404 `JOB.NOT_FOUND`(`ApplicationException` 이라 앱의 오류 처리가 그대로 응답으로 바꾼다). 성공하면 잡을 넣을 때와 같이 **바깥 트랜잭션이 커밋된 뒤**(없으면 바로) 같은 프로세스의 일꾼을 깨우고 `JobWake` 가 있으면 깨우기를 예약한다(롤백이면 부르지 않는다). 핸들러가 멱등이어야 한다는 전제가 다시 시도에도 그대로다.
 
 `skeleton.web.client-ip.mode=edge-secret` 이면 깨우기 주소(`skeleton.job-queue.wake.path`, POST)는 원점 비밀(`X-Origin-Auth`) 관문의 면제 경로다 — 이 모듈이 `EdgeSecretExemptPaths` 로 알린다. 자기 인증은 `X-Wake-Secret` 이 한다([클라이언트 IP](../client-ip.md)).
 

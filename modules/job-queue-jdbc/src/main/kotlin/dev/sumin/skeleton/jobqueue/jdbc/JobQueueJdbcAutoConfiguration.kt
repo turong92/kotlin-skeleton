@@ -32,6 +32,21 @@ class JobQueueJdbcAutoConfiguration {
     fun jdbcJobRepository(jdbc: JdbcClient, transactionManager: PlatformTransactionManager, dialect: SqlDialect) =
         JdbcJobRepository(jdbc, TransactionTemplate(transactionManager), dialect)
 
+    /** 관리 화면용 읽기 전용 조회 — 통합 어드민이 앱 DB 를 직접 읽을 때 쓴다 */
+    @Bean
+    @ConditionalOnMissingBean
+    fun jdbcJobAdminReader(jdbc: JdbcClient, dialect: SqlDialect) = JdbcJobAdminReader(jdbc, dialect)
+
+    /** DEAD 잡 다시 시도 — 앱 api 가 서비스 자격으로 부른다. 성공하면 일꾼을 깨워 바로 집게 한다 */
+    @Bean
+    @ConditionalOnMissingBean
+    fun jobAdminService(
+        repository: JdbcJobRepository,
+        timeProvider: ObjectProvider<TimeProvider>,
+        worker: ObjectProvider<JobQueueWorker>,
+        jobWake: ObjectProvider<JobWake>,
+    ) = JobAdminService(repository, timeProvider.getIfAvailable { TimeProvider.systemUtc() }, onRetried = { worker.getIfAvailable()?.wake() }, jobWake = jobWake.getIfAvailable())
+
     @Bean
     @ConditionalOnMissingBean
     fun jobContextPropagator(properties: JobQueueProperties): JobContextPropagator = MdcJobContextPropagator(properties.propagatedMdcKeys)

@@ -26,6 +26,15 @@ class InMemoryInquiryRepository : InquiryRepository {
     override fun setStatus(id: Long, status: InquiryStatus, at: Instant): Inquiry? =
         rows.computeIfPresent(id) { _, row -> row.copy(status = status, handledAt = if (status == InquiryStatus.DONE) at else null) }
 
+    override fun reply(id: Long, reply: InquiryReply): Inquiry? {
+        var applied: Inquiry? = null
+        rows.computeIfPresent(id) { _, row ->
+            if (row.reply != null) row
+            else row.copy(reply = reply, status = InquiryStatus.DONE, handledAt = reply.at).also { applied = it }
+        }
+        return applied
+    }
+
     override fun deleteHandledBefore(cutoff: Instant): Int {
         val doomed = rows.values.filter { it.status == InquiryStatus.DONE && it.handledAt != null && it.handledAt.isBefore(cutoff) }
         return doomed.count { rows.remove(it.id, it) }

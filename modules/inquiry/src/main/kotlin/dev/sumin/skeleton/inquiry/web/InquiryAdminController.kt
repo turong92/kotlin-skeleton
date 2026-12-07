@@ -17,6 +17,8 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.transaction.support.TransactionOperations
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -35,16 +37,25 @@ data class AdminInquiryResponse(
     val status: String,
     val createdAt: Instant,
     val handledAt: Instant?,
+    val reply: AdminInquiryReplyResponse?,
 ) {
     companion object {
         fun of(i: Inquiry) = AdminInquiryResponse(
             i.id, i.kind.name, i.body, i.replyEmail, i.accountId != null, i.context, i.lang, i.status.name, i.createdAt, i.handledAt,
+            i.reply?.let { AdminInquiryReplyResponse(it.body, it.at) },
         )
     }
 }
 
+/** 답 본문과 시각 — 쓴 운영자 표시는 싣지 않는다 */
+data class AdminInquiryReplyResponse(val body: String, val at: Instant)
+
 data class InquiryStatusRequest(val status: String? = null) {
     override fun toString() = "InquiryStatusRequest(status=$status)"
+}
+
+data class InquiryReplyRequest(val body: String? = null) {
+    override fun toString() = "InquiryReplyRequest(body=<redacted>)"
 }
 
 /**
@@ -57,6 +68,7 @@ class InquiryAdminController(
     private val inquiries: InquiryAdminService,
     private val access: OperatorAccess,
     private val audit: OperatorAuditLog,
+    private val transactions: TransactionOperations = TransactionOperations.withoutTransaction(),
 ) {
     @GetMapping
     fun list(
@@ -73,6 +85,17 @@ class InquiryAdminController(
         val operator = operator(authentication, InquiryPermissions.HANDLE)
         val updated = inquiries.setStatus(id, body.status)
         audit.record(OperatorAction(operator.accountId, "inquiry.status.changed", "inquiry", id.toString(), mapOf("status" to updated.status.name)))
+        return Response.ok(AdminInquiryResponse.of(updated))
+    }
+
+    /** 답은 문의마다 한 번(둘째는 409). 감사 기록에는 답 본문을 남기지 않는다. 문의한 사람에게 어떻게 닿을지는 앱의 [dev.sumin.skeleton.inquiry.InquiryReplyListener] 가 정한다 */
+    @PostMapping("/{id}/reply")
+    fun reply(authentication: Authentication?, @PathVariable id: Long, @RequestBody body: InquiryReplyRequest): DataResponse<AdminInquiryResponse> {
+        val operator = operator(authentication, InquiryPermissions.HANDLE)
+        // 답 저장 · 상태 변경 · 리스너 · 감사 기록이 한 트랜잭션 — 리스너나 감사가 던지면 답도 되돌아가 운영자가 다시 보낼 수 있다
+        val updated = transactions.execute {
+            inquiries.reply(id, body.body, operator.accountId).also { audit.record(OperatorAction(operator.accountId, "inquiry.replied", "inquiry", id.toString())) }
+        }!!
         return Response.ok(AdminInquiryResponse.of(updated))
     }
 

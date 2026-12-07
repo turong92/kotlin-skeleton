@@ -24,7 +24,14 @@ data class Inquiry(
     val status: InquiryStatus,
     val createdAt: Instant,
     val handledAt: Instant?,
+    /** 운영자의 답 — 없으면 아직 답하지 않은 것 */
+    val reply: InquiryReply? = null,
 )
+
+/** 운영자의 답 — 문의마다 한 번. [body] 는 개인정보가 섞일 수 있어 로그 · 경보에 싣지 않는다. [by] 는 쓴 운영자(앱이 정한 문자열) */
+data class InquiryReply(val body: String, val at: Instant, val by: String) {
+    override fun toString() = "InquiryReply(body=<redacted>, at=$at, by=$by)"
+}
 
 /** 폼 본문. [captchaToken] 은 로그인하지 않은 호출만 본다 */
 data class InquiryRequest(
@@ -61,6 +68,9 @@ interface InquiryRepository {
     /** DONE 이면 처리 시각을 적고 NEW 로 되돌리면 비운다. 없으면 null */
     fun setStatus(id: Long, status: InquiryStatus, at: Instant): Inquiry?
 
+    /** 답을 적고 DONE(처리 시각 = 답 시각)으로 바꾼다. 문의가 없거나 이미 답이 있으면 null — 첫 답만 남는다 */
+    fun reply(id: Long, reply: InquiryReply): Inquiry?
+
     /** 계정 연결만 끊는다(본문 · 이메일은 남는다). 멱등 */
     fun detachAccount(accountId: String): Int
 
@@ -78,6 +88,27 @@ fun interface InquiryListener {
     fun received(inquiry: Inquiry)
 }
 
+/** 운영자가 답을 쓴 뒤 불린다(문의한 사람 알림 같은 것 — 앱이 빈으로 등록). 던지면 답 쓰기가 실패한다 — 부르는 쪽 트랜잭션이 되돌린다 */
+fun interface InquiryReplyListener {
+    fun replied(inquiry: Inquiry)
+}
+
+/** 목록 거름 조건 — null 은 거르지 않는다. [replied] 는 답이 있는 것(true) · 없는 것(false) */
+data class InquiryFilter(val status: InquiryStatus? = null, val kind: InquiryKind? = null, val replied: Boolean? = null)
+
+/** 한 쪽(0부터)과 거름 조건에 맞는 전체 수 */
+data class InquiryPage(val items: List<Inquiry>, val total: Long, val page: Int, val size: Int)
+
+/**
+ * 관리 화면용 **읽기 전용** 포트 — 다른 프로세스(통합 어드민)가 앱 DB 를 직접 읽을 때 쓴다. 쓰기(답 · 처리 표시)는 앱의 [InquiryAdminService] 를 거친다.
+ * 최신순(`created_at desc, id desc`). 본문 · 이메일 원문이 들므로 읽기 기록은 부르는 쪽이 남긴다.
+ */
+interface InquiryAdminReader {
+    fun page(filter: InquiryFilter, page: Int, size: Int): InquiryPage
+
+    fun get(id: Long): Inquiry?
+}
+
 data class InquiryViolation(val field: String, val code: String, val message: String)
 
 enum class InquiryErrorCode(
@@ -90,6 +121,7 @@ enum class InquiryErrorCode(
     TOO_MANY("INQUIRY.TOO_MANY", HttpStatus.TOO_MANY_REQUESTS, "문의가 너무 잦다"),
     CAPTCHA_FAILED("INQUIRY.CAPTCHA_FAILED", HttpStatus.BAD_REQUEST, "사람 확인에 실패했다"),
     NOT_FOUND("INQUIRY.NOT_FOUND", HttpStatus.NOT_FOUND, "문의가 없다"),
+    ALREADY_REPLIED("INQUIRY.ALREADY_REPLIED", HttpStatus.CONFLICT, "이미 답한 문의다"),
 }
 
 class InquiryInvalidException(violations: List<InquiryViolation>) :
@@ -101,3 +133,5 @@ class InquiryTooManyException(retryAfterSeconds: Long) :
 class InquiryCaptchaFailedException : ApplicationException("inquiry captcha failed", InquiryErrorCode.CAPTCHA_FAILED)
 
 class InquiryNotFoundException : ApplicationException("inquiry not found", InquiryErrorCode.NOT_FOUND)
+
+class InquiryAlreadyRepliedException : ApplicationException("inquiry already replied", InquiryErrorCode.ALREADY_REPLIED)

@@ -12,6 +12,7 @@ dependencies {
     api(project(":modules:platform"))   // 타입(ApplicationException · TimeProvider · AccountErasureListener)이 이 모듈의 공개 API 에 나온다
 
     implementation("org.springframework.boot:spring-boot-starter")
+    implementation("org.springframework:spring-tx")   // 답 쓰기 · 감사 기록을 한 트랜잭션으로 묶는다 (TransactionOperations)
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.0.3")
     implementation("org.jetbrains.kotlin:kotlin-reflect")

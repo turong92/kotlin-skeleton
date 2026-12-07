@@ -2,6 +2,7 @@ package dev.sumin.skeleton.inquiry.jdbc
 
 import dev.sumin.skeleton.inquiry.Inquiry
 import dev.sumin.skeleton.inquiry.InquiryKind
+import dev.sumin.skeleton.inquiry.InquiryReply
 import dev.sumin.skeleton.inquiry.InquiryRepository
 import dev.sumin.skeleton.inquiry.InquiryStatus
 import dev.sumin.skeleton.inquiry.NewInquiry
@@ -72,16 +73,36 @@ class JdbcInquiryRepository(
             MapSqlParameterSource().addValue("done", InquiryStatus.DONE.name).addValue("cutoff", dialect.instantParam(cutoff)),
         )
 
-    private fun ResultSet.toInquiry() = Inquiry(
-        id = getLong("id"),
-        kind = InquiryKind.valueOf(getString("kind")),
-        body = getString("body"),
-        replyEmail = getString("reply_email"),
-        accountId = getString("account_id"),
-        context = getString("context"),
-        lang = getString("lang"),
-        status = InquiryStatus.valueOf(getString("status")),
-        createdAt = dialect.readInstant(this, "created_at")!!,
-        handledAt = dialect.readInstant(this, "handled_at"),
-    )
+    /** 첫 답만 남긴다 — `reply_body is null` 조건이 두 운영자가 동시에 눌러도 하나만 이기게 한다 */
+    override fun reply(id: Long, reply: InquiryReply): Inquiry? {
+        val updated = jdbc.update(
+            """
+            update inquiries set reply_body = :body, replied_at = :at, replied_by = :by, status = :done, handled_at = :at
+            where id = :id and reply_body is null
+            """.trimIndent(),
+            MapSqlParameterSource()
+                .addValue("body", reply.body)
+                .addValue("at", dialect.instantParam(reply.at))
+                .addValue("by", reply.by)
+                .addValue("done", InquiryStatus.DONE.name)
+                .addValue("id", id),
+        )
+        return if (updated == 0) null else find(id)
+    }
+
+    private fun ResultSet.toInquiry() = toInquiry(dialect)
 }
+
+internal fun ResultSet.toInquiry(dialect: SqlDialect) = Inquiry(
+    id = getLong("id"),
+    kind = InquiryKind.valueOf(getString("kind")),
+    body = getString("body"),
+    replyEmail = getString("reply_email"),
+    accountId = getString("account_id"),
+    context = getString("context"),
+    lang = getString("lang"),
+    status = InquiryStatus.valueOf(getString("status")),
+    createdAt = dialect.readInstant(this, "created_at")!!,
+    handledAt = dialect.readInstant(this, "handled_at"),
+    reply = getString("reply_body")?.let { InquiryReply(it, dialect.readInstant(this, "replied_at")!!, getString("replied_by")) },
+)

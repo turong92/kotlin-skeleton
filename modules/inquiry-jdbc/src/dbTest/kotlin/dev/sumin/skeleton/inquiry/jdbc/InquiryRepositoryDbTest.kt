@@ -1,6 +1,9 @@
 package dev.sumin.skeleton.inquiry.jdbc
 
+import dev.sumin.skeleton.inquiry.InquiryAdminReader
+import dev.sumin.skeleton.inquiry.InquiryFilter
 import dev.sumin.skeleton.inquiry.InquiryKind
+import dev.sumin.skeleton.inquiry.InquiryReply
 import dev.sumin.skeleton.inquiry.InquiryRepository
 import dev.sumin.skeleton.inquiry.InquiryStatus
 import dev.sumin.skeleton.inquiry.NewInquiry
@@ -18,6 +21,7 @@ import org.springframework.context.annotation.Import
 @SpringBootTest(classes = [InquiryJdbcTestApplication::class])
 class InquiryRepositoryDbTest {
     @Autowired lateinit var repository: InquiryRepository
+    @Autowired lateinit var reader: InquiryAdminReader
 
     private val at = Instant.parse("2026-11-01T00:00:00.123456Z")
 
@@ -73,6 +77,49 @@ class InquiryRepositoryDbTest {
         assertNull(repository.find(old.id))
         assertEquals(unhandled.id, repository.find(unhandled.id)!!.id)
         assertEquals(recent.id, repository.find(recent.id)!!.id)
+    }
+
+    @Test
+    fun `reply is stored once, marks done with the reply time and the second one changes nothing`() {
+        val saved = repository.create(new("답 시험 문의입니다 하나"))
+        val first = InquiryReply("첫 답입니다", at.plusSeconds(9), "op-a")
+        val replied = repository.reply(saved.id, first)!!
+        assertEquals(first, replied.reply)
+        assertEquals(InquiryStatus.DONE, replied.status)
+        assertEquals(first.at, replied.handledAt)
+        assertEquals(replied, repository.find(saved.id))
+
+        assertNull(repository.reply(saved.id, InquiryReply("둘째 답", at.plusSeconds(20), "op-b")))
+        assertEquals(first, repository.find(saved.id)!!.reply)
+        assertNull(repository.reply(-1, first))
+    }
+
+    @Test
+    fun `the admin reader pages newest first, filters by status kind and replied, and gets one`() {
+        val tag = "리더 시험 ${System.nanoTime()}"
+        val a = repository.create(new("$tag 하나", at = at.minusSeconds(30)))
+        val b = repository.create(new("$tag 둘", at = at.minusSeconds(20)))
+        val c = repository.create(NewInquiry(InquiryKind.BUG, "$tag 셋", null, null, null, "ko", at.minusSeconds(10)))
+        repository.reply(a.id, InquiryReply("답", at, "op"))
+        val mine = setOf(a.id, b.id, c.id)
+
+        val all = reader.page(InquiryFilter(), 0, 200)
+        assertEquals(listOf(c.id, b.id, a.id), all.items.map { it.id }.filter { it in mine })
+        assertEquals(true, all.total >= 3)
+        assertEquals(0, all.page)
+
+        fun ids(f: InquiryFilter) = reader.page(f, 0, 200).items.map { it.id }.filter { it in mine }
+        assertEquals(listOf(a.id), ids(InquiryFilter(status = InquiryStatus.DONE)))
+        assertEquals(listOf(c.id), ids(InquiryFilter(kind = InquiryKind.BUG)))
+        assertEquals(listOf(a.id), ids(InquiryFilter(replied = true)))
+        assertEquals(listOf(c.id, b.id), ids(InquiryFilter(replied = false)))
+
+        val firstPage = reader.page(InquiryFilter(kind = InquiryKind.BUG), 0, 1)
+        assertEquals(1, firstPage.items.size)
+        assertEquals(firstPage.total, reader.page(InquiryFilter(kind = InquiryKind.BUG), 1, 1).total)
+        assertEquals(a.id, reader.get(a.id)!!.id)
+        assertEquals("답", reader.get(a.id)!!.reply!!.body)
+        assertNull(reader.get(-1))
     }
 
     @Test

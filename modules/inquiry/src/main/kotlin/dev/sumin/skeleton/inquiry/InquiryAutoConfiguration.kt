@@ -13,6 +13,7 @@ import dev.sumin.skeleton.common.web.RateLimitStore
 import java.time.Duration
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
+import org.springframework.transaction.support.TransactionOperations
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
@@ -111,7 +112,14 @@ class InquiryAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun inquiryAdminService(repository: InquiryRepository, time: TimeProvider): InquiryAdminService = InquiryAdminService(repository, time)
+    fun inquiryAdminService(
+        repository: InquiryRepository,
+        time: TimeProvider,
+        replyListeners: ObjectProvider<InquiryReplyListener>,
+        transactions: ObjectProvider<TransactionOperations>,
+    ): InquiryAdminService = InquiryAdminService(
+        repository, time, replyListeners.orderedStream().toList(), transactions.getIfAvailable { TransactionOperations.withoutTransaction() },
+    )
 
     @Bean
     @ConditionalOnMissingBean(name = ["inquiryPermissionDeclaration"])
