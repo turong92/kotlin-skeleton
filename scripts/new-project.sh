@@ -9,7 +9,7 @@
 #       scripts/new-project.sh ~/work/acme com.acme.shop acme Acme --db mysql --modules job-queue-jdbc
 #
 # 하는 일
-#   1. 이 레포를 <target-dir> 로 복사한다 (build · .gradle · .kotlin · .git · .superpowers · .claude · node_modules · .env 제외).
+#   1. 이 레포를 <target-dir> 로 복사한다 (build · .gradle · .kotlin · .git · .superpowers · .claude(skills 는 가져감) · node_modules · .env 제외).
 #      apps/api(스타터)는 남기고 apps/workbench 는 --with-workbench 일 때만 남긴다
 #      (워크벤치는 모든 모듈을 쓰므로 그 경우 모든 모듈이 남고 PostgreSQL 전용이다).
 #      apps/video-worker(영상 변환 일꾼 — 별도 컨테이너 이미지)는 기본으로 **빠진다** — --with-video-worker 일 때만 남는다.
@@ -243,6 +243,10 @@ export COPYFILE_DISABLE=1   # macOS tar 가 ._* 파일을 만들지 않게
   --exclude=.env --exclude=.env.local \
   -cf - .) | (cd "$TARGET" && tar -xf -)
 cd "$TARGET"
+# .claude 는 작업 폴더 · 개인 설정이라 뺐다 — 레포 스킬(.claude/skills)만 새 프로젝트에도 가져간다
+if [ -d "$SRC/.claude/skills" ]; then
+  mkdir -p .claude && cp -R "$SRC/.claude/skills" .claude/
+fi
 
 # 새 프로젝트에는 찍어내는 도구가 필요 없다 (CI 워크플로가 그 도구를 시험한다)
 rm -rf scripts/new-project.sh scripts/test-new-project.sh scripts/new-project.d .github/workflows/new-project.yml .github/workflows/nightly.yml docs/new-project-recipe.md

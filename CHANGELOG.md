@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 레포 스킬 `cold-start` (2026-12-09)
+
+- `.claude/skills/cold-start/SKILL.md` — scale-to-zero 앱의 기동 줄이기 규칙(상시 인스턴스 · 주기 깨우기 금지, TCP 시작 확인, 무거운 연결 부품은 처음 쓸 때 · 배경에서, 운영에 안 쓰는 스타터 빼기, 재는 법). 짝은 react-skeleton 의 `fast-first-paint`.
+- `scripts/new-project.sh` 가 `.claude` 중 `skills/` 만 새 프로젝트로 가져간다(나머지 `.claude` 는 전처럼 뺀다).
+
 ### admin-service-caller — 통합 어드민의 서비스 자격 호출 모듈 (2026-12-07)
 
 - 새 모듈. 헤더 `X-Admin-Service-Token`(상수 시간 비교) + `X-Admin-Operator` 로 들어온 요청을 설정한 계정 하나로 인증하고, 권한은 `skeleton.admin-service.permissions` 로만 준다(`*` 는 기동 때 거절). `HttpSecurity` · `OperatorAccess` 에 `BeanPostProcessor` 로 붙고, 토큰 또는 계정 id 가 비면 꺼짐(기본). 문서 `docs/modules/admin-service-caller.md`.
