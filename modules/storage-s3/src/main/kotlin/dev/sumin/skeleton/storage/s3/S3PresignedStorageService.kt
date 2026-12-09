@@ -56,8 +56,9 @@ class S3PresignedStorageService(
     private val multipartPartPresignDuration: Duration,
     private val publicUrlResolver: StoragePublicUrlResolver = StoragePublicUrlResolver.NONE,
 ) : PresignedStorage {
-    private val s3Client: S3Client get() = clientSource()
-    private val presigner: S3Presigner get() = presignerSource()
+    // 첫 결과를 기억한다(매번 공급자를 부르지 않는다)
+    private val s3Client: S3Client by lazy(clientSource)
+    private val presigner: S3Presigner by lazy(presignerSource)
 
     init {
         require(bucket.isNotBlank()) { "S3 bucket must not be blank." }

@@ -8,6 +8,7 @@ import dev.sumin.skeleton.storage.PresignedStorage
 import dev.sumin.skeleton.storage.ProjectRoutedStorage
 import java.util.Optional
 import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory
 import dev.sumin.skeleton.storage.StoragePublicUrlResolver
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -99,8 +100,12 @@ class S3StorageAutoConfiguration(properties: S3StorageProperties) {
         s3Client: ObjectProvider<S3Client>,
         s3Presigner: ObjectProvider<S3Presigner>,
         storagePublicUrlResolver: StoragePublicUrlResolver,
-    ): PresignedStorage =
-        withKeyPrefix(
+        beanFactory: ConfigurableListableBeanFactory,
+    ): PresignedStorage {
+        // 빈을 만들지 않고 후보만 센다 — 배선 오류(@Primary 없는 둘)가 첫 호출이 아니라 기동 때 드러나게
+        requireOneCandidate(beanFactory, S3Client::class.java)
+        requireOneCandidate(beanFactory, S3Presigner::class.java)
+        return withKeyPrefix(
             S3PresignedStorageService(
                 bucket = properties.bucket,
                 clientSource = { s3Client.getObject() },
@@ -112,6 +117,14 @@ class S3StorageAutoConfiguration(properties: S3StorageProperties) {
             ),
             properties,
         )
+    }
+
+    private fun requireOneCandidate(beanFactory: ConfigurableListableBeanFactory, type: Class<*>) {
+        val names = beanFactory.getBeanNamesForType(type, true, false)
+        check(names.size <= 1 || names.count { beanFactory.getBeanDefinition(it).isPrimary } == 1) {
+            "Expected one ${type.simpleName} bean (or one @Primary) but found ${names.joinToString()}."
+        }
+    }
 
     /** 프로젝트 모드에서 프로젝트마다 만든 S3 클라이언트 · 서명기를 앱이 끝날 때 닫는다 */
     @Bean
@@ -187,6 +200,11 @@ class S3StorageAutoConfiguration(properties: S3StorageProperties) {
 
     private fun validate(properties: S3StorageProperties) {
         Region.of(properties.region)
+        listOf("endpoint-override" to properties.endpointOverride, "presign.endpoint-override" to properties.presign.endpointOverride).forEach { (name, uri) ->
+            check(uri == null || (!uri.scheme.isNullOrBlank() && !uri.host.isNullOrBlank())) {
+                "skeleton.storage-s3.$name must be an absolute URL with scheme and host (e.g. https://host), got '$uri'."
+            }
+        }
         val c = properties.credentials
         check(c.accessKeyId.isNotBlank() == c.secretAccessKey.isNotBlank()) {
             "skeleton.storage-s3.credentials: access-key-id and secret-access-key must be set together."
@@ -212,6 +230,8 @@ class S3StorageAutoConfiguration(properties: S3StorageProperties) {
 /** 프로젝트마다 만든 S3 클라이언트 · 서명기 — 앱이 끝날 때 닫는다 */
 class ProjectS3Resources : org.springframework.beans.factory.DisposableBean {
     private val closeables = java.util.concurrent.CopyOnWriteArrayList<AutoCloseable>()
+
+    internal val resources: List<AutoCloseable> get() = closeables
 
     fun add(closeable: AutoCloseable) {
         closeables += closeable

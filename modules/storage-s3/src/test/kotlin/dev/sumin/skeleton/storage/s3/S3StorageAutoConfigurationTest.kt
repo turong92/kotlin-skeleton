@@ -205,14 +205,14 @@ class S3StorageAutoConfigurationTest {
     fun `half-specified key pair fails fast`() {
         contextRunner
             .withPropertyValues("skeleton.storage-s3.bucket=b", "skeleton.storage-s3.credentials.access-key-id=only-key")
-            .run { context -> assertThat(context).hasFailed() }
+            .run { context -> assertTrue(failureMessages(context).any { "access-key-id and secret-access-key must be set together" in it }, failureMessages(context).toString()) }
     }
 
     @Test
     fun `half-specified key pair fails fast even without a bucket`() {
         contextRunner
             .withPropertyValues("skeleton.storage-s3.credentials.secret-access-key=only-secret")
-            .run { context -> assertThat(context).hasFailed() }
+            .run { context -> assertTrue(failureMessages(context).any { "access-key-id and secret-access-key must be set together" in it }, failureMessages(context).toString()) }
     }
 
     @Test
@@ -356,6 +356,87 @@ class S3StorageAutoConfigurationTest {
         }
         projectRunner.withPropertyValues(*shared, "skeleton.projects.a.config.storage-s3.key-prefix=team", "skeleton.projects.b.config.storage-s3.key-prefix=team2").run { ctx ->
             assertEquals(null, ctx.startupFailure, "team and team2 do not overlap")
+        }
+    }
+
+    // --- 지연 생성 · 기동 검증 ---
+
+    private class CountingClient : java.lang.reflect.InvocationHandler {
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val closed = java.util.concurrent.atomic.AtomicInteger()
+        fun proxy(): S3Client = java.lang.reflect.Proxy.newProxyInstance(
+            S3Client::class.java.classLoader, arrayOf(S3Client::class.java), this,
+        ) as S3Client
+
+        override fun invoke(proxy: Any, method: java.lang.reflect.Method, args: Array<out Any>?): Any? = when (method.name) {
+            "close" -> { closed.incrementAndGet(); null }
+            "toString" -> "CountingClient"
+            "hashCode" -> System.identityHashCode(proxy)
+            "equals" -> proxy === args?.get(0)
+            "deleteObject" -> { calls += method.name; software.amazon.awssdk.services.s3.model.DeleteObjectResponse.builder().build() }
+            else -> throw UnsupportedOperationException(method.name)
+        }
+    }
+
+    private val sdkProps = arrayOf(
+        "skeleton.storage-s3.bucket=b", "skeleton.storage-s3.region=us-east-1",
+        "skeleton.storage-s3.credentials.access-key-id=k", "skeleton.storage-s3.credentials.secret-access-key=s",
+    )
+
+    @Test
+    fun `an endpoint without scheme or host stops the start`() {
+        contextRunner.withPropertyValues(*sdkProps, "skeleton.storage-s3.endpoint-override=s3.example.com:8333").run { ctx ->
+            assertTrue(failureMessages(ctx).any { "endpoint-override" in it }, failureMessages(ctx).toString())
+        }
+        contextRunner.withPropertyValues(*sdkProps, "skeleton.storage-s3.presign.endpoint-override=localhost:8333").run { ctx ->
+            assertTrue(failureMessages(ctx).any { "presign.endpoint-override" in it }, failureMessages(ctx).toString())
+        }
+        projectRunner.withPropertyValues(
+            "skeleton.projects.a.config.storage-s3.bucket=bucket-a", "skeleton.projects.a.config.storage-s3.endpoint-override=minio:9000",
+        ).run { ctx ->
+            assertTrue(failureMessages(ctx).any { "'a'" in it && "endpoint-override" in it }, failureMessages(ctx).toString())
+        }
+    }
+
+    @Test
+    fun `two S3Client beans without a primary stop the start, not the first call`() {
+        val one = CountingClient().proxy()
+        val two = CountingClient().proxy()
+        contextRunner.withBean("c1", S3Client::class.java, Supplier { one }).withBean("c2", S3Client::class.java, Supplier { two })
+            .withPropertyValues(*sdkProps)
+            .run { ctx -> assertThat(ctx).hasFailed() }
+    }
+
+    @Test
+    fun `the storage uses the S3Client the app defined, and closing the context closes what was built only`() {
+        val counting = CountingClient()
+        val client = counting.proxy()
+        contextRunner.withBean(S3Client::class.java, Supplier { client }).withPropertyValues(*sdkProps).run { ctx ->
+            ctx.getBean(PresignedStorage::class.java).delete(ObjectKey("k.txt"))
+            assertEquals(listOf("deleteObject"), counting.calls)
+            assertFalse(ctx.beanFactory.containsSingleton("s3Presigner"), "unused default presigner was built")
+            ctx.close()
+            assertEquals(1, counting.closed.get())
+        }
+    }
+
+    @Test
+    fun `project mode - no client or presigner is built at startup, only the one used is built, and closing builds nothing`() {
+        projectRunner.withPropertyValues(
+            "skeleton.projects.a.config.storage-s3.bucket=bucket-a",
+            "skeleton.projects.b.config.storage-s3.bucket=bucket-b",
+        ).run { ctx ->
+            val all = ctx.getBean(ProjectS3Resources::class.java).resources.map { it as LazyResource<*> }
+            assertEquals(4, all.size)
+            assertTrue(all.none { it.isCreated() }, "built at startup")
+
+            val storage = ctx.getBean(PresignedStorage::class.java)
+            val (a, _) = ctx.getBean(ProjectRegistry::class.java).projects
+            ProjectContext.runIn(a) { storage.presignDownload(PresignedDownloadRequest(ObjectKey("k/x.png"))) }
+            assertEquals(1, all.count { it.isCreated() }, "only a's presigner should exist")
+
+            ctx.close()
+            assertEquals(1, all.count { it.isCreated() }, "closing built something")
         }
     }
 }
