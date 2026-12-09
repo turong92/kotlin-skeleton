@@ -13,7 +13,7 @@
 | 컴파일 전용 | `crypto` |
 | 설정 접두사 | `skeleton.storage-s3` — [docs/config/modules/storage-s3.yml](../config/modules/storage-s3.yml) |
 | 기본 동작 | 켜짐. 버킷이 없으면 클라이언트만 있고 `PresignedStorage` 빈은 없다. |
-| 클라이언트 생성 | `S3Client` · `S3Presigner` 는 기동 때가 아니라 처음 쓸 때 만든다(`@Lazy`, 스레드 안전 · 안 쓴 것은 닫지도 않는다). 설정 검증(키 쌍 · 지역 · 키 접두사 · OPAQUE)은 기동 때 그대로다. | `S3Client` 를 직접 주입받는 코드는 `@Lazy` · `ObjectProvider` 로 받아야 지연이 유지된다(그냥 받으면 그 자리에서 만들어진다). |
+| 클라이언트 생성 | `S3Client` · `S3Presigner` 는 기동 때가 아니라 처음 쓸 때 만든다(`@Lazy`, 스레드 안전 · 안 쓴 것은 닫지도 않는다). 설정 검증(키 쌍 · 지역 · 키 접두사 · OPAQUE)은 기동 때 그대로다. `S3Client` 를 직접 주입받는 코드는 `@Lazy` · `ObjectProvider` 로 받아야 지연이 유지된다(그냥 받으면 그 자리에서 만들어진다). |
 | 부팅에 필요한 것 | 없음. 버킷(R2 · MinIO 는 endpoint · 키도)은 저장소를 쓸 때 필요하다. `public-url.strategy=OPAQUE` 는 앱이 `:modules:crypto` 와 `skeleton.crypto.keys` 를 더하지 않으면 시작에 실패하고 메시지가 그 모듈을 짚는다. |
 | 교체 지점 | `S3Client`, `S3Presigner`, `StoragePublicUrlResolver`, `PresignedStorage` |
 | 마이그레이션 | 없음 |

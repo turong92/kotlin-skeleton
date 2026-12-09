@@ -8,7 +8,6 @@ import dev.sumin.skeleton.storage.PresignedStorage
 import dev.sumin.skeleton.storage.ProjectRoutedStorage
 import java.util.Optional
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.config.ConfigurableListableBeanFactory
 import dev.sumin.skeleton.storage.StoragePublicUrlResolver
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -100,12 +99,8 @@ class S3StorageAutoConfiguration(properties: S3StorageProperties) {
         s3Client: ObjectProvider<S3Client>,
         s3Presigner: ObjectProvider<S3Presigner>,
         storagePublicUrlResolver: StoragePublicUrlResolver,
-        beanFactory: ConfigurableListableBeanFactory,
-    ): PresignedStorage {
-        // 빈을 만들지 않고 후보만 센다 — 배선 오류(@Primary 없는 둘)가 첫 호출이 아니라 기동 때 드러나게
-        requireOneCandidate(beanFactory, S3Client::class.java)
-        requireOneCandidate(beanFactory, S3Presigner::class.java)
-        return withKeyPrefix(
+    ): PresignedStorage =
+        withKeyPrefix(
             S3PresignedStorageService(
                 bucket = properties.bucket,
                 clientSource = { s3Client.getObject() },
@@ -117,14 +112,6 @@ class S3StorageAutoConfiguration(properties: S3StorageProperties) {
             ),
             properties,
         )
-    }
-
-    private fun requireOneCandidate(beanFactory: ConfigurableListableBeanFactory, type: Class<*>) {
-        val names = beanFactory.getBeanNamesForType(type, true, false)
-        check(names.size <= 1 || names.count { beanFactory.getBeanDefinition(it).isPrimary } == 1) {
-            "Expected one ${type.simpleName} bean (or one @Primary) but found ${names.joinToString()}."
-        }
-    }
 
     /** 프로젝트 모드에서 프로젝트마다 만든 S3 클라이언트 · 서명기를 앱이 끝날 때 닫는다 */
     @Bean

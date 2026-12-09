@@ -399,15 +399,6 @@ class S3StorageAutoConfigurationTest {
     }
 
     @Test
-    fun `two S3Client beans without a primary stop the start, not the first call`() {
-        val one = CountingClient().proxy()
-        val two = CountingClient().proxy()
-        contextRunner.withBean("c1", S3Client::class.java, Supplier { one }).withBean("c2", S3Client::class.java, Supplier { two })
-            .withPropertyValues(*sdkProps)
-            .run { ctx -> assertThat(ctx).hasFailed() }
-    }
-
-    @Test
     fun `the storage uses the S3Client the app defined, and closing the context closes what was built only`() {
         val counting = CountingClient()
         val client = counting.proxy()
