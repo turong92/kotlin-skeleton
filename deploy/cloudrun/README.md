@@ -8,6 +8,7 @@
 | 서비스 계정 · WIF(GitHub OIDC, 앱 레포 한 개만) | `N-run` · `N-deploy` |
 | Secret Manager 그릇 + 무작위 값 | 선언 `secrets` · `ORIGIN_AUTH_SECRET` · `SMOKE_*` · 플랫폼 비밀 |
 | Cloud Tasks 큐 · Scheduler (`cloudrun.wake` 가 있을 때만) | `N-drain` · `N-tick` |
+| 따뜻하게 유지 Scheduler (`cloudrun.keep_warm` 이 있을 때만) | `N-keep-warm` |
 | Worker(`worker.js`) + 경로 `<domain><api_prefix>/*` | `N-api-proxy` |
 | 바깥 감시: 업타임 체크 · 경보 정책 2 · Discord 중계 Worker(`alert-relay.js`) (`cloudrun.monitoring` 이 있을 때만) | `N-alert-relay` · 경로 `<domain>/_alert-relay` |
 | Pages(직접 올리기) + 도메인 + DNS | `N-web` |

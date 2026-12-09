@@ -69,6 +69,11 @@ variable "app" {
   }
 
   validation {
+    condition     = try(var.app.cloudrun.keep_warm, null) == null || try(trimspace(var.app.cloudrun.keep_warm.schedule) != "", false)
+    error_message = "cloudrun.keep_warm 이 있으면 cloudrun.keep_warm.schedule 이 빈 값이 아니어야 한다 (예: \"*/10 * * * *\")."
+  }
+
+  validation {
     condition = try(var.app.cloudrun.monitoring, null) == null || (
       contains([1, 5, 10, 15], try(var.app.cloudrun.monitoring.uptime_period_minutes, 5)) &&
       try(var.app.cloudrun.monitoring.error_threshold, 5) >= 1 &&
