@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Conditional
+import org.springframework.context.annotation.Lazy
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
@@ -33,8 +34,15 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner
     havingValue = "true",
     matchIfMissing = true,
 )
-class S3StorageAutoConfiguration {
+class S3StorageAutoConfiguration(properties: S3StorageProperties) {
+    init {
+        // 클라이언트 · 서명기는 첫 사용 때 만들지만 잘못된 설정은 기동 때 멈춘다(fail-fast)
+        validate(properties)
+    }
+
+    // @Lazy: SDK 클라이언트 생성이 기동 시간의 큰 몫이라 첫 사용으로 미룬다. 빈으로 두므로 앱이 직접 정의해 바꾸거나 주입받는 길은 그대로다.
     @Bean
+    @Lazy
     @ConditionalOnMissingBean
     fun s3Client(properties: S3StorageProperties): S3Client = newClient(properties)
 
@@ -50,6 +58,7 @@ class S3StorageAutoConfiguration {
     }
 
     @Bean
+    @Lazy
     @ConditionalOnMissingBean
     fun s3Presigner(properties: S3StorageProperties): S3Presigner = newPresigner(properties)
 
@@ -87,15 +96,15 @@ class S3StorageAutoConfiguration {
     @Conditional(ProjectsNotConfigured::class)
     fun s3PresignedStorageService(
         properties: S3StorageProperties,
-        s3Client: S3Client,
-        s3Presigner: S3Presigner,
+        s3Client: ObjectProvider<S3Client>,
+        s3Presigner: ObjectProvider<S3Presigner>,
         storagePublicUrlResolver: StoragePublicUrlResolver,
     ): PresignedStorage =
         withKeyPrefix(
             S3PresignedStorageService(
                 bucket = properties.bucket,
-                s3Client = s3Client,
-                presigner = s3Presigner,
+                clientSource = { s3Client.getObject() },
+                presignerSource = { s3Presigner.getObject() },
                 uploadPresignDuration = properties.presign.upload,
                 downloadPresignDuration = properties.presign.download,
                 multipartPartPresignDuration = properties.presign.multipartPart,
@@ -130,8 +139,9 @@ class S3StorageAutoConfiguration {
             } else {
                 null
             }
-            val client = newClient(p).also(resources::add)
-            val presigner = newPresigner(p).also(resources::add)
+            validate(p)
+            val client = LazyResource { newClient(p) }.also(resources::add)
+            val presigner = LazyResource { newPresigner(p) }.also(resources::add)
             val resolver = when {
                 p.publicUrl.baseUrl.isBlank() -> StoragePublicUrlResolver.NONE
                 opaqueResolvers != null -> opaqueResolvers.create(project, p.publicUrl)
@@ -139,7 +149,7 @@ class S3StorageAutoConfiguration {
             }
             Optional.of(
                 withKeyPrefix(
-                    S3PresignedStorageService(p.bucket, client, presigner, p.presign.upload, p.presign.download, p.presign.multipartPart, resolver),
+                    S3PresignedStorageService(p.bucket, client::get, presigner::get, p.presign.upload, p.presign.download, p.presign.multipartPart, resolver),
                     p,
                 ),
             )
@@ -175,13 +185,19 @@ class S3StorageAutoConfiguration {
     private fun withKeyPrefix(storage: PresignedStorage, properties: S3StorageProperties): PresignedStorage =
         if (properties.keyPrefix.isBlank()) storage else KeyPrefixedPresignedStorage(storage, properties.keyPrefix)
 
+    private fun validate(properties: S3StorageProperties) {
+        Region.of(properties.region)
+        val c = properties.credentials
+        check(c.accessKeyId.isNotBlank() == c.secretAccessKey.isNotBlank()) {
+            "skeleton.storage-s3.credentials: access-key-id and secret-access-key must be set together."
+        }
+    }
+
     private fun credentialsProvider(properties: S3StorageProperties): AwsCredentialsProvider {
         val c = properties.credentials
         return when {
             c.accessKeyId.isNotBlank() && c.secretAccessKey.isNotBlank() ->
                 StaticCredentialsProvider.create(AwsBasicCredentials.create(c.accessKeyId, c.secretAccessKey))
-            c.accessKeyId.isNotBlank() || c.secretAccessKey.isNotBlank() ->
-                throw IllegalStateException("skeleton.storage-s3.credentials: access-key-id and secret-access-key must be set together.")
             c.profile.isNotBlank() -> ProfileCredentialsProvider.create(c.profile)
             else -> DefaultCredentialsProvider.builder().build()
         }

@@ -49,13 +49,16 @@ import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignReque
 
 class S3PresignedStorageService(
     private val bucket: String,
-    private val s3Client: S3Client,
-    private val presigner: S3Presigner,
+    private val clientSource: () -> S3Client,
+    private val presignerSource: () -> S3Presigner,
     private val uploadPresignDuration: Duration,
     private val downloadPresignDuration: Duration,
     private val multipartPartPresignDuration: Duration,
     private val publicUrlResolver: StoragePublicUrlResolver = StoragePublicUrlResolver.NONE,
 ) : PresignedStorage {
+    private val s3Client: S3Client get() = clientSource()
+    private val presigner: S3Presigner get() = presignerSource()
+
     init {
         require(bucket.isNotBlank()) { "S3 bucket must not be blank." }
         requirePositiveDuration(uploadPresignDuration, "Upload presign duration")

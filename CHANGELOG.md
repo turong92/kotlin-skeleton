@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### storage-s3 — S3 클라이언트 · 서명기를 처음 쓸 때 만든다 (2026-12-09)
+
+- `S3Client` · `S3Presigner` 빈이 `@Lazy` 가 되고(콜드스타트: 기동 때 SDK 클라이언트 생성이 큰 몫), 프로젝트 모드도 프로젝트마다 `LazyResource` 로 첫 호출에 만들어 종료 때 만들어진 것만 닫는다. 설정 검증(키 쌍 · 지역 · 키 접두사 · OPAQUE 키)은 기동 때 그대로 멈춘다. `S3PresignedStorageService` 생성자가 클라이언트 · 서명기 대신 공급 함수(`clientSource` · `presignerSource`)를 받는다(직접 만들어 쓰던 앱은 `{ client }` 로 감싼다). 앱이 두 빈을 직접 정의해 바꾸는 길은 그대로.
+
 ### 레포 스킬 `cold-start` (2026-12-09)
 
 - `.claude/skills/cold-start/SKILL.md` — scale-to-zero 앱의 기동 줄이기 규칙(상시 인스턴스 · 주기 깨우기 금지, TCP 시작 확인, 무거운 연결 부품은 처음 쓸 때 · 배경에서, 운영에 안 쓰는 스타터 빼기, 재는 법). 짝은 react-skeleton 의 `fast-first-paint`.

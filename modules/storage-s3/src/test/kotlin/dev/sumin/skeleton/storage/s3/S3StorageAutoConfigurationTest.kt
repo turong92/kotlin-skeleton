@@ -17,6 +17,7 @@ import java.util.Base64
 import java.util.function.Supplier
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -205,6 +206,46 @@ class S3StorageAutoConfigurationTest {
         contextRunner
             .withPropertyValues("skeleton.storage-s3.bucket=b", "skeleton.storage-s3.credentials.access-key-id=only-key")
             .run { context -> assertThat(context).hasFailed() }
+    }
+
+    @Test
+    fun `half-specified key pair fails fast even without a bucket`() {
+        contextRunner
+            .withPropertyValues("skeleton.storage-s3.credentials.secret-access-key=only-secret")
+            .run { context -> assertThat(context).hasFailed() }
+    }
+
+    @Test
+    fun `sdk client and presigner are not built at startup, only on first use`() {
+        contextRunner
+            .withPropertyValues(
+                "skeleton.storage-s3.bucket=b",
+                "skeleton.storage-s3.region=us-east-1",
+                "skeleton.storage-s3.credentials.access-key-id=k",
+                "skeleton.storage-s3.credentials.secret-access-key=s",
+            )
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertFalse(context.beanFactory.containsSingleton("s3Client"), "client built at startup")
+                assertFalse(context.beanFactory.containsSingleton("s3Presigner"), "presigner built at startup")
+
+                context.getBean(PresignedStorage::class.java).presignDownload(PresignedDownloadRequest(ObjectKey("k.txt")))
+                assertTrue(context.beanFactory.containsSingleton("s3Presigner"), "presigner not built on first presign")
+                assertFalse(context.beanFactory.containsSingleton("s3Client"), "client built by a presign-only call")
+
+                context.getBean(S3Client::class.java)
+                assertTrue(context.beanFactory.containsSingleton("s3Client"))
+            }
+    }
+
+    @Test
+    fun `project mode - a half-specified key pair of one project stops the start naming it`() {
+        projectRunner.withPropertyValues(
+            "skeleton.projects.a.config.storage-s3.bucket=bucket-a",
+            "skeleton.projects.a.config.storage-s3.credentials.access-key-id=",
+        ).run { ctx ->
+            assertTrue(failureMessages(ctx).any { "'a'" in it && "access-key-id and secret-access-key" in it }, failureMessages(ctx).toString())
+        }
     }
 
     private val projectRunner = ApplicationContextRunner()

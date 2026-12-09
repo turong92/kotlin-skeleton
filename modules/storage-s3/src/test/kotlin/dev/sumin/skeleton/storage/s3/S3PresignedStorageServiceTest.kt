@@ -62,8 +62,8 @@ class S3PresignedStorageServiceTest {
     private val recordingClient = RecordingS3Client()
     private val service = S3PresignedStorageService(
         bucket = "test-bucket",
-        s3Client = recordingClient.proxy(),
-        presigner = presigner,
+        clientSource = { recordingClient.proxy() },
+        presignerSource = { presigner },
         uploadPresignDuration = Duration.ofMinutes(7),
         downloadPresignDuration = Duration.ofMinutes(9),
         multipartPartPresignDuration = Duration.ofMinutes(11),
