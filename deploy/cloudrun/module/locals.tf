@@ -10,9 +10,6 @@ locals {
   wake     = try(local.cr.wake, null)
   has_wake = local.wake != null
 
-  keep_warm     = try(local.cr.keep_warm, null)
-  has_keep_warm = local.keep_warm != null
-
   # 바깥 감시 — 칸이 있으면 켠다({} 도 켠 것). 기본 국룰: 5분 간격, 5분에 5건
   monitoring               = try(local.cr.monitoring, null)
   has_monitoring           = local.monitoring != null

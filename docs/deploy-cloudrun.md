@@ -49,8 +49,6 @@ Worker 가 `X-Origin-Auth` 를 붙이고, 앱(`client-ip.mode=edge-secret`, `doc
 
 선언에 `cloudrun.wake` 가 있으면 큐 `<name>-drain` 과 Scheduler `<name>-tick` 이 생기고 작업 큐가 요청 구동(`on-request`)이 된다. 일을 넣은 직후 Tasks 가 그 시각에 drain 하나를 예약하고, Scheduler 는 주기 일과 그물이다. 앱 쪽 규칙은 `docs/cloud-run-scale-to-zero.md`, 공급자는 `modules/job-queue-wake-cloudtasks`.
 **깨우기 비밀은 태스크 정의에 남는다.** 태스크가 `X-Wake-Secret` 을 헤더로 싣고 Tasks 가 그 정의를 보관하므로, 큐를 볼 수 있는 사람(`cloudtasks.viewer` 등)은 비밀을 읽는다 — 그 역할을 따로 주지 않고 프로젝트 소유자로 묶는다. 실행 계정에는 그 큐의 `cloudtasks.enqueuer` 만 있다.
-**콜드스타트가 거슬리면 따뜻하게 유지한다.** 선언의 `cloudrun:` 아래에 `keep_warm: { schedule: "*/10 0-2,8-23 * * *" }` 를 두면 Scheduler `<name>-keep-warm` 이 그 주기(시간대 Asia/Seoul)로 `health` 경로(`path:` 로 바꿀 수 있다)를 GET 해 인스턴스가 0 으로 내려가지 않게 한다. 칸이 없으면 아무것도 만들지 않는다. 서비스가 allUsers 호출을 허용하므로 OIDC 는 붙이지 않는다. 요청 기반 과금이라 헬스 요청 시간만 든다 — 주기 안에 둔 시간대만 켜고(유휴 인스턴스는 약 15분 뒤 내려간다) 나머지는 0 대 그대로. 환경별로 덮을 때는 오버레이에서 `cloudrun` 칸을 통째로 쓴다.
-
 **drain 경로는 `/internal/jobs/drain` 으로 고정이다.** terraform 의 Scheduler 대상이 이 경로로 정해지므로, 앱이 `wake.path` 를 바꾸면 Scheduler 가 엉뚱한 주소를 부른다 — 바꾸지 않는다.
 
 ## 4. 비용 주의
