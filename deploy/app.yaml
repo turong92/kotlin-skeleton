@@ -104,6 +104,7 @@ secrets:
 
 # Cloud Run + Cloudflare 로 올릴 때만(deploy/cloudrun/README.md) — 홈서버 플랫폼은 이 칸을 읽지 않는다. 값은 앱이 적는다.
 #   이 칸을 쓰는 앱은 위의 domain · api_prefix 를 켜고, db 는 external | none, redis 는 false 로 바꾼다 (deploy/cloudrun 의 plan 이 거부한다).
+#   db: external 이면 secrets · operator_only 에 SPRING_DATASOURCE_URL(풀러) · _USERNAME · _PASSWORD · SPRING_FLYWAY_URL(마이그레이션 직결)을 둔다 — docs/deploy-cloudrun.md
 # cloudrun:
 #   dockerfile: Dockerfile.native   # 계약(0.0.0.0:8080 · health · 환경변수 · stdout)을 지키는 이미지
 #   build_args: { APP: api }        # docker 빌드 인자 그대로 — ffmpeg 를 쓰는 앱은 FFMPEG: "1"

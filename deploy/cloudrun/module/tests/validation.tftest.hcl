@@ -55,6 +55,17 @@ run "rejects_external_db_without_operator_datasource_secrets" {
   expect_failures = [var.app]
 }
 
+# 앱 연결은 풀러(트랜잭션 모드)라 DDL · 세션 잠금을 쓰는 마이그레이션은 직결 주소가 따로 있어야 한다
+run "rejects_external_db_without_flyway_direct_url" {
+  command = plan
+  variables {
+    app = merge(yamldecode(file("tests/fixtures/app.yaml")), {
+      operator_only = ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD"]
+    })
+  }
+  expect_failures = [var.app]
+}
+
 run "rejects_missing_cloudrun_memory" {
   command = plan
   variables {

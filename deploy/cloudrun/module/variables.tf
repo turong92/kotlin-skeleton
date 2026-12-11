@@ -29,10 +29,10 @@ variable "app" {
 
   validation {
     condition = try(var.app.db, "none") != "external" || alltrue([
-      for n in ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD"] :
+      for n in ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD", "SPRING_FLYWAY_URL"] :
       contains(try(toset(var.app.operator_only), toset([])), n)
     ])
-    error_message = "db: external 이면 SPRING_DATASOURCE_URL · SPRING_DATASOURCE_USERNAME · SPRING_DATASOURCE_PASSWORD 가 operator_only 에 있어야 한다."
+    error_message = "db: external 이면 SPRING_DATASOURCE_URL(풀러) · SPRING_DATASOURCE_USERNAME · SPRING_DATASOURCE_PASSWORD · SPRING_FLYWAY_URL(마이그레이션용 직결) 가 operator_only 에 있어야 한다 (docs/deploy-cloudrun.md 1절 4)."
   }
 
   validation {

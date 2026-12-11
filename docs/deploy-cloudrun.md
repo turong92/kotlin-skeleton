@@ -22,8 +22,12 @@
    \c acme
    GRANT CREATE, USAGE ON SCHEMA public TO acme;      -- public 스키마 권한
    ```
-   접속은 공개 주소 + TLS 다: `jdbc:postgresql://<호스트>:5432/acme?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`. 풀러 없이 직결한다. `verify-full` 만 쓰면 pgjdbc 가 `~/.postgresql/root.crt` 를 찾다 실패하므로, JDK 의 신뢰 저장소를 쓰는 `DefaultJavaSSLFactory` 를 같이 붙인다.
-5. **선언을 채운다**(`deploy/app.yaml`): `domain` · `api_prefix` 를 켜고, `db: external`, `redis: false`, `secrets` + `operator_only`(`SPRING_DATASOURCE_URL` · `_USERNAME` · `_PASSWORD` 를 둘 다에), 주석 `cloudrun:` 블록을 풀어 값을 적는다. **이 칸들을 채우기 전에는 루트 `terraform validate`/`plan` 이 칸 이름과 함께 거부한다 — 정상이다**(스켈레톤 원본 선언은 홈서버용이다). **앱에 깨우기 모듈을 넣는다**: 새 프로젝트면 `--modules job-queue-wake-cloudtasks`, 기존 앱이면 `implementation(project(":modules:job-queue-wake-cloudtasks"))`. 모듈이 없으면 Tasks 예약이 일어나지 않고 **조용히 Scheduler 주기로만** 돈다(일을 넣어도 다음 주기까지 기다린다). `env:` 에는 비밀을 쓰지 않는다 — 네이티브 이미지의 빌드 인자라 이미지 메타데이터에 남는다(비밀은 `secrets:`).
+   접속은 공개 주소 + TLS 이고, **주소가 둘**이다. 공용 클러스터는 연결 수가 작아(예: `max_connections` 25) 앱 여럿이 직결하면 넘친다.
+   - `SPRING_DATASOURCE_URL` — 앱 연결은 **풀러**(PgBouncer 트랜잭션 모드, 보통 포트 6432): `jdbc:postgresql://<호스트>:6432/acme?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`.
+   - `SPRING_FLYWAY_URL` — 마이그레이션은 **직결**(보통 5432), 같은 꼴에 포트만 다르다. 트랜잭션 모드 풀러로는 DDL · Flyway 의 세션 잠금을 돌리지 않는다. 계정은 따로 적지 않으면 `SPRING_DATASOURCE_USERNAME` · `_PASSWORD` 를 같이 쓴다.
+   - `verify-full` 만 쓰면 pgjdbc 가 `~/.postgresql/root.crt` 를 찾다 실패하므로, JDK 의 신뢰 저장소를 쓰는 `DefaultJavaSSLFactory` 를 같이 붙인다.
+   - 확인: 관리 역할로 `SELECT client_addr FROM pg_stat_activity WHERE usename = 'acme';` — 앱 연결의 `client_addr` 가 비어 있으면(풀러가 소켓으로 붙음) 풀러를 거친 것이다. 공개 IP 가 보이면 직결이다.
+5. **선언을 채운다**(`deploy/app.yaml`): `domain` · `api_prefix` 를 켜고, `db: external`, `redis: false`, `secrets` + `operator_only`(`SPRING_DATASOURCE_URL` · `_USERNAME` · `_PASSWORD` · `SPRING_FLYWAY_URL` 을 둘 다에 — 없으면 plan 이 거부한다), 주석 `cloudrun:` 블록을 풀어 값을 적는다. **이 칸들을 채우기 전에는 루트 `terraform validate`/`plan` 이 칸 이름과 함께 거부한다 — 정상이다**(스켈레톤 원본 선언은 홈서버용이다). **앱에 깨우기 모듈을 넣는다**: 새 프로젝트면 `--modules job-queue-wake-cloudtasks`, 기존 앱이면 `implementation(project(":modules:job-queue-wake-cloudtasks"))`. 모듈이 없으면 Tasks 예약이 일어나지 않고 **조용히 Scheduler 주기로만** 돈다(일을 넣어도 다음 주기까지 기다린다). `env:` 에는 비밀을 쓰지 않는다 — 네이티브 이미지의 빌드 인자라 이미지 메타데이터에 남는다(비밀은 `secrets:`).
 6. `deploy/cloudrun/terraform.tfvars`(git 밖, 예: `terraform.tfvars.example`)를 쓰고 맥에서 돌린다:
    ```bash
    cloud prod terraform -chdir=deploy/cloudrun init
@@ -34,6 +38,7 @@
    ```bash
    printf '%s' '<값>' | cloud prod gcloud secrets versions add SPRING_DATASOURCE_URL --data-file=-
    ```
+   CRaC 이미지(`Dockerfile.crac`)는 굽는 동안 비밀을 읽어 체크포인트에 굳힌다 — DB 주소 · 비밀번호를 바꾸면 이미지를 다시 굽는다(새 판만 넣으면 옛 값으로 뜬다).
    무작위여도 되는 비밀(`JWT_SECRET` 등)과 플랫폼 비밀(`ORIGIN_AUTH_SECRET` · `<P>_WEB_CLIENT_IP_EDGE_SECRET_SHA256` · `<P>_JOB_QUEUE_WAKE_SECRET`)은 terraform 이 넣었다.
 8. **레포 변수 옮기기**: `terraform output -json github_variables` 의 열 칸을 이 앱 레포의 GitHub 변수로, react 레포에는 `web_github_variables`(`PAGES_PROJECT`)를 옮긴다. react 쪽은 Pages 편집 권한만 있는 Cloudflare 토큰을 GitHub 비밀로 둔다(react-skeleton `docs/new-project-recipe.md`).
 9. **첫 태그**: 서버 먼저, 웹 나중이다. `git tag v0.1.0 && git push origin v0.1.0`.

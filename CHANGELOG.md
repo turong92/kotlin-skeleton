@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Cloud Run `db: external` — 앱은 풀러, 마이그레이션은 직결 (2026-12-11)
+
+- **동작 변경**: `db: external` 이면 `operator_only` 에 `SPRING_FLYWAY_URL` 도 있어야 한다(없으면 plan 이 거부한다). 앱 연결 `SPRING_DATASOURCE_URL` 은 PgBouncer 트랜잭션 모드 풀러(보통 6432)로, Flyway 는 직결(보통 5432)로 — 풀러로는 DDL · 세션 잠금을 돌리지 않는다. 공용 클러스터의 작은 `max_connections` 를 앱 여럿이 직결로 넘기지 않기 위해서다. 이미 배포한 앱은 비밀 그릇을 만든 뒤 값을 넣고 배포한다. CRaC 이미지는 비밀이 체크포인트에 굳으므로 바꾸면 다시 굽는다. 확인법(`pg_stat_activity.client_addr` 빈값 = 풀러 경유) · 절차: `docs/deploy-cloudrun.md` 1절 4.
+
 ### storage-s3 — S3 클라이언트 · 서명기를 처음 쓸 때 만든다 (2026-12-09)
 
 - `S3Client` · `S3Presigner` 빈이 `@Lazy` 가 되고(콜드스타트: 기동 때 SDK 클라이언트 생성이 큰 몫), 프로젝트 모드도 프로젝트마다 `LazyResource` 로 첫 호출에 만들어 종료 때 만들어진 것만 닫는다. 설정 검증(키 쌍 · 지역 · 키 접두사 · OPAQUE 키)은 기동 때 그대로 멈춘다. `S3PresignedStorageService` 생성자가 클라이언트 · 서명기 대신 공급 함수(`clientSource` · `presignerSource`)를 받는다(직접 만들어 쓰던 앱은 `{ client }` 로 감싼다). 앱이 두 빈을 직접 정의해 바꾸는 길은 그대로.
