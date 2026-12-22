@@ -252,6 +252,44 @@
       }
     },
     {
+      "id": "admin-access-cloudflare",
+      "kind": "module",
+      "module": "admin-access-cloudflare",
+      "path": "modules/admin-access-cloudflare",
+      "status": "experimental",
+      "summary": "Cloudflare Access 뒤의 운영 경로 — Access 토큰(Cf-Access-Jwt-Assertion)을 앱이 검증해 허용 메일의 사람을 앱 계정 없이 운영자(전권)로 인증한다. 팀 도메인 · AUD 가 비면 꺼짐.",
+      "starter": false,
+      "newProjectFlag": "--modules admin-access-cloudflare",
+      "autoIncludes": [],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.admin-access"],
+        "snippet": "docs/config/modules/admin-access-cloudflare.yml"
+      },
+      "basePaths": [],
+      "secrets": [
+        {
+          "env": ["<P>_ADMIN_ACCESS_TEAM_DOMAIN", "<P>_ADMIN_ACCESS_AUD", "<P>_ADMIN_ACCESS_ALLOWED_EMAILS"],
+          "whenMissing": "Cloudflare Access 애플리케이션의 값(deploy/cloudrun 의 옵트인 블록을 켜면 terraform 이 넣는다). 팀 도메인 · AUD 가 둘 다 비면 꺼짐, 하나만 있으면 기동 실패. 메일 목록이 비면 아무도 못 들어온다"
+        }
+      ],
+      "docs": ["docs/modules/admin-access-cloudflare.md"],
+      "frontend": null,
+      "notFor": [
+        "일반 사용자 로그인이 아니다 — 운영자 몇 명의 문이고 권한은 전권이다(역할을 나누려면 authz)",
+        "Cloudflare Access 가 앞에 없는 배포에는 쓰지 않는다",
+        "서버끼리의 호출은 admin-service-caller"
+      ],
+      "keywords": {
+        "ko": ["클라우드플레어 액세스", "제로 트러스트", "운영자 로그인", "어드민 문", "메일 허용 목록"],
+        "en": ["cloudflare access", "zero trust", "operator login", "admin gate", "email allow list"]
+      }
+    },
+    {
       "id": "admin-service-caller",
       "kind": "module",
       "module": "admin-service-caller",
@@ -5351,6 +5389,7 @@
       "starter": false,
       "newProjectFlag": "--with-workbench",
       "autoIncludes": [
+        "admin-access-cloudflare",
         "admin-service-caller",
         "admin-service-relay",
         "ads-admob",

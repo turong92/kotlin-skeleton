@@ -1,0 +1,8 @@
+# admin-access-cloudflare — Cloudflare Access 뒤의 운영 경로. 기본은 꺼짐.
+skeleton:
+  admin-access:
+    team-domain: ""        # <팀>.cloudflareaccess.com (https:// 없이). aud 와 함께 비면 꺼진다
+    aud: ""                # Access 애플리케이션의 AUD 태그
+    allowed-emails: []     # 운영자 메일(환경변수는 쉼표 구분). 비면 아무도 못 들어온다
+    paths:                 # Access 헤더를 읽는 경로(PathPattern). 모듈 기본은 /api/v1/admin 아래 전부
+      - /api/v1/admin/**

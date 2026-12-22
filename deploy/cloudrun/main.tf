@@ -43,4 +43,6 @@ module "app" {
   cloudflare_account_id = var.cloudflare_account_id
   cloudflare_zone_id    = var.cloudflare_zone_id
   discord_webhook_url   = var.discord_webhook_url
+  access_allowed_emails = var.access_allowed_emails
+  access_team_domain    = var.access_team_domain
 }

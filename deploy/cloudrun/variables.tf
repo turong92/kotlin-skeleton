@@ -20,6 +20,18 @@ variable "discord_webhook_url" {
   default     = ""
 }
 
+variable "access_allowed_emails" {
+  description = "Cloudflare Access 문을 켤 때 들여보낼 운영자 메일 — 비면(기본) 끔. terraform.tfvars(git 밖)"
+  type        = list(string)
+  default     = []
+}
+
+variable "access_team_domain" {
+  description = "Zero Trust 팀 도메인(<팀>.cloudflareaccess.com) — access_allowed_emails 를 줄 때만"
+  type        = string
+  default     = ""
+}
+
 variable "cloudflare_zone_id" {
   description = "도메인이 든 Cloudflare 영역 ID — terraform.tfvars"
   type        = string

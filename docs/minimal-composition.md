@@ -104,6 +104,7 @@ fails when this table and the prefixes found in module code differ.
 | `alert` | wired (logs only); sends nothing until `skeleton.alert.webhook-url` is set | nothing | a Discord-compatible webhook URL, internet |
 | `alert-jdbc` | yes | a `DataSource` + one `db-*` module (+ its migration, as above) | — |
 | `account` | `skeleton.account` |
+| `admin-access-cloudflare` | `skeleton.admin-access` |
 | `admin-service-caller` | `skeleton.admin-service` |
 | `admin-service-relay` | `skeleton.admin-service-relay` |
 | `api-key` | `skeleton.api-key` |

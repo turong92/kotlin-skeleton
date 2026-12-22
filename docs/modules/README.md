@@ -101,6 +101,7 @@
 | `reward-jdbc` | 지급 건 저장 · 작업을 DB 에 두고 일꾼을 job-queue 에 얹기 | [reward-jdbc](reward-jdbc.md) |
 | `api-key` | API 키 — 발급(다시 인증) · 범위(표시한 경로만, 기본 거부) · 만료 · 회수 · 키별 한도 · 요청 인증 | [api-key](api-key.md) |
 | `api-key-jdbc` | API 키 저장을 DB 에 두기 (해시만 저장) | [api-key-jdbc](api-key-jdbc.md) |
+| `admin-access-cloudflare` | Cloudflare Access 뒤의 운영 경로 — Access 토큰을 검증해 허용 메일을 운영자로, 기본 꺼짐 | [admin-access-cloudflare](admin-access-cloudflare.md) |
 | `admin-service-caller` | 통합 어드민이 공유 토큰(헤더)으로 운영 경로를 서비스 자격으로 대신 부르는 길 — 설정한 계정 · 권한만, 기본 꺼짐 | [admin-service-caller](admin-service-caller.md) |
 | `admin-service-relay` | 통합 어드민 서버가 앱 api 를 대신 부르는 쪽 — 허용 목록 · 권한 · 상한 · https, 기본 꺼짐 | [admin-service-relay](admin-service-relay.md) |
 | `app-control` | 재배포 없이 끄고 켜기 — 기능 스위치 · 점검 모드(503 + Retry-After) · 모바일 최소 버전(강제 업데이트), 클라이언트가 읽는 GET /api/v1/app/config | [app-control](app-control.md) |

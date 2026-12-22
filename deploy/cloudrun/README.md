@@ -42,6 +42,14 @@ Cloud Run 앞단이 앱에 닿기 전에 내는 503(연결 부족 · 인스턴�
 - **인스턴스를 깨운다**: 업타임 체크가 `/health`(DB 까지 확인)를 여러 지점에서 계속 불러 0대 축소와 외부 DB 오토서스펜드를 사실상 막는다. 간격이 길수록 덜 깨운다.
 - **DB 연결 수**는 외부 DB(PlanetScale 등)라 GCP 지표가 없다 — 그쪽 대시보드 지표로 따로 본다.
 
+## Cloudflare Access (옵트인, 운영 전용 앱)
+
+기본은 꺼짐. `terraform.tfvars` 에 `access_allowed_emails`(운영자 메일)와 `access_team_domain`(`<팀>.cloudflareaccess.com`)을 주면 Access 애플리케이션이 **`domain` 호스트 전체**(화면 · API)를 잠근다 — 일반 사용자가 쓰는 앱에는 켜지 않는다.
+
+- **선언**: `app.yaml` 의 `secrets` 와 `operator_only` 에 `<ENV_PREFIX>_ADMIN_ACCESS_AUD` · `_TEAM_DOMAIN` · `_ALLOWED_EMAILS` 를 더한다(없으면 `apply` 가 거절). 판은 terraform 이 넣는다.
+- **앱**: [`admin-access-cloudflare`](../../docs/modules/admin-access-cloudflare.md) 모듈을 붙이고 세 비밀을 `skeleton.admin-access.*` 에 잇는다. Cloudflare 만 믿지 않고 앱이 `Cf-Access-Jwt-Assertion` 을 직접 검증해서 `*.run.app` 직통 요청은 통하지 않는다.
+- **주의**: 업타임 체크(`cloudrun.monitoring`)처럼 로그인 없이 호스트를 부르는 것은 Access 에 막힌다. Zero Trust 팀(로그인 방법 포함)은 Cloudflare 대시보드에서 먼저 만들고, API 토큰에 Access(Apps and Policies) 편집 권한이 있어야 한다.
+
 ## 시험 (실계정 없이)
 
 ```

@@ -122,6 +122,18 @@ variable "cloudflare_zone_id" {
   type = string
 }
 
+variable "access_allowed_emails" {
+  description = "Cloudflare Access 로 앱 호스트를 잠그고 들여보낼 운영자 메일 — 비면(기본) Access 를 만들지 않는다 (access.tf)"
+  type        = list(string)
+  default     = []
+}
+
+variable "access_team_domain" {
+  description = "Cloudflare Zero Trust 팀 도메인(<팀>.cloudflareaccess.com) — access_allowed_emails 를 줄 때만"
+  type        = string
+  default     = ""
+}
+
 variable "discord_webhook_url" {
   description = "경보를 받을 Discord 웹훅 주소 — cloudrun.monitoring 이 있을 때만 쓴다(값은 사람이 tfvars 에 넣는다)"
   type        = string
