@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### admin-access-cloudflare — Cloudflare Access 뒤의 운영 경로 (2026-12-22)
 
 - 새 모듈 `modules/admin-access-cloudflare`(`skeleton.admin-access`, 기본 꺼짐): `Cf-Access-Jwt-Assertion` 을 앱이 검증하고(서명 · 발급자 · AUD · 만료, 키 회전) 허용 메일만 운영자로 인증한다. `deploy/cloudrun` 에 옵트인 Access 블록(`access_allowed_emails` · `access_team_domain`, 기본 만들지 않음). 다른 앱에서 검증.
-
+- 쓰기 요청은 자기 출처(`Sec-Fetch-Site` · `Origin`)에서 온 것만 받는다(다른 출처 화면은 `allowed-origins`). JWKS 받기 5초 상한.
 ### point · ads-web-rewarded — 포인트 보유 상한 (2026-12-22)
 
 - `skeleton.point.balance-limit`(기본 없음)은 **무료 적립(보상)에만** 건다. 새 `PointWallet.earnReward(…, limit?)` 가 상한을 넘기면 `POINT.EARN_LIMIT` 로 통째로 거절한다(`point` 지급기 · AdMob SSV 가 쓴다). `earn` · `earnWithin` · `PointOperations.earn` · 운영자 조정은 상한을 안 본다. `PointWallet` 을 직접 구현했으면 `earnReward` 를 더한다. 웹 보상형 광고는 가진 양 + 보상량이 상한을 넘으면 세션을 열기 전에(지급 때 걸려도) 409 `ADS_WEB_REWARDED.BALANCE_LIMIT`. `RewardIssuer.isFull(accountId, params)`(기본 false), `PointWallet.balanceLimit` 추가. `PointStore.earn` 에 `balanceLimit` 인자가 늘었다 — 직접 구현한 저장소는 고쳐야 한다. 다른 앱에서 검증.

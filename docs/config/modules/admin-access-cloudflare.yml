@@ -6,3 +6,4 @@ skeleton:
     allowed-emails: []     # 운영자 메일(환경변수는 쉼표 구분). 비면 아무도 못 들어온다
     paths:                 # Access 헤더를 읽는 경로(PathPattern). 모듈 기본은 /api/v1/admin 아래 전부
       - /api/v1/admin/**
+    allowed-origins: []    # 쓰기 요청을 받아 줄 다른 출처(scheme://host[:port]). 자기 출처는 적지 않는다

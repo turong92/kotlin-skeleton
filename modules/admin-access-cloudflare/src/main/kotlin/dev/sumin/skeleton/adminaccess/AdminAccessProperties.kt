@@ -11,7 +11,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  *     team-domain: ${ADMIN_ACCESS_TEAM_DOMAIN:}       # <팀>.cloudflareaccess.com (https:// 없이)
  *     aud: ${ADMIN_ACCESS_AUD:}                       # Access 애플리케이션의 AUD 태그
  *     allowed-emails: ${ADMIN_ACCESS_ALLOWED_EMAILS:} # 운영자 메일(쉼표). 비면 아무도 못 들어온다
- *     paths: [/api/v1/admin]                          # Access 헤더를 읽는 경로(PathPattern) - 기본은 /api/v1/admin 아래 전부
+ *     paths: [/api/v1/admin/&#42;&#42;]               # Access 헤더를 읽는 경로(PathPattern) - 기본값
+ *     allowed-origins: []                             # 화면이 API 와 다른 출처일 때만(https://console.example.com)
  * ```
  */
 @ConfigurationProperties("skeleton.admin-access")
@@ -20,6 +21,8 @@ data class AdminAccessProperties(
     val aud: String = "",
     val allowedEmails: Set<String> = emptySet(),
     val paths: List<String> = listOf("/api/v1/admin/**"),
+    /** 쓰기 요청을 받아 줄 다른 출처(`scheme://host[:port]`). 자기 출처는 적지 않아도 된다 */
+    val allowedOrigins: Set<String> = emptySet(),
 ) {
     init {
         require(teamDomain.isBlank() == aud.isBlank()) { "skeleton.admin-access.team-domain and aud must be set together (or both left empty)" }

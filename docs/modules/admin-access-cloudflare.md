@@ -8,7 +8,7 @@
 
 **주체 · 권한** `AdminAccessAuthentication` — `name` 은 소문자 메일, 역할 없음, `NonInteractiveAuthentication`(`auth`) 표지. 이 운영자에 대한 `OperatorAccess` 판정은 전권(`*`), 다른 계정을 묻는 판정은 앱의 원래 판정 그대로. 감사 기록의 행위자는 메일이 된다(개인정보 보관 정책에 넣는다). `name` 을 앱 계정 id 로 읽는 코드는 이 주체에게 계정이 없다고 다뤄야 한다.
 
-**CSRF** Access 는 브라우저 쿠키로 로그인을 유지하고 헤더는 Cloudflare 가 붙인다. 같은 사이트의 다른 출처에서 오는 본문 없는 POST 가 걱정되면 Access 애플리케이션의 쿠키 `SameSite` 설정을 조인다.
+**CSRF** Access 는 브라우저 쿠키로 로그인을 유지하고 헤더는 Cloudflare 가 붙인다. 그래서 다른 페이지가 보낸 쓰기에도 헤더가 붙는다. 쿠키 `SameSite` 로는 형제 서브도메인(같은 사이트)의 요청을 못 막으므로, 필터가 **읽기(GET · HEAD · OPTIONS)가 아닌 요청**은 자기 출처에서 온 것만 받는다: `Sec-Fetch-Site` 가 `same-origin` · `none` 이거나, 그 헤더가 없으면 `Origin` 이 `Host` 와 같아야 한다(둘 다 없으면 브라우저가 아니라 통과). 아니면 403. 화면이 API 와 다른 출처면 `skeleton.admin-access.allowed-origins` 에 적는다. JWKS 받기는 연결 · 읽기 5초 상한.
 
 **배포** Cloud Run 이면 `deploy/cloudrun` 의 옵트인 블록이 Access 애플리케이션 · 허용 정책 · 비밀 판을 만든다(`deploy/cloudrun/README.md` 「Cloudflare Access」).
 

@@ -28,6 +28,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 
 private const val TEAM = "team.cloudflareaccess.com"
 private const val AUD = "aud-for-tests"
@@ -76,7 +77,7 @@ private fun MockMvc.getWith(path: String, token: String?, query: String = ""): R
 
 @SpringBootTest(
     classes = [AdminAccessTestApplication::class],
-    properties = ["skeleton.admin-access.team-domain=$TEAM", "skeleton.admin-access.aud=$AUD", "skeleton.admin-access.allowed-emails= Owner@Example.com ,second@example.com"],
+    properties = ["skeleton.admin-access.team-domain=$TEAM", "skeleton.admin-access.aud=$AUD", "skeleton.admin-access.allowed-emails= Owner@Example.com ,second@example.com", "skeleton.admin-access.allowed-origins=https://console.example.com"],
 )
 @Import(LocalCertsVerifier::class)
 @AutoConfigureMockMvc
@@ -130,6 +131,29 @@ class AdminAccessCloudflareTest {
     fun `the header opens nothing outside the configured paths`() {
         mvc.getWith(OTHER, token()).andExpect { status { isUnauthorized() } }
     }
+
+    /** 시험 앱에는 GET 만 있다 — 문을 지나면 405, 막히면 403 */
+    private fun postStatus(vararg headers: Pair<String, String>): Int = mvc.post(ADMIN) {
+        header(HEADER, token())
+        headers.forEach { (name, value) -> header(name, value) }
+    }.andReturn().response.status
+
+    @Test
+    fun `a write from another origin is 403 even with a good token`() {
+        assertEquals(403, postStatus("Sec-Fetch-Site" to "same-site", "Origin" to "https://other.example.com"))
+        assertEquals(403, postStatus("Sec-Fetch-Site" to "cross-site"))
+        assertEquals(403, postStatus("Origin" to "https://evil.example.net", "Host" to "app.example.com"))
+        assertEquals(403, postStatus("Origin" to "null", "Host" to "app.example.com"))
+    }
+
+    @Test
+    fun `a write from its own origin, a listed origin or no browser passes`() {
+        // 앞단이 Host 를 바꿔 넘겨도(Origin 과 다름) 브라우저가 same-origin 이라고 하면 통과
+        assertEquals(405, postStatus("Sec-Fetch-Site" to "same-origin", "Origin" to "https://app.example.com", "Host" to "upstream.internal"))
+        assertEquals(405, postStatus("Origin" to "https://app.example.com", "Host" to "app.example.com"))
+        assertEquals(405, postStatus("Sec-Fetch-Site" to "same-site", "Origin" to "https://console.example.com"))
+        assertEquals(405, postStatus())
+    }
 }
 
 @SpringBootTest(classes = [AdminAccessTestApplication::class])
@@ -157,6 +181,15 @@ class AccessTokenVerifierTest {
             assertNull(verifier.emailOf(old), "the retired key is no longer accepted")
         } finally {
             Certs.keys = before
+        }
+    }
+
+    @Test
+    fun `a certificate server that never answers does not hold the request`() {
+        java.net.ServerSocket(0).use { silent -> // 연결은 받아지지만 답이 없다
+            val verifier = AccessTokenVerifier(TEAM, AUD, "http://127.0.0.1:${silent.localPort}/certs")
+            val rejected = java.util.concurrent.CompletableFuture.supplyAsync { verifier.emailOf(token()) }
+            assertNull(rejected.get(20, java.util.concurrent.TimeUnit.SECONDS))
         }
     }
 

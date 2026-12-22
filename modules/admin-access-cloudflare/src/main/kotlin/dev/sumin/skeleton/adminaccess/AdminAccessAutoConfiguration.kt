@@ -19,7 +19,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 class AdminAccessAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
-    fun accessTokenVerifier(properties: AdminAccessProperties): AccessTokenVerifier = AccessTokenVerifier(properties.teamDomain, properties.aud)
+    fun accessTokenVerifier(properties: AdminAccessProperties): AccessTokenVerifier = AccessTokenVerifier(properties.teamDomain.trim(), properties.aud.trim()) // 비밀에서 온 값의 끝 줄바꿈
 
     companion object {
         @Bean

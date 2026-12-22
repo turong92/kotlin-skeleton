@@ -5,6 +5,7 @@ import dev.sumin.skeleton.common.web.RequestPaths
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import java.net.URI
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.filter.OncePerRequestFilter
 
@@ -23,7 +24,7 @@ class AdminAccessFilter(
         if (token == null || !config.enabled || config.paths.none { RequestPaths.matches(RequestPaths.pattern(it), request) }) return chain.doFilter(request, response)
 
         val email = verifier().emailOf(token) ?: return authErrorWriter.writeUnauthorized(response, "Invalid Cloudflare Access token")
-        if (!config.allows(email)) return authErrorWriter.writeForbidden(request, response)
+        if (!config.allows(email) || isCrossOriginWrite(request, config)) return authErrorWriter.writeForbidden(request, response)
 
         val context = SecurityContextHolder.createEmptyContext()
         context.authentication = AdminAccessAuthentication(email)
@@ -31,7 +32,23 @@ class AdminAccessFilter(
         chain.doFilter(request, response)
     }
 
+    /**
+     * CSRF — Access 로그인은 쿠키라 다른 출처의 페이지가 보낸 쓰기에도 헤더가 붙는다. 브라우저의 `Sec-Fetch-Site` 를 먼저 보고(앞단이 Host 를 바꿔도 맞다),
+     * 없으면 `Origin` 을 `Host` 와 비교한다. 둘 다 없으면 브라우저가 아니다.
+     */
+    private fun isCrossOriginWrite(request: HttpServletRequest, config: AdminAccessProperties): Boolean {
+        if (request.method in SAFE_METHODS) return false
+        val origin = request.getHeader("Origin")
+        if (origin != null && origin in config.allowedOrigins) return false
+        val site = request.getHeader("Sec-Fetch-Site")
+        if (site != null) return site != "same-origin" && site != "none"
+        if (origin == null) return false
+        val authority = runCatching { URI(origin).authority }.getOrNull()
+        return authority == null || !authority.equals(request.getHeader("Host"), ignoreCase = true)
+    }
+
     private companion object {
         const val HEADER = "Cf-Access-Jwt-Assertion"
+        val SAFE_METHODS = setOf("GET", "HEAD", "OPTIONS")
     }
 }

@@ -1,6 +1,9 @@
 package dev.sumin.skeleton.adminaccess
 
+import java.time.Duration
 import org.slf4j.LoggerFactory
+import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.web.client.RestTemplate
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
 import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.security.oauth2.core.OAuth2TokenValidator
@@ -21,7 +24,9 @@ class AccessTokenVerifier(
 ) {
     // 꺼진 앱에서도 빈은 생긴다 — 디코더는 처음 검증할 때 만든다
     private val decoder by lazy {
-        NimbusJwtDecoder.withJwkSetUri(jwksUri).build().apply {
+        // 기본 RestTemplate 은 시간 상한이 없다 — 공개키 서버가 답을 안 하면 요청 스레드가 묶인다
+        val http = RestTemplate(SimpleClientHttpRequestFactory().apply { setConnectTimeout(JWKS_TIMEOUT); setReadTimeout(JWKS_TIMEOUT) })
+        NimbusJwtDecoder.withJwkSetUri(jwksUri).restOperations(http).build().apply {
             setJwtValidator(
                 DelegatingOAuth2TokenValidator(
                     JwtTimestampValidator(),
@@ -51,6 +56,7 @@ class AccessTokenVerifier(
     }
 
     private companion object {
+        val JWKS_TIMEOUT: Duration = Duration.ofSeconds(5)
         val log = LoggerFactory.getLogger(AccessTokenVerifier::class.java)
     }
 }
