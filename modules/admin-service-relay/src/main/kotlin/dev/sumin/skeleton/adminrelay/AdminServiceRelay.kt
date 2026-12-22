@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.Authentication
 
 /**
@@ -50,7 +51,9 @@ class AdminServiceRelay(
      * 목록 밖 경로는 이 경로들의 권한이 하나라도 있는 운영자에게만 404 — 아니면 403 이라 무엇이 열려 있는지 새지 않는다.
      */
     fun handle(authentication: Authentication?, request: HttpServletRequest, vararg routes: RelayRoute): ResponseEntity<ByteArray> {
-        val operator = authentication?.let { auth ->
+        require(routes.isNotEmpty()) { "AdminServiceRelay.handle needs at least one RelayRoute" }
+        // 익명 · 미인증 Authentication 은 호출자가 없는 것과 같다 → 401
+        val operator = authentication?.takeIf { it.isAuthenticated && it !is AnonymousAuthenticationToken }?.let { auth ->
             OperatorRef(auth.name, auth.authorities.map { (it.authority ?: "").removePrefix("ROLE_") }.toSet())
         }
         val method = request.method
@@ -66,6 +69,7 @@ class AdminServiceRelay(
                 throw notFound()
             }
             val settings = properties()
+            if (!settings.configured()) throw notFound()   // 꺼져 있으면 본문을 읽지 않는다
             val limit = settings.maxRequestBytes.toBytes().coerceAtMost(Int.MAX_VALUE - 1L).toInt()
             val body = request.inputStream.readNBytes(limit + 1)
             if (body.size > limit) throw ApplicationException("Request body is too large", HttpStatus.PAYLOAD_TOO_LARGE, "Payload too large")
@@ -90,7 +94,6 @@ class AdminServiceRelay(
         incoming: HttpServletRequest,
         body: ByteArray,
     ): HttpResponse<ByteArray> {
-        if (!settings.configured()) throw notFound()
         val request = try {
             val query = incoming.queryString?.takeIf { it.isNotEmpty() }?.let { "?$it" }.orEmpty()
             val uri = URI.create(settings.baseUrl.trim().trimEnd('/') + target + query)
@@ -142,7 +145,11 @@ class AdminServiceRelay(
                     targetType = "admin-relay",
                     targetId = path,
                     detail = mapOf("method" to method, "status" to status.toString()),
-                    result = if (status in 200..299) OperatorResult.SUCCESS else OperatorResult.FAILED,
+                    result = when (status) {
+                        403 -> OperatorResult.DENIED   // 여기서의 403 은 권한 거절뿐 — 앱의 403 은 502 로 바꾼다
+                        in 200..299 -> OperatorResult.SUCCESS
+                        else -> OperatorResult.FAILED
+                    },
                 ),
             )
         }.onFailure { log.warn("admin relay audit failed: {}", it.toString()) }

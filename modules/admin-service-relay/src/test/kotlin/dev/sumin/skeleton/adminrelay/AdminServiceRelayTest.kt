@@ -23,7 +23,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.authentication.TestingAuthenticationToken
+import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.util.unit.DataSize
 
 class AdminServiceRelayTest {
@@ -133,6 +135,32 @@ class AdminServiceRelayTest {
     }
 
     @Test
+    fun `익명 · 미인증 Authentication 은 401 이고 앱에 닿지 않는다`() {
+        val anonymous = AnonymousAuthenticationToken("key", "anonymousUser", listOf(SimpleGrantedAuthority("ROLE_ADMIN")))
+        val unverified = who("boss", "ROLE_ADMIN").apply { isAuthenticated = false }
+        listOf(anonymous, unverified).forEach { auth ->
+            assertEquals(401, status { relay().handle(auth, request("POST", "/api/v1/ops/items/a1", "{}"), route) })
+            assertEquals(401, status { relay().handle(auth, request("GET", "/api/v1/ops/secret"), route) })
+        }
+        assertTrue(seen.isEmpty())
+        assertTrue(actions.isEmpty())
+    }
+
+    @Test
+    fun `열 경로가 없으면 무엇이 빠졌는지 말한다`() {
+        val noRoutes = assertFailsWith<IllegalArgumentException> { relay().handle(who("reader"), request("GET", "/api/v1/ops/items/a1")) }
+        assertTrue("RelayRoute" in noRoutes.message.orEmpty(), noRoutes.message)
+        val noRules = assertFailsWith<IllegalArgumentException> { RelayRoute("/api/v1/ops", "/api/v1/admin", emptyList()) }
+        assertTrue("RelayRule" in noRules.message.orEmpty(), noRules.message)
+    }
+
+    @Test
+    fun `꺼져 있으면 본문 크기를 보기 전에 404`() {
+        val off = properties { serviceToken = ""; maxRequestBytes = DataSize.ofBytes(4) }
+        assertEquals(404, status { relay(off).handle(who("writer"), request("POST", "/api/v1/ops/items/a1", "12345"), route) })
+    }
+
+    @Test
     fun `목록 밖 경로는 권한이 하나도 없으면 403, 있으면 404 — 열린 경로가 새지 않는다`() {
         assertEquals(403, status { relay().handle(who("nobody"), request("GET", "/api/v1/ops/secret"), route) })
         assertEquals(404, status { relay().handle(who("reader"), request("GET", "/api/v1/ops/secret"), route) })
@@ -147,7 +175,7 @@ class AdminServiceRelayTest {
         relay().handle(who("writer"), request("POST", "/api/v1/ops/items/a1", """{"secret":"s"}"""), route)
         status { relay().handle(who("reader"), request("POST", "/api/v1/ops/items/a1", "{}"), route) }
 
-        assertEquals(listOf(OperatorResult.SUCCESS, OperatorResult.FAILED), actions.map { it.result })
+        assertEquals(listOf(OperatorResult.SUCCESS, OperatorResult.DENIED), actions.map { it.result })
         assertEquals("admin-relay.relayed", actions.first().action)
         assertEquals("writer", actions.first().actorId)
         assertEquals("/api/v1/ops/items/a1", actions.first().targetId)

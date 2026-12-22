@@ -19,6 +19,10 @@ class RelayMatch(val target: String, val permission: String)
  * 새는 모양(`..` · `.` · 빈 마디 · `%` 인코딩 · `;` · `\` 등)은 어느 규칙과도 맞지 않는다.
  */
 class RelayRoute(private val from: String, private val to: String, val rules: List<RelayRule>) {
+    init {
+        require(rules.isNotEmpty()) { "RelayRoute $from needs at least one RelayRule" }
+    }
+
     /** HEAD 는 GET 규칙을 따른다. [path] 는 디코드하지 않은 요청 경로다 */
     fun resolve(method: String, path: String): RelayMatch? {
         if (!path.startsWith("$from/")) return null

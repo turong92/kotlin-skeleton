@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### admin-service-relay — 어드민이 앱 api 대신 부르기 (2026-12-22)
 
 - 새 모듈(`skeleton.admin-service-relay`, 기본 꺼짐): method · 경로 허용 목록(`RelayRoute`)과 권한, 경로 조작 차단, 크기 · 시간 상한, https 강제, 앱의 401 · 403 → 502, 쓰기 감사 기록. 받는 쪽은 `admin-service-caller`. `projects` 모드는 프로젝트가 직접 적은 값만 읽는다. 다른 앱에서 검증.
+- 익명 · 미인증 `Authentication` 은 401. 권한 거절은 감사 기록에 `DENIED`. `RelayRoute` 의 규칙이나 `handle` 의 routes 가 비면 이유를 말하는 `IllegalArgumentException`. 꺼져 있으면 본문을 읽기 전에 404.
 
 ### persistence-jdbc — DB 장애 격리: 503 · 읽기 전용 GET (2026-12-22)
 

@@ -21,11 +21,11 @@ fun relay(authentication: Authentication?, request: HttpServletRequest) = relay.
 동작:
 
 - 허용 목록에 적은 method · 경로만 넘긴다(HEAD 는 GET 규칙). `..` · 빈 마디 · 인코딩 · `;` 는 어느 규칙과도 맞지 않는다. 목록 밖 404, 그 route 들의 권한이 하나도 없으면 403
-- 규칙마다 `OperatorAccess` 권한을 확인한다(익명 401, 부족 403)
+- 규칙마다 `OperatorAccess` 권한을 확인한다(익명 · 미인증 401, 부족 403)
 - 앱에는 `X-Admin-Service-Token` · `X-Admin-Operator` · Content-Type · Accept 만 보낸다. 응답은 상태 코드 · 본문 · Content-Type 만 돌려주고 `Cache-Control: no-store`
 - base-url 은 https 만(루프백 http 는 로컬 개발용). 리다이렉트를 따라가지 않는다
 - 요청 본문 상한 413, 응답 상한 502, 시간 초과 504, 앱의 401 · 403 은 502 `ADMIN.APP_API_REJECTED`
-- GET · HEAD 가 아니면 `OperatorAuditLog` 에 `admin-relay.relayed`(method · 경로 · 상태, 본문 없음)
+- GET · HEAD 가 아니면 `OperatorAuditLog` 에 `admin-relay.relayed`(method · 경로 · 상태, 본문 없음; 권한 거절은 `DENIED`)
 - `projects` 모드에서는 지금 프로젝트의 `config` 에 직접 적은 값만 읽는다(공통 값으로 내려가지 않는다): `skeleton.projects.<id>.config.admin-service-relay.base-url` · `service-token`
 
 받지 않는 것: 파일 스트리밍(본문은 메모리에 올린다), 재시도, 앱 여러 개를 한 설정에 담기(프로젝트로 나눈다).
