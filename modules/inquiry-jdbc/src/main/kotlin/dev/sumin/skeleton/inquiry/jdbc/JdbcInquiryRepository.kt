@@ -1,7 +1,6 @@
 package dev.sumin.skeleton.inquiry.jdbc
 
 import dev.sumin.skeleton.inquiry.Inquiry
-import dev.sumin.skeleton.inquiry.InquiryKind
 import dev.sumin.skeleton.inquiry.InquiryReply
 import dev.sumin.skeleton.inquiry.InquiryRepository
 import dev.sumin.skeleton.inquiry.InquiryStatus

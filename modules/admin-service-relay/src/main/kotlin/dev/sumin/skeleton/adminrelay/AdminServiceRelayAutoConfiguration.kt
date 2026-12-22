@@ -16,14 +16,17 @@ import org.springframework.util.unit.DataSize
 
 /** 앱 api 하나. [baseUrl] · [serviceToken] 이 둘 다 있어야 켜진다(비면 404). [serviceToken] 은 받는 쪽 `skeleton.admin-service.token` 과 같은 값 */
 @ConfigurationProperties("skeleton.admin-service-relay")
-class AdminServiceRelayProperties {
-    var baseUrl: String = ""
-    var serviceToken: String = ""
-    var timeout: Duration = Duration.ofSeconds(30)
-    var maxRequestBytes: DataSize = DataSize.ofMegabytes(1)
-    var maxResponseBytes: DataSize = DataSize.ofMegabytes(5)
-
+data class AdminServiceRelayProperties(
+    var baseUrl: String = "",
+    var serviceToken: String = "",
+    var timeout: Duration = Duration.ofSeconds(30),
+    var maxRequestBytes: DataSize = DataSize.ofMegabytes(1),
+    var maxResponseBytes: DataSize = DataSize.ofMegabytes(5),
+) {
     fun configured(): Boolean = baseUrl.isNotBlank() && serviceToken.isNotBlank()
+
+    /** 토큰이 로그에 실리지 않게 가린다 */
+    override fun toString(): String = "AdminServiceRelayProperties(baseUrl=$baseUrl, timeout=$timeout)"
 
     companion object {
         const val PREFIX = "skeleton.admin-service-relay"
