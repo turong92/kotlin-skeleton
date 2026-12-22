@@ -8,6 +8,7 @@ import dev.sumin.skeleton.common.PageResponse
 import dev.sumin.skeleton.common.PaginationMeta
 import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.common.authz.OperatorAccess
 import dev.sumin.skeleton.common.upload.PrivateUploadAccess
 import dev.sumin.skeleton.common.upload.UploadImageState
@@ -146,6 +147,7 @@ class ReviewController(
      * 이미지 모듈이 있으면 이미지는 `?variant=thumb|display`(기본 `display`) 변환본으로 간다. 변환이 끝나기 전(또는 못 만든 이미지)에는
      * 올린 사람 · 운영자만 원본을 보고 남은 404 이다(원본의 EXIF · GPS 가 남에게 가지 않게) - 이때 아직 줄이 없으면 변환을 시작시킨다. 이미지가 아닌 첨부는 늘 원본.
      */
+    @WithoutReadOnlyGet // 사진 이미지의 줄이 없으면 만든다
     @GetMapping("/{id}/photos/{index}")
     fun photo(
         authentication: Authentication?, @PathVariable id: String, @PathVariable index: Int,

@@ -90,6 +90,7 @@ class AuthorProfileController(
 
     @Operation(summary = "Short-lived signed address of this profile's own picture", description = "404 AUTHOR_PROFILE.NOT_FOUND for a profile that is not the caller's, missing or deleted. The same 404 when there is no picture or signed reads are off.")
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = SignedAvatar::class)
+    @WithoutReadOnlyGet // 프로필 이미지의 줄이 없으면 만든다
     @GetMapping("/{id}/avatar")
     fun avatar(authentication: Authentication?, @PathVariable id: String): DataResponse<SignedAvatar> =
         Response.ok(service.avatarSigned(callers.accountId(authentication), id) ?: throw AuthorProfileException(AuthorProfileErrorCode.NOT_FOUND))

@@ -2,6 +2,7 @@ package dev.sumin.skeleton.waitingroom.web
 
 import dev.sumin.skeleton.common.DataResponse
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.waitingroom.WaitingRooms
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -37,6 +38,7 @@ class WaitingRoomController(private val rooms: WaitingRooms) {
         description = "state is PREQUEUE | WAITING | ADMITTED | EXPIRED | CLOSED. ADMITTED carries entryToken (valid until the entry time ends). EXPIRED - take a ticket again (the back of the line). " +
             "Ask again after pollAfterSeconds. If the answer carries ticket, replace the stored one. 403 WAITING_ROOM.TICKET_INVALID for a missing, forged or another account's ticket.",
     )
+    @WithoutReadOnlyGet // 순번 상태 묻기가 쓴다
     @GetMapping("/{id}/status")
     fun status(
         @PathVariable id: String,

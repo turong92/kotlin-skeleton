@@ -2,7 +2,10 @@ package dev.sumin.skeleton.persistence.jdbc.isolation
 
 import dev.sumin.skeleton.common.GlobalExceptionHandler
 import dev.sumin.skeleton.common.project.ProjectRegistry
+import javax.sql.DataSource
 import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.config.BeanPostProcessor
+import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -37,6 +40,25 @@ class DatabaseIsolationAutoConfiguration {
             val requiresProject = projects.ifAvailable?.active?.isNotEmpty() == true
             registry.addInterceptor(ReadOnlyGetInterceptor(transactions.getObject(), requiresProject))
                 .order(Ordered.HIGHEST_PRECEDENCE + 10) // 다른 인터셉터가 DB 를 읽기 전에 — 요청당 연결 하나
+        }
+    }
+
+    companion object {
+        /** 읽기 전용 GET 의 트랜잭션이 시작할 때 연결을 잡지 않게 — 첫 SQL 에서 잡는다 (`DataSource` 빈을 [LazyConnectionDataSourceProxy] 로 감싼다) */
+        @Bean
+        @JvmStatic
+        @ConditionalOnProperty(prefix = "skeleton.persistence-jdbc.isolation", name = ["read-only-get"], havingValue = "true")
+        fun readOnlyGetLazyConnections(): BeanPostProcessor = object : BeanPostProcessor {
+            override fun postProcessAfterInitialization(bean: Any, beanName: String): Any =
+                if (bean is DataSource && bean !is LazyConnectionDataSourceProxy) lazy(bean) else bean
+        }
+
+        // 기본 auto-commit 을 알려 주지 않으면 프록시가 그것을 알아내려고 연결해, 기동 뒤 DB 에 한 번도 못 닿은 동안 DB 를 안 쓰는 GET 도 503 이 된다.
+        // 격리 수준은 DB 마다 달라 적지 않는다 — 처음 닿을 때 프록시가 읽어 기억한다.
+        private fun lazy(target: DataSource) = LazyConnectionDataSourceProxy().apply {
+            setTargetDataSource(target)
+            setDefaultAutoCommit(true)
+            afterPropertiesSet()
         }
     }
 }

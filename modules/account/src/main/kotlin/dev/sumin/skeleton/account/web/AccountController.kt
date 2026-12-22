@@ -12,6 +12,7 @@ import dev.sumin.skeleton.account.signin.IdentityView
 import dev.sumin.skeleton.common.DataResponse
 import dev.sumin.skeleton.common.ListResponse
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.common.openapi.AcceptedOperation
 import dev.sumin.skeleton.common.web.ClientIps
 import dev.sumin.skeleton.idempotency.IdempotentOperation
@@ -61,6 +62,7 @@ class AccountController(
         summary = "Short-lived signed address of my own profile picture",
         description = "404 when there is no picture or signed reads are off (same answer; the display variant when the image module is on, 404 while it is still converting).",
     )
+    @WithoutReadOnlyGet // 프로필 이미지의 줄이 없으면 만든다
     @GetMapping("/me/avatar")
     fun avatar(authentication: Authentication?): DataResponse<SignedAvatar> =
         Response.ok(profile.avatarSigned(callers.require(authentication).accountId) ?: throw dev.sumin.skeleton.account.AccountException(dev.sumin.skeleton.account.AccountErrorCode.NOT_FOUND))

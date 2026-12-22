@@ -16,6 +16,7 @@ import dev.sumin.skeleton.common.PageQuery
 import dev.sumin.skeleton.common.PageResponse
 import dev.sumin.skeleton.common.PaginationMeta
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.common.openapi.ApiEnvelopeType
 import dev.sumin.skeleton.common.openapi.ApiResponseEnvelope
 import dev.sumin.skeleton.common.openapi.CreatedOperation
@@ -85,6 +86,7 @@ class PostController(
 
     @Operation(summary = "Get a post", description = "Counts one view per call. Hidden, deleted and draft posts are 404 unless you are the author or a moderator.")
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = PostDetailResponse::class)
+    @WithoutReadOnlyGet // 조회 수를 올린다
     @GetMapping("/{postId}")
     fun get(authentication: Authentication?, @PathVariable code: String, @PathVariable postId: Long): DataResponse<PostDetailResponse> =
         Response.ok(service.get(callers.reader(authentication), code, postId).toResponse(properties.excerptLength))

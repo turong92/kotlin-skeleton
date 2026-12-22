@@ -14,6 +14,7 @@ import dev.sumin.skeleton.common.PageQuery
 import dev.sumin.skeleton.common.PageResponse
 import dev.sumin.skeleton.common.PaginationMeta
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.common.openapi.ApiEnvelopeType
 import dev.sumin.skeleton.common.openapi.ApiResponseEnvelope
 import dev.sumin.skeleton.common.openapi.CreatedOperation
@@ -110,6 +111,7 @@ class CommentController(
         description = "The index-th attachment (from=current, default) or of the waiting edit (from=edit). Moderators, the managing post owner (signed-out owners send the post's secret with as=owner) and the comment's author (as=author, the default). Published attachments are served from the public area (attachmentUrls) instead.",
     )
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AttachmentAccessResponse::class)
+    @WithoutReadOnlyGet // 첨부 이미지의 줄이 없으면 만든다
     @GetMapping("/{commentId}/attachments")
     fun attachment(
         authentication: Authentication?,

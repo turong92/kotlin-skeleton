@@ -2,6 +2,7 @@ package dev.sumin.skeleton.persistence.jdbc.isolation
 
 import dev.sumin.skeleton.common.ApiError
 import dev.sumin.skeleton.common.GlobalExceptionHandler
+import dev.sumin.skeleton.common.RequestErrorNote
 import dev.sumin.skeleton.common.SimpleErrorCode
 import dev.sumin.skeleton.common.TraceIdFilter
 import dev.sumin.skeleton.common.project.ProjectContext
@@ -47,6 +48,7 @@ class DatabaseUnavailableAdvice(private val fallback: GlobalExceptionHandler) {
         val code = classify(ex) ?: return fallback.handleUnknown(ex)
         val projectId = ProjectContext.currentOrNull()?.id
         log.warn("{} (project={})", code.code, projectId ?: "-", ex)
+        RequestErrorNote.recordCurrent(code.code, code.title)
         return ResponseEntity.status(code.status).body(
             ApiError(
                 code = code.code,
