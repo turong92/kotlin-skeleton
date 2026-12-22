@@ -43,7 +43,7 @@ resource "cloudflare_zero_trust_access_application" "admin" {
   }
 }
 
-# 경보 중계(monitoring.tf)는 같은 호스트의 경로인데 Monitoring 웹훅은 Access 로그인을 못 한다 — 그 경로만 연다. 인증은 중계 Worker 의 Basic 토큰 검사가 맡는다.
+# 경보 중계와 업타임 체크(monitoring.tf)는 같은 호스트의 경로를 부르는데 Access 로그인을 못 한다 — 그 두 경로만 연다. 중계의 인증은 Worker 의 Basic 토큰 검사가 맡고, health 는 원래 인증 없는 경로다.
 resource "cloudflare_zero_trust_access_policy" "alert_relay" {
   count      = local.access_on && local.has_monitoring ? 1 : 0
   account_id = var.cloudflare_account_id
@@ -59,6 +59,23 @@ resource "cloudflare_zero_trust_access_application" "alert_relay" {
   name       = "${local.name} (${var.app.domain}${local.relay_path})"
   type       = "self_hosted"
   domain     = "${var.app.domain}${local.relay_path}"
+
+  app_launcher_visible = false
+
+  policies = [{
+    id         = cloudflare_zero_trust_access_policy.alert_relay[0].id
+    precedence = 1
+  }]
+}
+
+resource "cloudflare_zero_trust_access_application" "health" {
+  count      = local.access_on && local.has_monitoring ? 1 : 0
+  account_id = var.cloudflare_account_id
+  name       = "${local.name} (${var.app.domain}${var.app.api_prefix}/health)"
+  type       = "self_hosted"
+  domain     = "${var.app.domain}${var.app.api_prefix}/health"
+
+  app_launcher_visible = false
 
   policies = [{
     id         = cloudflare_zero_trust_access_policy.alert_relay[0].id

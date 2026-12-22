@@ -92,7 +92,7 @@ run "on_without_a_team_domain_is_refused" {
   expect_failures = [cloudflare_zero_trust_access_application.admin]
 }
 
-run "on_with_monitoring_opens_only_the_alert_relay_path" {
+run "on_with_monitoring_opens_only_the_alert_relay_and_health_paths" {
   command = apply
 
   variables {
@@ -120,6 +120,21 @@ run "on_with_monitoring_opens_only_the_alert_relay_path" {
     )
     error_message = "중계 경로 애플리케이션은 bypass 정책 하나만 쓴다"
   }
+  assert {
+    condition     = cloudflare_zero_trust_access_application.health[0].domain == "acme.example.com${google_monitoring_uptime_check_config.api[0].http_check[0].path}"
+    error_message = "업타임 체크가 부르는 health 경로를 연다 — 아니면 Access 가 막아 거짓 경보가 계속 온다"
+  }
+  assert {
+    condition     = cloudflare_zero_trust_access_application.health[0].policies[0].id == cloudflare_zero_trust_access_policy.alert_relay[0].id
+    error_message = "health 경로 애플리케이션도 bypass 정책 하나만 쓴다"
+  }
+  assert {
+    condition = (
+      cloudflare_zero_trust_access_application.alert_relay[0].app_launcher_visible == false
+      && cloudflare_zero_trust_access_application.health[0].app_launcher_visible == false
+    )
+    error_message = "bypass 애플리케이션은 App Launcher 에 내놓지 않는다"
+  }
 }
 
 run "monitoring_without_access_needs_no_bypass" {
@@ -131,7 +146,7 @@ run "monitoring_without_access_needs_no_bypass" {
   }
 
   assert {
-    condition     = length(cloudflare_zero_trust_access_application.alert_relay) == 0 && length(cloudflare_zero_trust_access_policy.alert_relay) == 0
+    condition     = length(cloudflare_zero_trust_access_application.alert_relay) == 0 && length(cloudflare_zero_trust_access_application.health) == 0 && length(cloudflare_zero_trust_access_policy.alert_relay) == 0
     error_message = "Access 가 꺼져 있으면 bypass 도 만들지 않는다"
   }
 }
