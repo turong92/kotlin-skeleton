@@ -47,7 +47,9 @@ class JobQueueWorker(
 ) : JobDrainer, SmartLifecycle {
     private val log = LoggerFactory.getLogger(javaClass)
     private val handlerByType = handlers.associateBy { it.type }
-    val workerId: String = properties.workerId.ifBlank { defaultWorkerId() }
+    /** 직접 정한 값이 없으면 호스트 이름 + 난수. **시작할 때마다 다시 정한다** — CRaC 체크포인트에 굳으면 복원한 인스턴스들이 같은 id 로 잡을 쥔다(체크포인트 때 멈췄다 복원 뒤 다시 시작하는 곳이 [start]) */
+    @Volatile var workerId: String = properties.workerId.ifBlank { defaultWorkerId() }
+        private set
     private val running = AtomicBoolean(false)
     /** [drain] 이 돌고 있다 — 한 번에 하나 */
     private val draining = AtomicBoolean(false)
@@ -60,6 +62,7 @@ class JobQueueWorker(
     override fun start() {
         stopping = false
         if (!running.compareAndSet(false, true)) return
+        workerId = properties.workerId.ifBlank { defaultWorkerId() }
         if (properties.mode == JobQueueProperties.Mode.ON_REQUEST) {
             // 요청 구동: 스레드를 띄우지 않는다 — 깨우기 주소가 drain 을 부를 때만 처리한다 (인스턴스가 0대로 내려가도 일감은 DB 에 남는다)
             log.info("Job queue worker is on-request (no polling thread): workerId={} batchSize={}", workerId, properties.batchSize)

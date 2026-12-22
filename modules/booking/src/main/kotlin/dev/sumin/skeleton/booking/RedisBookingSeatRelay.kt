@@ -31,7 +31,7 @@ class RedisBookingSeatRelay(
     private val container: RedisMessageListenerContainer,
     private val channel: String,
     private val local: LocalBookingSeatRelay = LocalBookingSeatRelay(),
-    private val instanceId: String = UUID.randomUUID().toString(),
+    private val newInstanceId: () -> String = { UUID.randomUUID().toString() },
     private val retryEvery: Duration = Duration.ofSeconds(5),
 ) : BookingSeatRelay, SmartLifecycle, DisposableBean {
     private val log = LoggerFactory.getLogger(RedisBookingSeatRelay::class.java)
@@ -40,6 +40,8 @@ class RedisBookingSeatRelay(
     private val running = AtomicBoolean(false)
     private val sendFailing = AtomicBoolean(false)
     @Volatile private var subscriber: Thread? = null
+    /** 자기가 보낸 메시지를 버리는 열쇠. **시작할 때마다 다시 정한다** — CRaC 체크포인트에 굳으면 복원한 인스턴스들이 서로의 사건을 버린다 */
+    @Volatile private var instanceId = newInstanceId()
 
     init {
         container.addMessageListener(receiver, ChannelTopic(channel))
@@ -48,6 +50,7 @@ class RedisBookingSeatRelay(
     /** 구독 컨테이너를 붙을 때까지 다시 시도하며 시작한다 - 앱의 기동을 막지 않는다 */
     override fun start() {
         if (!running.compareAndSet(false, true)) return
+        instanceId = newInstanceId()
         subscriber = Thread({
             while (running.get()) {
                 try {

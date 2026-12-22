@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### job-queue-jdbc · booking — CRaC 복원 뒤 인스턴스 id 를 새로 정한다 (2026-12-22)
+
+- 체크포인트에 굳은 값을 복원한 인스턴스들이 함께 썼다: 일꾼은 같은 `locked_by` 로 서로의 임대를 자기 것으로 알았고, 자리 사건 중계는 남의 메시지를 자기 것으로 버렸다. 두 곳 모두 `start()`(복원 뒤 스프링이 다시 부른다)마다 새로 정한다. `skeleton.job-queue.worker-id` 를 직접 정했으면 그대로. `RedisBookingSeatRelay` 생성자의 `instanceId: String` 은 `newInstanceId: () -> String` 이 됐다. 다른 앱에서 검증.
+
 ### Cloud Run 배포 — 웹 CNAME 은 Pages 프로젝트의 실제 `subdomain` 을 가리킨다 (2026-12-22)
 
 - `<name>-web.pages.dev` 를 손으로 조립하지 않는다. 프로젝트 이름을 남이 이미 쓰면 하위 도메인에 접미사가 붙어 CNAME 이 남의 사이트를 가리켰다. 다른 앱에서 검증.
