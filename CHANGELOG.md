@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### job-queue-jdbc — 잡 처리 중 일꾼 id 가 바뀌어도 임대 유지 (2026-12-22)
+
+- 폴링 · `runNow` 가 집을 때의 `workerId` 로 임대 갱신 · 종료 · 돌려주기를 한다. 도는 중에 `stop` → `start` 하면 새 id 로 0행이 되어 결과가 버려지고 잡이 다시 돌 수 있었다.
+
 ### inquiry-read — 문의 읽기 부품 분리 (2026-12-22)
 
 - 새 모듈 `inquiry-read`: 문의 모델 · `InquiryAdminReader` · JDBC 읽기를 `inquiry` · `inquiry-jdbc` 에서 옮겼다(패키지 그대로, `inquiry` 가 `api` 로 데려온다). 읽기만 하는 앱은 쓰기 쪽 자동설정 · 마이그레이션 없이 이것만 더한다. 직접 `inquiry-jdbc` 의 읽기 빈을 쓰던 앱은 바꿀 것 없음. 다른 앱에서 검증.

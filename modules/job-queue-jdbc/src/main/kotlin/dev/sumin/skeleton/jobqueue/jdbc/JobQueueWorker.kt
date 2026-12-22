@@ -201,8 +201,9 @@ class JobQueueWorker(
      */
     fun runNow(type: String, payloadJson: String): Boolean {
         if (type !in handlerByType || stopping) return false
-        val job = repository.claimOne(workerId, type, payloadJson, timeProvider.now(), lanes.workerLane(), timeProvider.now().minus(properties.laneGrace).takeIf { lanes.workerLane() == null }) ?: return false
-        run(job)
+        val owner = workerId
+        val job = repository.claimOne(owner, type, payloadJson, timeProvider.now(), lanes.workerLane(), timeProvider.now().minus(properties.laneGrace).takeIf { lanes.workerLane() == null }) ?: return false
+        run(job, owner)
         return true
     }
 
@@ -283,16 +284,18 @@ class JobQueueWorker(
     private fun claimAndRun(now: java.time.Instant): Int {
         // 아는 종류만 집는다 — 모르는 종류(배포 중 새 버전이 넣은 잡)는 시도도 쓰지 않고 남아, 그 종류를 아는 워커가 집는다
         val lane = lanes.workerLane()
-        val jobs = repository.claim(workerId, properties.batchSize, now, handlerByType.keys, lane, now.minus(properties.laneGrace).takeIf { lane == null })
+        // 도는 중에 stop → start 하면 workerId 가 바뀐다 - 집을 때의 id 로 끝까지 임대를 갱신 · 종료한다
+        val owner = workerId
+        val jobs = repository.claim(owner, properties.batchSize, now, handlerByType.keys, lane, now.minus(properties.laneGrace).takeIf { lane == null })
         var handled = 0
         jobs.forEach { job ->
             if (stopping) { // 종료 중 - 아직 안 돈 잡은 시도를 쓰지 않고 돌려준다 (스테일 복구 10분을 기다리지 않게). 돌린 수에는 세지 않는다
-                if (!repository.giveBack(job.id, workerId, job.attempts, timeProvider.now())) logLostLease(job)
+                if (!repository.giveBack(job.id, owner, job.attempts, timeProvider.now())) logLostLease(job)
                 return@forEach
             }
             handled++
             // 차례가 온 잡의 임대를 새로 잡는다 — 못 잡으면 앞 잡이 오래 걸려 그 사이 복구되어 남에게 넘어갔다. 돌리지 않는다
-            if (repository.renew(job.id, workerId, job.attempts, timeProvider.now())) run(job)
+            if (repository.renew(job.id, owner, job.attempts, timeProvider.now())) run(job, owner)
             else log.warn("Job {} ({}) was reclaimed by another worker before its turn, skipped", job.id, job.type)
         }
         return handled
@@ -317,12 +320,12 @@ class JobQueueWorker(
     }
 
     /** 돌리는 동안 넣은 쪽의 문맥(traceId 등)과 jobId · jobKind 를 MDC 에 둔다 — 로그 한 줄로 요청에서 작업까지 이어진다. 끝나면 원래대로 */
-    private fun run(job: Job) {
+    private fun run(job: Job, owner: String) {
         propagator.restore(job.logContext).use {
             MDC.put("jobId", job.id.toString())
             MDC.put("jobKind", job.type)
             try {
-                runHandler(job)
+                runHandler(job, owner)
             } finally {
                 MDC.remove("jobId")
                 MDC.remove("jobKind")
@@ -330,29 +333,29 @@ class JobQueueWorker(
         }
     }
 
-    private fun runHandler(job: Job) {
+    private fun runHandler(job: Job, owner: String) {
         // claim 이 아는 종류만 집으므로 처리기는 항상 있다
         val handler = handlerByType.getValue(job.type)
         try {
             handler.handle(job)
-            if (!repository.markDone(job.id, workerId, job.attempts, timeProvider.now())) logLostLease(job)
+            if (!repository.markDone(job.id, owner, job.attempts, timeProvider.now())) logLostLease(job)
         } catch (ex: PermanentJobFailureException) {
-            if (repository.markDead(job.id, workerId, job.attempts, describe(ex), timeProvider.now())) notifyDead(job, describe(ex)) else logLostLease(job)
+            if (repository.markDead(job.id, owner, job.attempts, describe(ex), timeProvider.now())) notifyDead(job, describe(ex)) else logLostLease(job)
             log.warn("Job {} ({}) failed permanently: {}", job.id, job.type, ex.message)
         } catch (ex: Exception) {
             val now = timeProvider.now()
             if (stopping) { // 종료 중 끊겼다 - 잡의 잘못이 아니니 시도를 쓰지 않고 돌려준다
                 Thread.interrupted() // 끊긴 표시가 남아 있으면 이어지는 DB 호출이 깨진다
-                if (!repository.giveBack(job.id, workerId, job.attempts, now)) logLostLease(job)
+                if (!repository.giveBack(job.id, owner, job.attempts, now)) logLostLease(job)
                 log.info("Job {} ({}) interrupted by shutdown, given back: {}", job.id, job.type, ex.javaClass.simpleName)
                 return
             }
             if (job.attempts >= job.maxAttempts) {
-                if (repository.markDead(job.id, workerId, job.attempts, describe(ex), now)) notifyDead(job, describe(ex)) else logLostLease(job)
+                if (repository.markDead(job.id, owner, job.attempts, describe(ex), now)) notifyDead(job, describe(ex)) else logLostLease(job)
                 log.error("Job {} ({}) dead after {} attempts", job.id, job.type, job.attempts, ex)
             } else {
                 val next = now.plus(properties.backoff.delayAfter(job.attempts))
-                if (!repository.markRetry(job.id, workerId, job.attempts, next, describe(ex), now)) logLostLease(job)
+                if (!repository.markRetry(job.id, owner, job.attempts, next, describe(ex), now)) logLostLease(job)
                 log.warn("Job {} ({}) failed (attempt {}/{}), retry at {}: {}", job.id, job.type, job.attempts, job.maxAttempts, next, ex.message)
             }
         }
