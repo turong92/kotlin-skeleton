@@ -123,6 +123,8 @@ class ModuleDocumentationTest {
             buildList {
                 (code(rows["마이그레이션"]) + code(rows["테스트"])).filter { '/' in it }.forEach { path ->
                     if (!repoRoot.resolve(path).exists()) add("$module: 없는 경로 $path")
+                    // 찍을 때 다른 모듈 · 샘플 앱은 지워질 수 있다 — 여기(소스 레포)에서는 있어도 찍은 프로젝트에서 깨진다
+                    if (!path.startsWith("modules/$module/")) add("$module: 자기 모듈 밖 경로 $path (백틱 없이 말로 적는다)")
                 }
                 if (migrationFiles > 0 && rows["마이그레이션"]?.startsWith("없음") == true) add("$module: 마이그레이션이 있는데 '없음'")
                 if (migrationFiles == 0 && rows["마이그레이션"]?.startsWith("없음") != true) add("$module: 마이그레이션이 없는데 적었다")

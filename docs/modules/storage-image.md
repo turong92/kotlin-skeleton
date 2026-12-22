@@ -35,6 +35,6 @@
 | 교체 지점 | `UploadImages`, `ImageRenderer`, `ImageHeaderInspector` |
 | 마이그레이션 | 없음 (`storage-image-jdbc` 가 가진다) |
 | 프론트 짝 | `@skeleton/storage` |
-| 테스트 | `modules/storage-image/src/test` (엔진을 쓰는 시험은 `modules/storage-image-imageio/src/test`) |
+| 테스트 | `modules/storage-image/src/test` (엔진을 쓰는 시험은 `storage-image-imageio` 모듈에 있다) |
 
 [모듈 색인](README.md) · [최소 구성 가이드](../minimal-composition.md)

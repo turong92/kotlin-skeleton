@@ -20,7 +20,7 @@
 | 교체 지점 | `PasswordLoginService`, `PasswordLoginController` |
 | 마이그레이션 | 없음 |
 | 프론트 짝 | `@skeleton/auth` |
-| 테스트 | `modules/auth-password/src/test`, 진짜 한도 · 기록과 이은 조합은 `apps/sample/src/test` 의 `PasswordLoginHooksIntegrationTest` |
+| 테스트 | `modules/auth-password/src/test`, 진짜 한도 · 기록과 이은 조합은 샘플 앱의 `PasswordLoginHooksIntegrationTest` |
 
 [auth](auth.md) · [account-password](account-password.md)
 
