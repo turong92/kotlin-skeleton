@@ -54,6 +54,7 @@ class PointWalletDbTest {
     @BeforeTest
     fun clean() {
         PointDb.now = Instant.parse("2026-10-28T03:00:00.123456Z")
+        jdbc.update("delete from point_reservations", emptyMap<String, Any>())   // 잡아 둔 양이 다음 시험의 상한 계산에 남지 않게
         jdbc.update("delete from point_spend_allocations", emptyMap<String, Any>())
         jdbc.update("delete from point_restore_links", emptyMap<String, Any>())
         jdbc.update("delete from point_operation_attempts", emptyMap<String, Any>())
