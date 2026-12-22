@@ -47,6 +47,7 @@ class AccountController(
     private val clientIps: ClientIps = ClientIps(),
 ) {
     @Operation(summary = "My profile, roles and sign-in methods")
+    @WithoutReadOnlyGet // 프로필 이미지의 줄이 없으면 만든다
     @GetMapping("/me")
     fun me(authentication: Authentication?): DataResponse<MeView> = Response.ok(profile.me(callers.require(authentication).accountId))
 

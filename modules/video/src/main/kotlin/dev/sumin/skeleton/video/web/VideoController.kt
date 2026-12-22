@@ -3,6 +3,7 @@ package dev.sumin.skeleton.video.web
 import dev.sumin.skeleton.common.DataResponse
 import dev.sumin.skeleton.common.ListResponse
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.video.PlaybackGrant
 import dev.sumin.skeleton.video.TrackStatus
 import dev.sumin.skeleton.video.Video
@@ -92,6 +93,7 @@ class VideoController(private val uploads: VideoUploads, private val library: Vi
         Response.ok(uploads.partUrls(VideoCallers.account(authentication), id, body.numbers).map { VideoPartUrl(it.partNumber, it.method, it.url.toString(), it.headers) })
 
     @Operation(summary = "The parts the store already holds - upload only the missing ones after a reload", description = "404 VIDEO.NOT_FOUND for an upload that is gone or already finished - start over")
+    @WithoutReadOnlyGet // 올리기의 갱신 시각을 고친다
     @GetMapping("/{id}/parts")
     fun uploadedParts(@PathVariable id: String, authentication: Authentication?): ListResponse<UploadedPartView> =
         Response.ok(uploads.uploadedParts(VideoCallers.account(authentication), id).map { UploadedPartView(it.partNumber, it.eTag, it.sizeBytes) })

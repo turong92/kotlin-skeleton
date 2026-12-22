@@ -32,6 +32,10 @@ class WritingGetMarkTest {
             "review/src/main/kotlin/dev/sumin/skeleton/review/web/ReviewController.kt" to """@GetMapping("/{id}/photos/{index}")""",
             "account/src/main/kotlin/dev/sumin/skeleton/account/web/AccountController.kt" to """@GetMapping("/me/avatar")""",
             "author-profile/src/main/kotlin/dev/sumin/skeleton/authorprofile/web/AuthorProfileController.kt" to """@GetMapping("/{id}/avatar")""",
+            "video/src/main/kotlin/dev/sumin/skeleton/video/web/VideoController.kt" to """@GetMapping("/{id}/parts")""",
+            "author-profile/src/main/kotlin/dev/sumin/skeleton/authorprofile/web/AuthorProfileAdminController.kt" to """@GetMapping("/{id}")""",
+            "author-profile/src/main/kotlin/dev/sumin/skeleton/authorprofile/web/AuthorProfileAdminController.kt" to """@GetMapping""",
+            "account/src/main/kotlin/dev/sumin/skeleton/account/web/AccountController.kt" to """@GetMapping("/me")""",
         )
     }
 }

@@ -7,6 +7,7 @@ import dev.sumin.skeleton.authorprofile.AuthorProfile
 import dev.sumin.skeleton.authorprofile.AuthorProfilePermissions
 import dev.sumin.skeleton.common.DataResponse
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.common.openapi.ApiEnvelopeType
 import dev.sumin.skeleton.common.openapi.ApiResponseEnvelope
 import io.swagger.v3.oas.annotations.Operation
@@ -52,6 +53,7 @@ class AuthorProfileAdminController(private val callers: AccountCallers, private 
         description = "403 for anyone without the author-profile.read permission (a MODERATOR too), 404 AUTHOR_PROFILE.NOT_FOUND for an unknown profile id. Every successful call is audited as AUTHOR_LINK_VIEWED.",
     )
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminAuthorLinksResponse::class)
+    @WithoutReadOnlyGet // 조회마다 감사 기록을 남긴다
     @GetMapping("/{id}")
     fun byProfile(authentication: Authentication?, @PathVariable id: String): DataResponse<AdminAuthorLinksResponse> =
         Response.ok(lookup.byProfile(callers.requirePermission(authentication, AuthorProfilePermissions.READ).accountId, id).toResponse())
@@ -61,6 +63,7 @@ class AuthorProfileAdminController(private val callers: AccountCallers, private 
         description = "404 AUTHOR_PROFILE.NOT_FOUND for an unknown account id (not audited). Every successful call is audited as AUTHOR_LINK_VIEWED.",
     )
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminAuthorLinksResponse::class)
+    @WithoutReadOnlyGet // 조회마다 감사 기록을 남긴다
     @GetMapping
     fun byAccount(authentication: Authentication?, @RequestParam accountId: String): DataResponse<AdminAuthorLinksResponse> =
         Response.ok(lookup.byAccount(callers.requirePermission(authentication, AuthorProfilePermissions.READ).accountId, accountId).toResponse())
