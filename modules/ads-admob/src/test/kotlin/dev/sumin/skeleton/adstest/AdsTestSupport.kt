@@ -33,7 +33,8 @@ fun newEcKeyPair(): KeyPair = KeyPairGenerator.getInstance("EC").apply { initial
 /** 구글이 하는 대로 서명한 콜백 쿼리: 서명 대상은 `signature` 앞까지의 쿼리 문자열 그대로, 서명은 DER · URL-safe base64, 끝에 `key_id` */
 fun signedQuery(params: List<Pair<String, String>>, keyId: String, key: KeyPair): String {
     val message = params.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, Charsets.UTF_8)}" }
-    val signature = Signature.getInstance("SHA256withECDSA").apply { initSign(key.private); update(message.toByteArray(Charsets.UTF_8)) }.sign()
+    val signed = params.joinToString("&") { (k, v) -> "$k=$v" }   // 구글은 인코딩하기 전 글자에 서명한다
+    val signature = Signature.getInstance("SHA256withECDSA").apply { initSign(key.private); update(signed.toByteArray(Charsets.UTF_8)) }.sign()
     return "$message&signature=${Base64.getUrlEncoder().withoutPadding().encodeToString(signature)}&key_id=$keyId"
 }
 

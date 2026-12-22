@@ -165,4 +165,31 @@ class AdmobSsvWebTest {
 
         call(signedQuery(callback(), "1", googleKey)).andExpect(status().isServiceUnavailable)
     }
+
+    @Test
+    fun `a real probe captured from the AdMob console, with a Korean reward name, passes google's own key`() {
+        // 콘솔 「URL 확인」 호출 원문과 그때의 구글 공개키(3335741209) — 구글은 퍼센트 디코딩한 글자에 서명한다
+        val der = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+nzvoGqvDeB9+SzE6igTl7TyK4JBbglwir9oTcQta8NuG26ZpZFxt+F2NDk7asTE6/2Yc8i1ATcGIqtuS5hv0Q=="
+        val key = java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(der)))
+        source.keys = mapOf("3335741209" to key)
+
+        call(
+            "ad_network=5450213213286189855&ad_unit=1234567890&reward_amount=1&reward_item=%EC%9D%B4%EC%9A%A9%EA%B6%8C&timestamp=1797909487652&transaction_id=123456789" +
+                "&signature=MEQCIDA7wDppf4Q22-NdeKvtKfULM8i2x9xFX5LzXxAxXJkvAiB3oiIyF3zyfP6_tY5Qgx20ozJqBfdxi5bCYTXly3vQng&key_id=3335741209",
+        ).andExpect(status().isOk)
+
+        assertEquals(0, wallet.entries.size)
+    }
+
+    @Test
+    fun `re-encoding separators cannot swap the signed amount for one smuggled in user_id`() {
+        val signed = signedQuery(callback(user = "acc_1&reward_amount=999", amount = "1"), "1", googleKey)
+        // 진짜 reward_amount 를 앞 칸의 값 속으로 숨기고, user_id 에 넣어 둔 가짜를 칸으로 꺼낸다 — 풀면 같은 글자라 서명은 맞는다
+        val forged = signed.replace("&reward_amount=1&", "%26reward_amount%3D1&").replace("acc_1%26reward_amount%3D999", "acc_1&reward_amount=999")
+
+        call(signed).andExpect(status().isBadRequest)
+        call(forged).andExpect(status().isBadRequest)
+
+        assertEquals(0, wallet.entries.size)
+    }
 }

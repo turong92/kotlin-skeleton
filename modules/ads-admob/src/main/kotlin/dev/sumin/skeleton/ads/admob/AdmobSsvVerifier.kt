@@ -9,8 +9,8 @@ import java.util.Base64
 data class AdmobReward(val userId: String, val amount: Long, val transactionId: String)
 
 /**
- * AdMob SSV 콜백 확인. 서명 대상은 받은 쿼리 문자열을 고치지 않고 `&signature=` 앞까지(UTF-8)이고, 서명은 ECDSA-SHA256(DER, URL-safe base64),
- * 쿼리 끝은 `signature` · `key_id` 순서다. 서명이 맞아도 [AdmobProperties.adUnits] 에 없는 광고 단위면 거절한다.
+ * AdMob SSV 콜백 확인. 서명 대상은 쿼리 문자열의 `&signature=` 앞까지를 **퍼센트 디코딩한** 글자(UTF-8)이고(콘솔의 실제 호출로 확인 — 한글 `reward_item` 은 받은 그대로면 서명이 안 맞는다), 서명은 ECDSA-SHA256(DER, URL-safe base64),
+ * 쿼리 끝은 `signature` · `key_id` 순서다. 값도 서명된 그 글자에서만 읽는다 — 받은 쿼리를 따로 나누면 `&` 를 `%26` 으로 바꿔 진짜 칸을 숨기고 사용자가 넣은 칸을 읽히게 할 수 있다. 서명이 맞아도 [AdmobProperties.adUnits] 에 없는 광고 단위면 거절한다.
  * 거절 사유는 코드만 [AdmobRejectedException] 에 담는다(값은 싣지 않는다).
  */
 class AdmobSsvVerifier(private val keys: AdmobVerifierKeys, private val properties: AdmobProperties) {
@@ -24,7 +24,11 @@ class AdmobSsvVerifier(private val keys: AdmobVerifierKeys, private val properti
         val query = rawQuery.orEmpty()
         val cut = query.lastIndexOf(SIGNATURE_MARK)
         if (cut < 0) throw AdmobRejectedException("NO_SIGNATURE")
-        val message = query.substring(0, cut)
+        val message = try {
+            URLDecoder.decode(query.substring(0, cut).replace("+", "%2B"), Charsets.UTF_8)   // `+` 는 공백이 아니라 글자 그대로다(URI 디코딩)
+        } catch (e: IllegalArgumentException) {
+            throw AdmobRejectedException("BAD_SIGNATURE")
+        }
         val tail = query.substring(cut + 1).split('&')
         if (tail.size != 2 || !tail[0].startsWith("signature=") || !tail[1].startsWith("key_id=")) throw AdmobRejectedException("BAD_TAIL")
         val signature = try {
@@ -60,8 +64,7 @@ class AdmobSsvVerifier(private val keys: AdmobVerifierKeys, private val properti
         for (pair in message.split('&')) {
             val eq = pair.indexOf('=')
             if (eq < 0) continue
-            val name = URLDecoder.decode(pair.substring(0, eq), Charsets.UTF_8)
-            if (params.put(name, URLDecoder.decode(pair.substring(eq + 1), Charsets.UTF_8)) != null) throw AdmobRejectedException("DUPLICATE_PARAM")
+            if (params.put(pair.substring(0, eq), pair.substring(eq + 1)) != null) throw AdmobRejectedException("DUPLICATE_PARAM")
         }
         return params
     }
