@@ -33,6 +33,18 @@ class WebRewardServiceTest {
     }
 
     @Test
+    fun `a holding limit reached between open and grant is BALANCE_LIMIT, not the retry-later REWARD_UNAVAILABLE`() {
+        val s = service()
+        val session = s.open("a1", "unlock", "ip1")
+        clock.advance(Duration.ofSeconds(8))
+        issuer.full = true
+        issuer.failure = IllegalStateException("holding limit")
+
+        assertEquals(WebRewardedErrorCode.BALANCE_LIMIT, code { s.grant("a1", session.id) })
+        assertNull(store.sessions.getValue(session.id).grantedAt)
+    }
+
+    @Test
     fun `a grant before min-elapsed is TOO_EARLY and keeps the session open - 7 seconds later the same session pays`() {
         val s = service()
         val session = s.open("a1", "unlock", "ip1")

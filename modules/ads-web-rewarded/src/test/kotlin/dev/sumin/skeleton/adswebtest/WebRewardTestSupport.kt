@@ -46,7 +46,7 @@ class RecordingIssuer(override val type: String = "point") : RewardIssuer {
     var failure: RuntimeException? = null
     var full = false
 
-    override fun isFull(accountId: String) = full
+    override fun isFull(accountId: String, params: Map<String, String>) = full
 
     override fun validate(params: Map<String, String>) {
         require(params["amount"]?.toLongOrNull()?.let { it > 0 } == true) { "amount is required" }

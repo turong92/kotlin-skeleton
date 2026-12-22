@@ -44,6 +44,7 @@ class AdmobDailyLimitWebTest {
     @BeforeTest
     fun reset() {
         wallet.entries.clear()
+        wallet.holdingFull = false
         source.keys = mapOf("1" to googleKey.public)
         time.now = Instant.parse("2026-11-09T00:00:00Z").plus(Duration.ofMinutes(5))
     }
@@ -57,6 +58,15 @@ class AdmobDailyLimitWebTest {
         ad("t3").andExpect(status().isOk)
 
         assertEquals(listOf("t1", "t2"), wallet.entries.map { it.sourceRef })
+    }
+
+    @Test
+    fun `an ad reward is credited as a reward, so a full account gets 200 and nothing`() {
+        wallet.holdingFull = true
+
+        ad("t1").andExpect(status().isOk)
+
+        assertEquals(0, wallet.entries.size)
     }
 
     @Test

@@ -52,14 +52,16 @@ class PointRewardIssuerTest {
     }
 
     @Test
-    fun `isFull is true only when a balance limit exists and the balance has reached it`() {
-        assertEquals(false, issuer.isFull("a1"), "상한이 없으면 가득 찰 수 없다")
-        wallet.balanceLimit = 2
-        issuer.issue(grant("g1", "amount" to "1"))
-        assertEquals(false, issuer.isFull("a1"))
-        issuer.issue(grant("g2", "amount" to "1"))
-        assertEquals(true, issuer.isFull("a1"))
-        assertEquals(false, issuer.isFull("a2"), "다른 계정은 따로")
+    fun `isFull is true when the balance plus the amount about to be given would pass the limit`() {
+        val one = mapOf("amount" to "1")
+        assertEquals(false, issuer.isFull("a1", mapOf("amount" to "1000")), "상한이 없으면 가득 찰 수 없다")
+        wallet.balanceLimit = 10
+        issuer.issue(grant("g1", "amount" to "8"))
+        assertEquals(false, issuer.isFull("a1", mapOf("amount" to "2")), "딱 상한까지는 준다")
+        assertEquals(true, issuer.isFull("a1", mapOf("amount" to "3")), "광고를 본 뒤에 거절될 양은 미리 가득이다")
+        issuer.issue(grant("g2", "amount" to "2"))
+        assertEquals(true, issuer.isFull("a1", one))
+        assertEquals(false, issuer.isFull("a2", one), "다른 계정은 따로")
     }
 
     @Test

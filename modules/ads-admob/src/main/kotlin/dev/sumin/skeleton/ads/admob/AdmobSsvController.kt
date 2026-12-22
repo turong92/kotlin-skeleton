@@ -44,12 +44,10 @@ class AdmobSsvController(
         val now = time.now()
         val expiresAt = properties.expiresInDays?.let { now.plus(it, ChronoUnit.DAYS) }
         try {
-            val limit = properties.limitAt()
-            // 이미 있으면 null — 그대로 200. 상한은 원장이 같은 잠금 안에서 지킨다(동시 콜백도 못 넘긴다)
-            if (limit == null) wallet.earn(reward.userId, reward.amount, expiresAt, SOURCE_TYPE, reward.transactionId)
-            else wallet.earnWithin(reward.userId, reward.amount, expiresAt, SOURCE_TYPE, reward.transactionId, limit)
+            // 광고 보상이라 보유 상한도 건다. 이미 있으면 null — 그대로 200. 상한은 원장이 같은 잠금 안에서 지킨다(동시 콜백도 못 넘긴다)
+            wallet.earnReward(reward.userId, reward.amount, expiresAt, SOURCE_TYPE, reward.transactionId, properties.limitAt())
         } catch (e: PointEarnLimitException) {
-            log.info("AdMob SSV callback not credited: daily limit reached")   // 200 — 보내도 소용없는 콜백을 구글이 다시 보내지 않게
+            log.info("AdMob SSV callback not credited: daily or holding limit reached")   // 200 — 보내도 소용없는 콜백을 구글이 다시 보내지 않게
         } catch (e: ApplicationException) {
             throw e
         } catch (e: DataAccessException) {

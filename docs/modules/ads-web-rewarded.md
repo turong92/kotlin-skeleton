@@ -4,7 +4,7 @@
 
 로그인한 호출자만(익명 401). 응답 봉투는 레포 표준(`{ value, meta }`).
 
-- `POST /api/v1/ads/web-rewarded/sessions` `{ "purpose": "unlock-episode" }` — 광고를 띄우기 **전에** 부른다. 200 `{ sessionId("wrs_…"), purpose, expiresAt }`. 오늘 상한이 이미 찼으면 409 `ADS_WEB_REWARDED.DAILY_LIMIT`(광고를 띄우지 않는다). `reward-type` 의 지급기가 가득 찼다고 답하면(`point` 의 `balance-limit`) 409 `ADS_WEB_REWARDED.BALANCE_LIMIT`. `purpose` 는 `^[a-z0-9][a-z0-9._-]{0,63}$`, 아니면 400.
+- `POST /api/v1/ads/web-rewarded/sessions` `{ "purpose": "unlock-episode" }` — 광고를 띄우기 **전에** 부른다. 200 `{ sessionId("wrs_…"), purpose, expiresAt }`. 오늘 상한이 이미 찼으면 409 `ADS_WEB_REWARDED.DAILY_LIMIT`(광고를 띄우지 않는다). `reward-type` 의 지급기가 이번 보상을 더 줄 수 없다고 답하면(`point`: 가진 양 + 보상량 > `balance-limit`) 409 `ADS_WEB_REWARDED.BALANCE_LIMIT` — 지급 때(`grant`) 상한에 걸려도 503 이 아니라 같은 409 다. `purpose` 는 `^[a-z0-9][a-z0-9._-]{0,63}$`, 아니면 400.
 - `POST /api/v1/ads/web-rewarded/sessions/{sessionId}/grant` — 브라우저에서 granted 가 온 뒤 부른다. 200 `{ sessionId, purpose, grantedAt, reward: {type, ref}|null, token|null, tokenExpiresAt|null }`. `reward-type` 을 정했으면 `reward` 만, 아니면 `token`(1회용 — 원문은 이 응답 한 번뿐, 저장은 SHA-256 해시) 과 `tokenExpiresAt` 만 차 있다. 에러: 404 `SESSION_NOT_FOUND`(없음 · 남의 세션) · 409 `SESSION_USED` · 409 `SESSION_EXPIRED` · 409 `TOO_EARLY`(세션은 열린 채) · 409 `DAILY_LIMIT` · 503 `REWARD_UNAVAILABLE`(지급기 · DB 오류 — 전부 되돌아가 세션은 열린 채, 카운터는 그대로, 다시 부르면 된다).
 
 보상 요청은 한 트랜잭션 안에서 세션을 주인 조건으로 잠그고 → 이미 보상했는지 → 만료 → 최소 경과(`min-elapsed`) → 상한(원자적으로 「max 미만일 때만 +1」) → 세션을 보상됨으로 → 지급기(또는 토큰) 순서로 본다. 같은 세션의 동시 요청은 한 번만 지급되고, 상한 직전의 동시 요청은 하나만 통과한다. **상한 단위는 보상 횟수**(포인트 합이 아니다)이고 「하루」는 `day-zone` 의 자정이다(`platform` 의 `DayWindow`). 앱(AdMob)의 상한과 합산하지 않는다 — 따로 센다.

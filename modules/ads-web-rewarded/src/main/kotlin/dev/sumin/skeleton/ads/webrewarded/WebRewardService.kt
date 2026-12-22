@@ -41,7 +41,7 @@ class WebRewardService(
     /** 세션을 연다 — 상한이 이미 찼으면 광고를 띄우기 전에 [WebRewardedErrorCode.DAILY_LIMIT] (읽기만 한다. 진짜 상한은 [grant] 에서 센다) */
     fun open(accountId: String, purpose: String, clientKey: String): WebRewardSession {
         // 이미 가득이면 광고를 띄우기 전에 거절한다
-        if (properties.rewardType != null && issuer?.isFull(accountId) == true) throw WebRewardedException(WebRewardedErrorCode.BALANCE_LIMIT)
+        if (properties.rewardType != null && issuer?.isFull(accountId, properties.rewardParams) == true) throw WebRewardedException(WebRewardedErrorCode.BALANCE_LIMIT)
         val now = time.now()
         val day = DayWindow.containing(now, zone).from
         val full = (properties.accountDailyLimit?.let { store.grantedOn(WebRewardScope.ACCOUNT, accountId, day) >= it } ?: false) ||
@@ -63,8 +63,9 @@ class WebRewardService(
         } catch (e: DataAccessException) {
             throw WebRewardedException(WebRewardedErrorCode.REWARD_UNAVAILABLE, e)
         } catch (e: RuntimeException) {
-            // 지급기가 던졌다 — 트랜잭션은 이미 되돌아갔다(세션은 열린 채, 카운터는 그대로)
-            throw WebRewardedException(WebRewardedErrorCode.REWARD_UNAVAILABLE, e)
+            // 지급기가 던졌다 — 트랜잭션은 이미 되돌아갔다(세션은 열린 채, 카운터는 그대로). 가득 차서면 다시 해도 같으니 503 이 아니다
+            val full = properties.rewardType != null && runCatching { issuer!!.isFull(accountId, properties.rewardParams) }.getOrDefault(false)
+            throw WebRewardedException(if (full) WebRewardedErrorCode.BALANCE_LIMIT else WebRewardedErrorCode.REWARD_UNAVAILABLE, e)
         }
         return when (outcome) {
             is WebRewardedErrorCode -> throw WebRewardedException(outcome)

@@ -26,7 +26,7 @@
 
 ## 앱이 바꾸는 곳
 
-- **보유 상한(선택, `skeleton.point.balance-limit`, 기본 없음, 1 이상)**: 가진 양(쓸 수 있는 잔액 + 잡아 둔 양)에 이번 적립을 더해 넘는 `earn` · `earnWithin` 은 통째로 거절한다(`PointEarnLimitException`, 409 `POINT.EARN_LIMIT`, 아무것도 안 바뀜). 운영자 조정 · 사용 취소(환원) · 잡아 두기 풀기는 막지 않는다. **모든 `earn` 에 걸리므로 구매한 포인트 지급에도 걸린다** — 파는 앱은 결제 전에 막는다. 보상 지급(`reward`)이 걸리면 일반 실패로 재시도한다. 웹 보상형 광고는 가득 찬 계정의 세션을 열기 전에 거절한다(`RewardIssuer.isFull`).
+- **보유 상한(선택, `skeleton.point.balance-limit`, 기본 없음, 1 이상)**: **무료 적립(보상)에만** 건다 — 가진 양(쓸 수 있는 잔액 + 잡아 둔 양)에 이번 적립을 더해 넘는 `earnReward(accountId, amount, expiresAt, sourceType, sourceRef, limit?)` 은 통째로 거절한다(`PointEarnLimitException`, 409 `POINT.EARN_LIMIT`, 아무것도 안 바뀜). 보상 지급(`reward` · `point` 지급기)과 AdMob · 웹 보상형 광고가 이것을 쓴다. 구매 지급(`earn` · `earnWithin` · `PointOperations.earn`) · 운영자 조정 · 사용 취소(환원) · 잡아 두기 풀기는 상한을 안 본다(돈을 받고 거절하지 않게) — 앱의 광고 · 이벤트 적립은 `earnReward` 를 부른다. 보상 지급(`reward`)이 걸리면 일반 실패로 재시도한다. 웹 보상형 광고는 이번 보상까지 더하면 넘는 계정의 세션을 열기 전에 거절한다(`RewardIssuer.isFull`).
 
 - **기간 안 적립 상한**: `PointWallet.earnWithin(accountId, amount, expiresAt, sourceType, sourceRef) { now -> PointEarnLimit(max, from, to) }` — `earn` 인데 같은 계정 · 같은 `sourceType` 의 적립(`EARN`) 합이 `[from, to)` 에서 `max` 를 넘게 되면(넘기는 양은 쪼개지 않고 통째로) 409 `POINT.EARN_LIMIT`(`PointEarnLimitException`)로 거절하고 아무것도 바뀌지 않는다. 합계는 원장이 계정 잠금 안에서 세므로 동시 적립도 못 넘긴다 — **활성 트랜잭션 밖에서만**: 안에서 부르면 `IllegalStateException`(합류하면 MySQL 반복 읽기에서 낡은 스냅샷 합계로 상한이 샐 수 있다). 기간 경계(시간대)는 부르는 쪽이 정하고, 기간은 지갑이 적립에 쓰는 시각을 받아 만든다. 이미 있는 키의 되풀이는 상한과 무관하게 `null`. `earnedIn(accountId, sourceType, from, to)` 는 그 기간의 적립 합(남은 양을 보일 때). 상한을 안 주면(`earn`) 상한이 없다.
 

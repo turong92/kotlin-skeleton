@@ -68,6 +68,12 @@ class FakeKeySource : AdmobKeySource {
 class RecordingWallet : PointWallet {
     val entries = CopyOnWriteArrayList<PointEntry>()
     var failing = false
+    var holdingFull = false
+
+    override fun earnReward(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String, limit: ((Instant) -> PointEarnLimit)?): PointEntry? {
+        if (holdingFull) throw PointEarnLimitException()
+        return if (limit == null) earn(accountId, amount, expiresAt, sourceType, sourceRef) else earnWithin(accountId, amount, expiresAt, sourceType, sourceRef, limit)
+    }
 
     override fun earn(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String): PointEntry? {
         if (failing) throw org.springframework.dao.QueryTimeoutException("db down")

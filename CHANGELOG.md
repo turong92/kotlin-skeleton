@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### point · ads-web-rewarded — 포인트 보유 상한 (2026-12-22)
 
-- `skeleton.point.balance-limit`(기본 없음). 넘는 적립은 `POINT.EARN_LIMIT` 로 통째로 거절, 웹 보상형 광고는 세션을 열기 전에 409 `ADS_WEB_REWARDED.BALANCE_LIMIT`. `RewardIssuer.isFull`(기본 false), `PointWallet.balanceLimit` 추가. `PointStore.earn` 에 `balanceLimit` 인자가 늘었다 — 직접 구현한 저장소는 고쳐야 한다. 다른 앱에서 검증.
+- `skeleton.point.balance-limit`(기본 없음)은 **무료 적립(보상)에만** 건다. 새 `PointWallet.earnReward(…, limit?)` 가 상한을 넘기면 `POINT.EARN_LIMIT` 로 통째로 거절한다(`point` 지급기 · AdMob SSV 가 쓴다). `earn` · `earnWithin` · `PointOperations.earn` · 운영자 조정은 상한을 안 본다. `PointWallet` 을 직접 구현했으면 `earnReward` 를 더한다. 웹 보상형 광고는 가진 양 + 보상량이 상한을 넘으면 세션을 열기 전에(지급 때 걸려도) 409 `ADS_WEB_REWARDED.BALANCE_LIMIT`. `RewardIssuer.isFull(accountId, params)`(기본 false), `PointWallet.balanceLimit` 추가. `PointStore.earn` 에 `balanceLimit` 인자가 늘었다 — 직접 구현한 저장소는 고쳐야 한다. 다른 앱에서 검증.
 
 ### ads-admob — 콘솔 「URL 확인」 시험 호출은 200 (2026-12-22)
 

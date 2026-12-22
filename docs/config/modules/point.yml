@@ -1,7 +1,7 @@
 # point — 포인트 원장(적립 · 소멸 임박 순 차감 · 소멸 · 운영자 조정). 저장소는 point-jdbc.
 skeleton:
   point:
-    # balance-limit: 1000   # 계정 보유 상한. 비우면(기본) 상한 없음 — 넘는 적립은 EARN_LIMIT 로 거절된다
+    # balance-limit: 1000   # 무료 적립(보상)의 계정 보유 상한. 비우면(기본) 상한 없음 — 넘는 보상은 EARN_LIMIT 로 거절, 구매 지급 · 운영자 조정은 안 막는다
     admin:
       enabled: false   # true 면 /api/v1/admin/points 를 연다 (꺼짐 → 404). 쓰려면 권한 point.manage 가 있어야 한다
     http:

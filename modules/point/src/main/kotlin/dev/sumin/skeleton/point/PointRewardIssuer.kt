@@ -16,8 +16,8 @@ import java.util.Locale
 class PointRewardIssuer(private val wallet: PointWallet, private val time: TimeProvider) : RewardIssuer {
     override val type: String = TYPE
 
-    override fun isFull(accountId: String): Boolean =
-        wallet.balanceLimit?.let { limit -> wallet.balance(accountId).let { it.balance + it.held } >= limit } ?: false
+    override fun isFull(accountId: String, params: Map<String, String>): Boolean =
+        wallet.balanceLimit?.let { limit -> wallet.balance(accountId).let { it.balance + it.held } + amountOf(params) > limit } ?: false
 
     override fun validate(params: Map<String, String>) {
         amountOf(params)
@@ -29,7 +29,7 @@ class PointRewardIssuer(private val wallet: PointWallet, private val time: TimeP
             throw RewardPermanentFailure("Bad point reward settings: ${e.message}", e)   // 설정이 틀리면 다시 해도 같다
         }
         val expiresAt = expiresInDaysOf(grant.params)?.let { time.now().plus(it, ChronoUnit.DAYS) }
-        val entry = wallet.earn(grant.accountId, amount, expiresAt, StorePointWallet.GRANT_SOURCE, grant.id)
+        val entry = wallet.earnReward(grant.accountId, amount, expiresAt, StorePointWallet.GRANT_SOURCE, grant.id)
             ?: wallet.entryOf(StorePointWallet.GRANT_SOURCE, grant.id)
             ?: error("a granted point entry must exist")
         return IssuedReward(entry.id)

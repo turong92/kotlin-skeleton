@@ -38,6 +38,9 @@ class FakeWallet : PointWallet {
 
     override fun earnWithin(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String, limit: (Instant) -> dev.sumin.skeleton.point.PointEarnLimit): PointEntry? = error("not used")
 
+    override fun earnReward(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String, limit: ((Instant) -> dev.sumin.skeleton.point.PointEarnLimit)?): PointEntry? =
+        earn(accountId, amount, expiresAt, sourceType, sourceRef)
+
     override fun earnedIn(accountId: String, sourceType: String, from: Instant, to: Instant): Long = error("not used")
 
     override fun spend(accountId: String, amount: Long, sourceType: String, sourceRef: String): PointEntry = error("not used")

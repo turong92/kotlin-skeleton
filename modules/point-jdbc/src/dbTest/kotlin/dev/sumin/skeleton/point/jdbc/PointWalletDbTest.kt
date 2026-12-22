@@ -546,17 +546,17 @@ class PointWalletDbTest {
         assertFailsWith<Exception> { jdbc.update("update point_balances set balance = -1 where account_id = 'a1'", emptyMap<String, Any>()) }
     }
 
-    // ---- 보유 상한(balanceLimit) — 적립(earn · earnWithin)만 막는다. 운영자 조정 · 사용 취소는 안 막는다
+    // ---- 보유 상한(balanceLimit) — 무료 적립(earnReward)만 막는다. 구매 지급(earn) · 운영자 조정 · 사용 취소는 안 막는다
 
     private val capped: PointWallet = StorePointWallet(PointDb.store, PointDb.time, balanceLimit = 3, holdTimeout = Duration.ofMinutes(30))
 
     @Test
-    fun `an earn that would exceed the balance limit writes nothing, while a repeat of an earned key stays a repeat`() {
-        assertNotNull(capped.earn("a1", 3, null, "GRANT", "g1"))
+    fun `a reward that would exceed the balance limit writes nothing, while a repeat of an earned key stays a repeat`() {
+        assertNotNull(capped.earnReward("a1", 3, null, "GRANT", "g1"))
 
-        assertFailsWith<dev.sumin.skeleton.point.PointEarnLimitException> { capped.earn("a1", 1, null, "GRANT", "g2") }
-        assertFailsWith<dev.sumin.skeleton.point.PointEarnLimitException> { capped.earnWithin("a1", 1, null, "AD", "t1", cap(100)) }
-        assertNull(capped.earn("a1", 3, null, "GRANT", "g1"))
+        assertFailsWith<dev.sumin.skeleton.point.PointEarnLimitException> { capped.earnReward("a1", 1, null, "GRANT", "g2") }
+        assertFailsWith<dev.sumin.skeleton.point.PointEarnLimitException> { capped.earnReward("a1", 1, null, "AD", "t1", cap(100)) }
+        assertNull(capped.earnReward("a1", 3, null, "GRANT", "g1"))
         assertEquals(1, entryCount("a1"))
 
         capped.adjust("a1", 5, "support", null, "op1")
@@ -564,12 +564,21 @@ class PointWalletDbTest {
     }
 
     @Test
-    fun `held points still count as owned, and concurrent earns cannot pass the limit`() {
-        capped.earn("a1", 3, null, "GRANT", "g1")
-        capped.reserve("a1", 3, "JOB", "j1")
-        assertFailsWith<dev.sumin.skeleton.point.PointEarnLimitException> { capped.earn("a1", 1, null, "GRANT", "g2") }
+    fun `a purchase grant through earn or earnWithin is never refused by the balance limit`() {
+        capped.earnReward("a1", 3, null, "GRANT", "g1")
 
-        race(8) { runCatching { capped.earn("a2", 1, null, "GRANT", "c$it") } }
+        assertNotNull(capped.earn("a1", 100, null, "ORDER", "o1"))
+        assertNotNull(capped.earnWithin("a1", 1, null, "ORDER_CAPPED", "o2", cap(100)))
+        assertEquals(104, capped.balance("a1").balance)
+    }
+
+    @Test
+    fun `held points still count as owned, and concurrent earns cannot pass the limit`() {
+        capped.earnReward("a1", 3, null, "GRANT", "g1")
+        capped.reserve("a1", 3, "JOB", "j1")
+        assertFailsWith<dev.sumin.skeleton.point.PointEarnLimitException> { capped.earnReward("a1", 1, null, "GRANT", "g2") }
+
+        race(8) { runCatching { capped.earnReward("a2", 1, null, "GRANT", "c$it") } }
         assertEquals(3, capped.balance("a2").balance)
     }
 

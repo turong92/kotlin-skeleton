@@ -10,7 +10,7 @@ import java.time.Instant
  * 적립 · 차감은 `(sourceType, sourceRef)` 로 멱등이다: 같은 지급 건 · 같은 주문을 두 번 처리해도 한 번만 반영된다. 같은 키에 **다른 요청**(적립 ↔ 차감, 다른 금액)이 오면 거절한다 - [PointSourceConflictException].
  */
 interface PointWallet {
-    /** 가질 수 있는 상한 — 없으면 null. 가진 양에 더해 넘는 [earn] · [earnWithin] 은 [PointEarnLimitException] (아무것도 안 바뀜) */
+    /** 가질 수 있는 상한 — 없으면 null. **무료 적립([earnReward])에만** 건다. 구매 지급([earn] · [earnWithin]) · 운영자 조정은 안 본다(돈을 받고 거절하지 않게) */
     val balanceLimit: Long? get() = null
 
     fun balance(accountId: String): PointBalance
@@ -23,6 +23,12 @@ interface PointWallet {
      * [limit] 은 이 적립이 쓰는 시각(지갑의 now)을 받아 기간을 정한다. **활성 트랜잭션 안에서 부르면 [IllegalStateException]** — 합류하면 합계가 낡은 스냅샷을 읽어 동시 적립이 상한을 넘길 수 있다
      */
     fun earnWithin(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String, limit: (Instant) -> PointEarnLimit): PointEntry?
+
+    /**
+     * 무료 적립(광고 · 이벤트 같은 보상) - [balanceLimit] 을 지키는 적립은 이것뿐이다. 가진 양에 더해 넘으면 [PointEarnLimitException](아무것도 안 바뀜).
+     * [limit] 을 주면 [earnWithin] 처럼 기간 상한도 지키고 활성 트랜잭션 안에서는 못 부른다. 멱등은 [earn] 과 같다
+     */
+    fun earnReward(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String, limit: ((Instant) -> PointEarnLimit)? = null): PointEntry?
 
     /** `[from, to)` 에 쌓은 [sourceType] 적립의 합 — 상한의 남은 양을 화면에 보일 때 */
     fun earnedIn(accountId: String, sourceType: String, from: Instant, to: Instant): Long
@@ -88,14 +94,21 @@ class StorePointWallet(
         requireAmount(amount)
         val now = time.now()
         require(expiresAt == null || expiresAt.isAfter(now)) { "expiresAt must be in the future" }
-        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now, balanceLimit = balanceLimit)
+        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now)
     }
 
     override fun earnWithin(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String, limit: (Instant) -> PointEarnLimit): PointEntry? {
         requireAmount(amount)
         val now = time.now()
         require(expiresAt == null || expiresAt.isAfter(now)) { "expiresAt must be in the future" }
-        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now, limit(now), balanceLimit)
+        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now, limit(now))
+    }
+
+    override fun earnReward(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String, limit: ((Instant) -> PointEarnLimit)?): PointEntry? {
+        requireAmount(amount)
+        val now = time.now()
+        require(expiresAt == null || expiresAt.isAfter(now)) { "expiresAt must be in the future" }
+        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now, limit?.invoke(now), balanceLimit)
     }
 
     override fun earnedIn(accountId: String, sourceType: String, from: Instant, to: Instant): Long = store.earnedIn(accountId, sourceType, from, to)
