@@ -19,7 +19,8 @@ class AdmobSsvVerifier(private val keys: AdmobVerifierKeys, private val properti
 
     private fun unitOf(value: String) = value.substringAfterLast('/')
 
-    fun verify(rawQuery: String?): AdmobReward {
+    /** null 은 콘솔의 「URL 확인」 시험 호출 — 서명은 맞지만 적립할 것이 없다. */
+    fun verify(rawQuery: String?): AdmobReward? {
         val query = rawQuery.orEmpty()
         val cut = query.lastIndexOf(SIGNATURE_MARK)
         if (cut < 0) throw AdmobRejectedException("NO_SIGNATURE")
@@ -35,6 +36,8 @@ class AdmobSsvVerifier(private val keys: AdmobVerifierKeys, private val properti
         if (!signatureMatches(message, signature, key)) throw AdmobRejectedException("BAD_SIGNATURE")
 
         val params = parse(message)
+        if (allowedUnits.isEmpty()) throw AdmobRejectedException("NO_ALLOWED_UNITS")   // 시험 호출도 설정 누락을 가리지 않는다
+        if (params["ad_unit"]?.let(::unitOf) == PROBE_AD_UNIT && params["user_id"].isNullOrBlank()) return null
         if (params["ad_unit"]?.let(::unitOf) !in allowedUnits) throw AdmobRejectedException("AD_UNIT_NOT_ALLOWED")
         val userId = params["user_id"]?.takeIf { it.isNotBlank() && it.length <= MAX_USER_ID } ?: throw AdmobRejectedException("NO_USER")
         val transactionId = params["transaction_id"]?.takeIf { it.isNotBlank() } ?: throw AdmobRejectedException("NO_TRANSACTION")
@@ -66,5 +69,6 @@ class AdmobSsvVerifier(private val keys: AdmobVerifierKeys, private val properti
     private companion object {
         const val SIGNATURE_MARK = "&signature="
         const val MAX_USER_ID = 128
+        const val PROBE_AD_UNIT = "1234567890"   // 콘솔의 「URL 확인」이 보내는 시험 단위
     }
 }

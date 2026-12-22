@@ -145,6 +145,21 @@ class AdmobSsvWebTest {
     }
 
     @Test
+    fun `the signed verify-URL probe of the console is 200 and credits nothing`() {
+        call(signedQuery(callback(unit = "1234567890", user = null, tx = "123456789"), "1", googleKey)).andExpect(status().isOk)
+
+        assertEquals(0, wallet.entries.size)
+    }
+
+    @Test
+    fun `the probe unit still needs google's signature and no user_id`() {
+        call(signedQuery(callback(unit = "1234567890", user = null), "1", newEcKeyPair())).andExpect(status().isBadRequest)
+        call(signedQuery(callback(unit = "1234567890", user = "acc_1"), "1", googleKey)).andExpect(status().isBadRequest)
+
+        assertEquals(0, wallet.entries.size)
+    }
+
+    @Test
     fun `a ledger failure is 503 so google retries`() {
         wallet.failing = true
 

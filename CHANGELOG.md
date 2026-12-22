@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ads-admob — 콘솔 「URL 확인」 시험 호출은 200 (2026-12-22)
+
+- 서명이 맞고 광고 단위가 시험 단위(`1234567890`)이며 `user_id` 가 없으면 200, 적립 없음. 서명 확인은 그대로이고 `ad-units` 가 비면 여전히 400. `AdmobSsvVerifier.verify` 의 반환이 `AdmobReward?` 가 됐다(null = 시험 호출) — 직접 부르는 코드는 고쳐야 한다. 다른 앱에서 검증.
+
 ### 배포 이미지 — `ENV LANG=C.UTF-8` (2026-12-22)
 
 - `Dockerfile` · `Dockerfile.crac` · `Dockerfile.native` 실행 단계에 넣었다. 로케일이 없으면 JVM 이 환경변수를 ASCII 로 읽어 한글 값이 U+FFFD 로 깨졌다. CRaC 이미지는 다시 구워야 반영된다. 지킴 시험 `DeployImageLocaleTest`. 다른 앱에서 검증.

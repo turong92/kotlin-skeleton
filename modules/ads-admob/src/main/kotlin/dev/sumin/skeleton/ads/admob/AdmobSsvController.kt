@@ -37,6 +37,10 @@ class AdmobSsvController(
             log.warn("AdMob SSV callback rejected: {}", e.reason)
             throw e
         }
+        if (reward == null) {
+            log.info("AdMob SSV verify-URL probe accepted (nothing credited)")
+            return Response.ok()
+        }
         val now = time.now()
         val expiresAt = properties.expiresInDays?.let { now.plus(it, ChronoUnit.DAYS) }
         try {
