@@ -1,8 +1,12 @@
 package dev.sumin.skeleton.persistence.jdbc.isolation
 
+import com.zaxxer.hikari.HikariDataSource
+import com.zaxxer.hikari.util.IsolationLevel
 import dev.sumin.skeleton.common.GlobalExceptionHandler
 import dev.sumin.skeleton.common.project.ProjectRegistry
+import java.sql.Connection
 import javax.sql.DataSource
+import org.springframework.boot.jdbc.DataSourceUnwrapper
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.config.BeanPostProcessor
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy
@@ -53,12 +57,30 @@ class DatabaseIsolationAutoConfiguration {
                 if (bean is DataSource && bean !is LazyConnectionDataSourceProxy) lazy(bean) else bean
         }
 
-        // 기본 auto-commit 을 알려 주지 않으면 프록시가 그것을 알아내려고 연결해, 기동 뒤 DB 에 한 번도 못 닿은 동안 DB 를 안 쓰는 GET 도 503 이 된다.
-        // 격리 수준은 DB 마다 달라 적지 않는다 — 처음 닿을 때 프록시가 읽어 기억한다.
+        // 기본 auto-commit 과 격리 수준을 둘 다 알려 주지 않으면 프록시가 알아내려고 연결해, 기동 뒤 DB 에 한 번도 못 닿은 동안
+        // DB 를 안 쓰는 GET 도 connectionTimeout 만큼 기다린다.
         private fun lazy(target: DataSource) = LazyConnectionDataSourceProxy().apply {
             setTargetDataSource(target)
             setDefaultAutoCommit(true)
+            defaultIsolation(target)?.let { setDefaultTransactionIsolation(it) }
             afterPropertiesSet()
+        }
+
+        /**
+         * Hikari `transaction-isolation` 설정, 없으면 url 의 DB 기본값 (서버에서 기본값을 바꿨다면 설정에 적어야 한다).
+         * 둘 다 모르면(Hikari 가 아니거나 다른 DB) 비워 둔다 — 틀린 값을 적으면 프록시가 그 격리 수준을 요청한 트랜잭션에 적용하지 않는다.
+         */
+        private fun defaultIsolation(target: DataSource): Int? {
+            val pool = DataSourceUnwrapper.unwrap(target, HikariDataSource::class.java) ?: return null
+            pool.transactionIsolation?.let { configured ->
+                return IsolationLevel.values().firstOrNull { it.name.equals(configured, true) || "${it.levelId}" == configured }?.levelId
+            }
+            val url = pool.jdbcUrl.orEmpty()
+            return when {
+                url.startsWith("jdbc:postgresql:") -> Connection.TRANSACTION_READ_COMMITTED
+                url.startsWith("jdbc:mysql:") -> Connection.TRANSACTION_REPEATABLE_READ
+                else -> null
+            }
         }
     }
 }

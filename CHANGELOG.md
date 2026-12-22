@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `skeleton.persistence-jdbc.isolation.enabled`(기본 꺼짐): DB 때문에 못 한 요청만 503 — `DATABASE.UNAVAILABLE` · `DATABASE.STATEMENT_TIMEOUT` · `DATABASE.SCHEMA_BEHIND`(PostgreSQL · MySQL SQLState), 원인 메시지는 싣지 않는다.
 - `…isolation.read-only-get`(기본 꺼짐): GET/HEAD 컨트롤러를 읽기 전용 트랜잭션 하나로. 쓰기가 있는 GET 은 `@WithoutReadOnlyGet`(platform) — 모듈의 프로필 목록 · 초대 코드 · AdMob 콜백에 붙였다.
 - 읽기 전용 GET 은 연결을 첫 SQL 에서 잡는다(`DataSource` 를 지연 연결로 감싼다). `@WithoutReadOnlyGet` 을 글 상세 · 대기실 상태 · 사진 · 첨부 · 아바타 GET 에도 붙였고, REQUEST 디스패치만 감싼다. 503 은 요청 오류 기록에 남는다.
+- 지연 연결에 격리 수준 기본값도 정한다(Hikari 설정, 없으면 PostgreSQL · MySQL url). 비워 두면 DB 에 처음 닿기 전까지 DB 를 안 쓰는 GET 도 `connectionTimeout` 을 기다렸다.
 
 ### admin-access-cloudflare — Cloudflare Access 뒤의 운영 경로 (2026-12-22)
 
