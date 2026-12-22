@@ -10,7 +10,7 @@ dependencies {
     compileOnly("org.springframework.security:spring-security-core")
 
     api(project(":modules:inquiry-read"))   // 읽기 모델 · 읽기 포트(Inquiry · InquiryAdminReader)가 이 모듈의 공개 API 에 나온다
-    api(project(":modules:platform"))   //타입(ApplicationException · TimeProvider · AccountErasureListener)이 이 모듈의 공개 API 에 나온다
+    api(project(":modules:platform"))   // 타입(ApplicationException · TimeProvider · AccountErasureListener)이 이 모듈의 공개 API 에 나온다
 
     implementation("org.springframework.boot:spring-boot-starter")
     implementation("org.springframework:spring-tx")   // 답 쓰기 · 감사 기록을 한 트랜잭션으로 묶는다 (TransactionOperations)

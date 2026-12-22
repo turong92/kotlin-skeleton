@@ -7,7 +7,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 
-    testImplementation(project(":modules:persistence-jdbc"))
+    testImplementation(project(":modules:persistence-jdbc"))   // compileOnly 는 시험 클래스패스에 실리지 않는다 — JDBC 읽기 시험이 SqlDialect 를 쓴다
     testImplementation("org.springframework:spring-jdbc")
     testImplementation("org.springframework.boot:spring-boot-test")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
