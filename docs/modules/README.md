@@ -111,6 +111,7 @@
 | `screening-jdbc` | 사전 · 횟수 · 거절 기록을 DB 에 두기 (키셋 커서 인덱스) | [screening-jdbc](screening-jdbc.md) |
 | `inquiry` | 문의 · 의견 받기 (질문 · 기능 제안 · 오류 신고 — 공개 POST · 접수 경보 · 운영자 목록 · 처리 표시) | [inquiry](inquiry.md) |
 | `inquiry-jdbc` | 문의 저장을 DB 에 두기 | [inquiry-jdbc](inquiry-jdbc.md) |
+| `inquiry-read` | 문의 읽기 부품만 (모델 · 읽기 포트 · JDBC 읽기 — 쓰기 · 마이그레이션 없음) | [inquiry-read](inquiry-read.md) |
 | `audit-jdbc` | 운영자 행동 기록을 DB 에 — 더하기만(수정 · 30일 안 삭제 불가) · 운영자 조회(기간 · 운영자 · 대상 필터, 커서) · 보관 기한(기본 없음) | [audit-jdbc](audit-jdbc.md) |
 | `auth-mfa` | 2단계 인증(TOTP) — 모든 로그인 길의 두 번째 단계 · 등록(QR) · 복구 코드 · 한도 · 재사용 방지 · 끄기(다시 인증 + 코드) | [auth-mfa](auth-mfa.md) |
 | `auth-mfa-jdbc` | 2단계 저장을 DB 에 두기 (비밀은 암호화 봉투, 복구 코드는 해시) | [auth-mfa-jdbc](auth-mfa-jdbc.md) |

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### inquiry-read — 문의 읽기 부품 분리 (2026-12-22)
+
+- 새 모듈 `inquiry-read`: 문의 모델 · `InquiryAdminReader` · JDBC 읽기를 `inquiry` · `inquiry-jdbc` 에서 옮겼다(패키지 그대로, `inquiry` 가 `api` 로 데려온다). 읽기만 하는 앱은 쓰기 쪽 자동설정 · 마이그레이션 없이 이것만 더한다. 직접 `inquiry-jdbc` 의 읽기 빈을 쓰던 앱은 바꿀 것 없음. 다른 앱에서 검증.
+
 ### admin-service-relay — 어드민이 앱 api 대신 부르기 (2026-12-22)
 
 - 새 모듈(`skeleton.admin-service-relay`, 기본 꺼짐): method · 경로 허용 목록(`RelayRoute`)과 권한, 경로 조작 차단, 크기 · 시간 상한, https 강제, 앱의 401 · 403 → 502, 쓰기 감사 기록. 받는 쪽은 `admin-service-caller`. `projects` 모드는 프로젝트가 직접 적은 값만 읽는다. 다른 앱에서 검증.

@@ -243,6 +243,7 @@ test proving a context with only that module (and its declared dependencies) boo
 | `idempotency-jdbc` | yes (replaces the in-memory store) | a `DataSource` + one `db-*` module (+ its migration `idempotency_keys`) | `scheduler` (hourly purge of expired keys; compile-only) |
 | `inquiry` | yes (in-memory store; the human check passes everything until `captcha-turnstile` or an app bean) | `inquiry-jdbc` | — |
 | `inquiry-jdbc` | yes | a `DataSource` + one `db-*` module (+ its migration `inquiries`, as above) | — |
+| `inquiry-read` | yes | to read: a `DataSource` + one `db-*` module, against a database the writing app migrated | — |
 | `audit-jdbc` | yes (replaces the do-nothing `OperatorAuditLog`; the read API `/api/v1/admin/audit-logs` is off until `skeleton.audit.admin.enabled=true`; nothing is deleted until `skeleton.audit.retention` is set) | a `DataSource` + one `db-*` module (+ its migration `operator_audit_log`; MySQL with binlog needs `log_bin_trust_function_creators=1` for its triggers) | `scheduler` (daily purge past the keep time; compile-only), `spring-security-core` (the read API) |
 | `booking` | wired only once a `BookingStore` exists (then the server API `BookingPools` · `BookingHolds`; HTTP `/api/v1/booking` for a servlet app with Spring Security; the door lets everyone in, the relay stays in this instance) | `booking-jdbc` | `scheduler` (the 1-minute expiry sweep; compile-only), `spring-security-core` (HTTP; compile-only) |
 | `booking-jdbc` | yes | a `DataSource` + one `db-*` module (+ its migration `booking`, as above) | — |

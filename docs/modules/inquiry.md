@@ -34,7 +34,7 @@
 | 항목 | 내용 |
 |---|---|
 | 의존성 한 줄 | `implementation(project(":modules:inquiry"))` |
-| 함께 오는 모듈 | `platform` |
+| 함께 오는 모듈 | `inquiry-read`, `platform` |
 | 컴파일 전용 | `alert`, `captcha-turnstile`, `scheduler` |
 | 설정 접두사 | `skeleton.inquiry` — [docs/config/modules/inquiry.yml](../config/modules/inquiry.yml) |
 | 기본 동작 | 켜짐. 저장은 인메모리, 사람 확인은 항상 통과, 서블릿 앱이면 `POST /api/v1/inquiries` 도 켜진다. 운영자 경로는 꺼짐(404). |

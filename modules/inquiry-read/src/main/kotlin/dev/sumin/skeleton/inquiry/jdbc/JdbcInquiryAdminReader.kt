@@ -3,10 +3,29 @@ package dev.sumin.skeleton.inquiry.jdbc
 import dev.sumin.skeleton.inquiry.Inquiry
 import dev.sumin.skeleton.inquiry.InquiryAdminReader
 import dev.sumin.skeleton.inquiry.InquiryFilter
+import dev.sumin.skeleton.inquiry.InquiryKind
 import dev.sumin.skeleton.inquiry.InquiryPage
+import dev.sumin.skeleton.inquiry.InquiryReply
+import dev.sumin.skeleton.inquiry.InquiryStatus
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import java.sql.ResultSet
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+
+/** `inquiries` 한 줄 → [Inquiry]. 저장소(`inquiry-jdbc`)도 같은 것을 쓴다 */
+fun ResultSet.toInquiry(dialect: SqlDialect) = Inquiry(
+    id = getLong("id"),
+    kind = InquiryKind.valueOf(getString("kind")),
+    body = getString("body"),
+    replyEmail = getString("reply_email"),
+    accountId = getString("account_id"),
+    context = getString("context"),
+    lang = getString("lang"),
+    status = InquiryStatus.valueOf(getString("status")),
+    createdAt = dialect.readInstant(this, "created_at")!!,
+    handledAt = dialect.readInstant(this, "handled_at"),
+    reply = getString("reply_body")?.let { InquiryReply(it, dialect.readInstant(this, "replied_at")!!, getString("replied_by")) },
+)
 
 /** [InquiryAdminReader] 의 JDBC 판 — select 만 한다. 읽기 전용 DB 계정으로도 돈다 */
 class JdbcInquiryAdminReader(

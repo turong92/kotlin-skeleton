@@ -141,6 +141,7 @@
 - idempotency-jdbc: 멱등 키를 DB 에 둔다 (PostgreSQL · MySQL) [멱등 키 저장소, 멱등 DB]
 - inquiry: 문의 · 의견 받기 — 로그인 없이도 보내는 한 줄 폼(질문 · 기능… [문의, 문의하기]
 - inquiry-jdbc: 문의를 DB 에 둔다 (PostgreSQL · MySQL) [문의 저장소, 문의 DB]
+- inquiry-read: 문의 읽기 부품만 — 모델 · InquiryAdminReader ·… [문의 읽기, 어드민 문의 목록]
 - job-queue-jdbc: DB 테이블 기반 재시도 작업 큐 [작업 큐, 백그라운드 작업]
 - job-queue-wake-cloudtasks: 인스턴스가 0대로 내려가는 배포에서 일감이 생길 때(커밋 뒤) [클라우드 태스크, 깨우기 예약]
 - json: JsonCodec · 임의 JSON 을 담는 JsonDocument ·… [JSON, JSON 칼럼]

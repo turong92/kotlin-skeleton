@@ -92,17 +92,3 @@ class JdbcInquiryRepository(
 
     private fun ResultSet.toInquiry() = toInquiry(dialect)
 }
-
-internal fun ResultSet.toInquiry(dialect: SqlDialect) = Inquiry(
-    id = getLong("id"),
-    kind = InquiryKind.valueOf(getString("kind")),
-    body = getString("body"),
-    replyEmail = getString("reply_email"),
-    accountId = getString("account_id"),
-    context = getString("context"),
-    lang = getString("lang"),
-    status = InquiryStatus.valueOf(getString("status")),
-    createdAt = dialect.readInstant(this, "created_at")!!,
-    handledAt = dialect.readInstant(this, "handled_at"),
-    reply = getString("reply_body")?.let { InquiryReply(it, dialect.readInstant(this, "replied_at")!!, getString("replied_by")) },
-)

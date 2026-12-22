@@ -36,7 +36,7 @@ class InMemoryInquiryRepository : InquiryRepository {
     }
 
     override fun deleteHandledBefore(cutoff: Instant): Int {
-        val doomed = rows.values.filter { it.status == InquiryStatus.DONE && it.handledAt != null && it.handledAt.isBefore(cutoff) }
+        val doomed = rows.values.filter { it.status == InquiryStatus.DONE && it.handledAt?.isBefore(cutoff) == true }
         return doomed.count { rows.remove(it.id, it) }
     }
 

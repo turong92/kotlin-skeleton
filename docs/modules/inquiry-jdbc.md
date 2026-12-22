@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 의존성 한 줄 | `implementation(project(":modules:inquiry-jdbc"))` |
-| 함께 오는 모듈 | `inquiry`, `persistence-jdbc`, `platform` |
+| 함께 오는 모듈 | `inquiry`, `inquiry-read`, `persistence-jdbc`, `platform` |
 | 컴파일 전용 | 없음 |
 | 설정 접두사 | 없음 |
 | 기본 동작 | 켜짐. `DataSource` 가 있으면 인메모리 저장소 대신 JDBC 저장소가 선다. |

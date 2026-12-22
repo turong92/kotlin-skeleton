@@ -2385,7 +2385,7 @@
       "summary": "문의 · 의견 받기 — 로그인 없이도 보내는 한 줄 폼(질문 · 기능 제안 · 오류 신고 · 기타). 값 검사 → 한도(IP · 계정별) → 사람 확인 → 저장 → 접수 경보, 로그인한 호출은 계정이 붙고 사람 확인을 건너뛴다. captcha-turnstile · alert 가 있으면 자동으로 잇고, 운영자 목록 · 처리 표시는 켜서 쓴다(권한 inquiry.read · inquiry.handle).",
       "starter": false,
       "newProjectFlag": "--modules inquiry",
-      "autoIncludes": ["scheduler"],
+      "autoIncludes": ["inquiry-read", "scheduler"],
       "needs": {
         "requires": [],
         "oneOf": [],
@@ -2424,7 +2424,7 @@
       "summary": "문의를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나 `inquiries`, 처리 표시는 한 문장 갱신, 탈퇴하면 계정 연결만 끊고 본문은 남는다.",
       "starter": false,
       "newProjectFlag": "--modules inquiry-jdbc",
-      "autoIncludes": ["inquiry", "scheduler"],
+      "autoIncludes": ["inquiry", "inquiry-read", "scheduler"],
       "needs": {
         "requires": [],
         "oneOf": [],
@@ -2443,6 +2443,32 @@
       "keywords": {
         "ko": ["문의 저장소", "문의 DB"],
         "en": ["inquiry storage", "inquiry repository"]
+      }
+    },
+    {
+      "id": "inquiry-read",
+      "kind": "module",
+      "module": "inquiry-read",
+      "path": "modules/inquiry-read",
+      "status": "experimental",
+      "summary": "문의 읽기 부품만 — 모델 · InquiryAdminReader · JDBC 읽기. 통합 어드민이 앱 DB 를 직접 읽을 때 쓰며 쓰기 쪽 자동설정 · 마이그레이션이 따라오지 않는다.",
+      "starter": false,
+      "newProjectFlag": "--modules inquiry-read",
+      "autoIncludes": [],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": null,
+      "basePaths": [],
+      "secrets": [],
+      "docs": ["docs/modules/inquiry-read.md"],
+      "frontend": null,
+      "notFor": ["문의를 받거나 저장 · 답하는 것은 inquiry · inquiry-jdbc"],
+      "keywords": {
+        "ko": ["문의 읽기", "어드민 문의 목록"],
+        "en": ["inquiry reader", "read only inquiry"]
       }
     },
     {
@@ -5221,6 +5247,7 @@
         "idempotency-jdbc",
         "inquiry",
         "inquiry-jdbc",
+        "inquiry-read",
         "json",
         "notification",
         "notification-broadcast",
@@ -5376,6 +5403,7 @@
         "idempotency-jdbc",
         "inquiry",
         "inquiry-jdbc",
+        "inquiry-read",
         "job-queue-wake-cloudtasks",
         "json",
         "moderation",
