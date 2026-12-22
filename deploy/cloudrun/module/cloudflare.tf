@@ -36,7 +36,7 @@ resource "cloudflare_dns_record" "web" {
   zone_id = var.cloudflare_zone_id
   name    = var.app.domain
   type    = "CNAME"
-  content = "${cloudflare_pages_project.web.name}.pages.dev"
+  content = cloudflare_pages_project.web.subdomain # 이름을 남이 이미 쓰면 pages.dev 하위 도메인에 접미사가 붙는다
   proxied = true
   ttl     = 1
 }

@@ -138,3 +138,13 @@ run "github_variables_has_all_ten_keys" {
     error_message = "이미지 저장소 경로"
   }
 }
+
+run "web_cname_follows_the_pages_subdomain" {
+  command = apply
+
+  # 모의 공급자가 subdomain 을 아무 값으로 채운다 — 이름에서 조립하면 어긋난다
+  assert {
+    condition     = cloudflare_dns_record.web.content == cloudflare_pages_project.web.subdomain
+    error_message = "이름이 남에게 쓰이면 pages.dev 하위 도메인에 접미사가 붙는다 — 프로젝트의 subdomain 을 가리킨다"
+  }
+}
