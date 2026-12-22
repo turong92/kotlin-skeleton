@@ -47,8 +47,8 @@ Cloud Run 앞단이 앱에 닿기 전에 내는 503(연결 부족 · 인스턴�
 기본은 꺼짐. `terraform.tfvars` 에 `access_allowed_emails`(운영자 메일)와 `access_team_domain`(`<팀>.cloudflareaccess.com`)을 주면 Access 애플리케이션이 **`domain` 호스트 전체**(화면 · API)를 잠근다 — 일반 사용자가 쓰는 앱에는 켜지 않는다.
 
 - **선언**: `app.yaml` 의 `secrets` 와 `operator_only` 에 `<ENV_PREFIX>_ADMIN_ACCESS_AUD` · `_TEAM_DOMAIN` · `_ALLOWED_EMAILS` 를 더한다(없으면 `apply` 가 거절). 판은 terraform 이 넣는다.
-- **앱**: [`admin-access-cloudflare`](../../docs/modules/admin-access-cloudflare.md) 모듈을 붙이고 세 비밀을 `skeleton.admin-access.*` 에 잇는다. Cloudflare 만 믿지 않고 앱이 `Cf-Access-Jwt-Assertion` 을 직접 검증해서 `*.run.app` 직통 요청은 통하지 않는다.
-- **주의**: 업타임 체크(`cloudrun.monitoring`)처럼 로그인 없이 호스트를 부르는 것은 Access 에 막힌다. Zero Trust 팀(로그인 방법 포함)은 Cloudflare 대시보드에서 먼저 만들고, API 토큰에 Access(Apps and Policies) 편집 권한이 있어야 한다.
+- **앱**: [`admin-access-cloudflare`](../../docs/modules/admin-access-cloudflare.md) 모듈을 붙이고 세 비밀을 `skeleton.admin-access.*` 에 잇는다. Cloudflare 만 믿지 않고 앱이 `Cf-Access-Jwt-Assertion` 을 직접 검증한다. `*.run.app` 직통 요청은 헤더가 없으면 앱의 평소 인증으로 가고, 위조 헤더는 통하지 않는다.
+- **주의**: 업타임 체크(`cloudrun.monitoring`)처럼 로그인 없이 호스트를 부르는 것은 Access 에 막힌다. 경보 중계 `<domain>/_alert-relay` 만은 감시를 켠 경우 그 경로용 bypass 애플리케이션을 함께 만든다(인증은 중계 Worker 의 Basic 토큰). Zero Trust 팀(로그인 방법 포함)은 Cloudflare 대시보드에서 먼저 만들고, API 토큰에 Access(Apps and Policies) 편집 권한이 있어야 한다.
 
 ## 시험 (실계정 없이)
 

@@ -91,3 +91,47 @@ run "on_without_a_team_domain_is_refused" {
 
   expect_failures = [cloudflare_zero_trust_access_application.admin]
 }
+
+run "on_with_monitoring_opens_only_the_alert_relay_path" {
+  command = apply
+
+  variables {
+    access_team_domain    = "acme.cloudflareaccess.com"
+    access_allowed_emails = ["owner@example.com"]
+    discord_webhook_url   = "https://discord.example.com/api/webhooks/1/abc"
+    app = merge(yamldecode(file("tests/fixtures/app-monitoring.yaml")), {
+      secrets = concat(yamldecode(file("tests/fixtures/app-monitoring.yaml")).secrets, [
+        "ACME_ADMIN_ACCESS_AUD", "ACME_ADMIN_ACCESS_TEAM_DOMAIN", "ACME_ADMIN_ACCESS_ALLOWED_EMAILS",
+      ])
+      operator_only = concat(yamldecode(file("tests/fixtures/app-monitoring.yaml")).operator_only, [
+        "ACME_ADMIN_ACCESS_AUD", "ACME_ADMIN_ACCESS_TEAM_DOMAIN", "ACME_ADMIN_ACCESS_ALLOWED_EMAILS",
+      ])
+    })
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_access_application.alert_relay[0].domain == "acme.example.com/_alert-relay"
+    error_message = "bypass 는 경보 중계 경로에만 — Monitoring 웹훅은 Access 로그인을 못 한다(중계 Worker 가 Basic 토큰을 검사한다)"
+  }
+  assert {
+    condition = (
+      cloudflare_zero_trust_access_policy.alert_relay[0].decision == "bypass"
+      && cloudflare_zero_trust_access_application.alert_relay[0].policies[0].id == cloudflare_zero_trust_access_policy.alert_relay[0].id
+    )
+    error_message = "중계 경로 애플리케이션은 bypass 정책 하나만 쓴다"
+  }
+}
+
+run "monitoring_without_access_needs_no_bypass" {
+  command = plan
+
+  variables {
+    discord_webhook_url = "https://discord.example.com/api/webhooks/1/abc"
+    app                 = yamldecode(file("tests/fixtures/app-monitoring.yaml"))
+  }
+
+  assert {
+    condition     = length(cloudflare_zero_trust_access_application.alert_relay) == 0 && length(cloudflare_zero_trust_access_policy.alert_relay) == 0
+    error_message = "Access 가 꺼져 있으면 bypass 도 만들지 않는다"
+  }
+}

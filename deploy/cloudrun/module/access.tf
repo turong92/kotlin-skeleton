@@ -37,10 +37,33 @@ resource "cloudflare_zero_trust_access_application" "admin" {
       error_message = "access_allowed_emails 를 주면 access_team_domain(<팀>.cloudflareaccess.com)도 있어야 한다."
     }
     precondition {
-      condition     = length(setsubtract(local.access_secret_names, local.operator_only)) == 0
+      condition     = length(setsubtract(local.access_secret_names, setintersection(toset(local.declared_secrets), local.operator_only))) == 0
       error_message = "Access 를 켜면 app.yaml 의 secrets 와 operator_only 에 ${join(" · ", local.access_secret_names)} 가 있어야 한다."
     }
   }
+}
+
+# 경보 중계(monitoring.tf)는 같은 호스트의 경로인데 Monitoring 웹훅은 Access 로그인을 못 한다 — 그 경로만 연다. 인증은 중계 Worker 의 Basic 토큰 검사가 맡는다.
+resource "cloudflare_zero_trust_access_policy" "alert_relay" {
+  count      = local.access_on && local.has_monitoring ? 1 : 0
+  account_id = var.cloudflare_account_id
+  name       = "${local.name} alert relay bypass"
+  decision   = "bypass"
+
+  include = [{ everyone = {} }]
+}
+
+resource "cloudflare_zero_trust_access_application" "alert_relay" {
+  count      = local.access_on && local.has_monitoring ? 1 : 0
+  account_id = var.cloudflare_account_id
+  name       = "${local.name} (${var.app.domain}${local.relay_path})"
+  type       = "self_hosted"
+  domain     = "${var.app.domain}${local.relay_path}"
+
+  policies = [{
+    id         = cloudflare_zero_trust_access_policy.alert_relay[0].id
+    precedence = 1
+  }]
 }
 
 resource "google_secret_manager_secret_version" "access" {
