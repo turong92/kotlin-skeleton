@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### captcha-turnstile — 연결 끊김은 한 번 다시, `idempotency_key` (2026-12-22)
+
+- 연결 풀의 낡은 연결이 끊긴 것(IOException)은 새 연결로 한 번 더 부른다. 두 시도가 같은 `idempotency_key` 를 실어 첫 시도가 토큰을 이미 소비했어도 같은 답이 온다. 타임아웃 값 · 결과 모양은 그대로. 다른 앱에서 검증.
+
 ### job-queue-jdbc · booking — CRaC 복원 뒤 인스턴스 id 를 새로 정한다 (2026-12-22)
 
 - 체크포인트에 굳은 값을 복원한 인스턴스들이 함께 썼다: 일꾼은 같은 `locked_by` 로 서로의 임대를 자기 것으로 알았고, 자리 사건 중계는 남의 메시지를 자기 것으로 버렸다. 두 곳 모두 `start()`(복원 뒤 스프링이 다시 부른다)마다 새로 정한다. `skeleton.job-queue.worker-id` 를 직접 정했으면 그대로. `RedisBookingSeatRelay` 생성자의 `instanceId: String` 은 `newInstanceId: () -> String` 이 됐다. 다른 앱에서 검증.

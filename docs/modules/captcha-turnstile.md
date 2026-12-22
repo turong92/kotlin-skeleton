@@ -11,7 +11,7 @@ Cloudflare Turnstile 토큰을 서버에서 검증하는 `TurnstileVerifier` 를
 | 함께 오는 모듈 | `platform` |
 | 컴파일 전용 | 없음 |
 | 설정 접두사 | `skeleton.captcha-turnstile` — [docs/config/modules/captcha-turnstile.yml](../config/modules/captcha-turnstile.yml) |
-| 기본 동작 | 꺼짐. `enabled=true` 와 `secret-key` 로 켠다. |
+| 기본 동작 | 꺼짐. `enabled=true` 와 `secret-key` 로 켠다. 연결이 끊긴 검증 호출은 같은 `idempotency_key` 로 한 번 다시 부른다. |
 | 부팅에 필요한 것 | 없음. 켤 때 Turnstile secret 과 인터넷이 필요하다. |
 | 교체 지점 | `TurnstileVerifier` |
 | 마이그레이션 | 없음 |
