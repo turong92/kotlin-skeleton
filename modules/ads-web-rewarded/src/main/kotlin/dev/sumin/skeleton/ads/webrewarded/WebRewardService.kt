@@ -40,6 +40,8 @@ class WebRewardService(
 
     /** 세션을 연다 — 상한이 이미 찼으면 광고를 띄우기 전에 [WebRewardedErrorCode.DAILY_LIMIT] (읽기만 한다. 진짜 상한은 [grant] 에서 센다) */
     fun open(accountId: String, purpose: String, clientKey: String): WebRewardSession {
+        // 이미 가득이면 광고를 띄우기 전에 거절한다
+        if (properties.rewardType != null && issuer?.isFull(accountId) == true) throw WebRewardedException(WebRewardedErrorCode.BALANCE_LIMIT)
         val now = time.now()
         val day = DayWindow.containing(now, zone).from
         val full = (properties.accountDailyLimit?.let { store.grantedOn(WebRewardScope.ACCOUNT, accountId, day) >= it } ?: false) ||

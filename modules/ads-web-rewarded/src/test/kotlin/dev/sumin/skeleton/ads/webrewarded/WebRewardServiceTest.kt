@@ -24,6 +24,15 @@ class WebRewardServiceTest {
     private fun code(block: () -> Unit) = assertFailsWith<WebRewardedException> { block() }.errorCode
 
     @Test
+    fun `when the issuer says the account is full, opening a session is BALANCE_LIMIT before any ad is shown`() {
+        issuer.full = true
+
+        assertEquals(WebRewardedErrorCode.BALANCE_LIMIT, code { service().open("a1", "unlock", "ip1") })
+        assertEquals(0, store.sessions.size)
+        assertNotNull(service(WebRewardedProperties()).open("a1", "unlock", "ip1"), "토큰 모드는 지급기를 보지 않는다")
+    }
+
+    @Test
     fun `a grant before min-elapsed is TOO_EARLY and keeps the session open - 7 seconds later the same session pays`() {
         val s = service()
         val session = s.open("a1", "unlock", "ip1")

@@ -10,6 +10,9 @@ interface RewardIssuer {
     /** 보상 종류 이름 (`coupon` · `point` …). 앱 안에서 하나 */
     val type: String
 
+    /** 이 계정에게 지금 더 줄 수 없는 상태인가(읽기만) — 광고처럼 「보여 주고 나서 거절」하면 안 되는 호출자가 미리 본다. 기본은 아니오 */
+    fun isFull(accountId: String): Boolean = false
+
     /** 이벤트 설정을 저장하기 전에 [params] 가 이 종류로 줄 수 있는 모양인지 본다. 아니면 [IllegalArgumentException] */
     fun validate(params: Map<String, String>)
 

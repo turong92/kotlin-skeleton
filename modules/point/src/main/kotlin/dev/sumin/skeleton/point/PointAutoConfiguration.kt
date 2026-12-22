@@ -32,7 +32,7 @@ class PointAutoConfiguration {
     @ConditionalOnBean(PointStore::class)
     @ConditionalOnMissingBean
     fun pointWallet(store: PointStore, time: TimeProvider, properties: PointProperties): PointWallet =
-        StorePointWallet(store, time, holdTimeout = properties.reservations.takeIf { it.enabled }?.holdTimeout)
+        StorePointWallet(store, time, holdTimeout = properties.reservations.takeIf { it.enabled }?.holdTimeout, balanceLimit = properties.balanceLimit)
 
     @Bean
     @ConditionalOnBean(PointWallet::class)

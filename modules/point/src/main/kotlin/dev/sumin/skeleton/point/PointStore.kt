@@ -23,6 +23,8 @@ interface PointStore {
         reason: String?,
         now: Instant,
         limit: PointEarnLimit? = null,
+        /** 있으면 같은 잠금 안에서 `가진 양(쓸 수 있는 잔액 + 잡아 둔 양) + amount` 가 넘을 때 [PointEarnLimitException] */
+        balanceLimit: Long? = null,
     ): PointEntry?
 
     /** `[from, to)` 에 쌓은 이 종류(`sourceType`)의 적립(`EARN`) 합 */

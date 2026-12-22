@@ -11,6 +11,7 @@ enum class WebRewardedErrorCode(
     override val title: String,
 ) : ErrorCode {
     DAILY_LIMIT("ADS_WEB_REWARDED.DAILY_LIMIT", HttpStatus.CONFLICT, "Daily reward limit reached"),
+    BALANCE_LIMIT("ADS_WEB_REWARDED.BALANCE_LIMIT", HttpStatus.CONFLICT, "Reward holding limit reached"),
     SESSION_NOT_FOUND("ADS_WEB_REWARDED.SESSION_NOT_FOUND", HttpStatus.NOT_FOUND, "No such ad session"),
     SESSION_USED("ADS_WEB_REWARDED.SESSION_USED", HttpStatus.CONFLICT, "Ad session already rewarded"),
     SESSION_EXPIRED("ADS_WEB_REWARDED.SESSION_EXPIRED", HttpStatus.CONFLICT, "Ad session expired"),

@@ -10,6 +10,9 @@ import java.time.Instant
  * 적립 · 차감은 `(sourceType, sourceRef)` 로 멱등이다: 같은 지급 건 · 같은 주문을 두 번 처리해도 한 번만 반영된다. 같은 키에 **다른 요청**(적립 ↔ 차감, 다른 금액)이 오면 거절한다 - [PointSourceConflictException].
  */
 interface PointWallet {
+    /** 가질 수 있는 상한 — 없으면 null. 가진 양에 더해 넘는 [earn] · [earnWithin] 은 [PointEarnLimitException] (아무것도 안 바뀜) */
+    val balanceLimit: Long? get() = null
+
     fun balance(accountId: String): PointBalance
 
     /** 같은 `(sourceType, sourceRef)` 가 이미 있으면 null(같은 금액일 때만 - 금액이 다르거나 차감이 쓴 키면 [PointSourceConflictException]) */
@@ -74,6 +77,7 @@ class StorePointWallet(
     private val ids: SortableIds = SortableIds.system,
     /** 잡아 두기를 켰을 때만 - 비어 있으면 [reserve] 는 거절한다. 설정 `skeleton.point.reservations` */
     private val holdTimeout: Duration? = null,
+    override val balanceLimit: Long? = null,
 ) : PointWallet {
     override fun balance(accountId: String): PointBalance {
         val now = time.now()
@@ -84,14 +88,14 @@ class StorePointWallet(
         requireAmount(amount)
         val now = time.now()
         require(expiresAt == null || expiresAt.isAfter(now)) { "expiresAt must be in the future" }
-        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now)
+        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now, balanceLimit = balanceLimit)
     }
 
     override fun earnWithin(accountId: String, amount: Long, expiresAt: Instant?, sourceType: String, sourceRef: String, limit: (Instant) -> PointEarnLimit): PointEntry? {
         requireAmount(amount)
         val now = time.now()
         require(expiresAt == null || expiresAt.isAfter(now)) { "expiresAt must be in the future" }
-        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now, limit(now))
+        return store.earn(accountId, amount, expiresAt, PointEntryKind.EARN, sourceType, sourceRef, null, now, limit(now), balanceLimit)
     }
 
     override fun earnedIn(accountId: String, sourceType: String, from: Instant, to: Instant): Long = store.earnedIn(accountId, sourceType, from, to)

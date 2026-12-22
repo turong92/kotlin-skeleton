@@ -44,6 +44,9 @@ class MutableClock(var now: Instant = Instant.parse("2026-11-18T03:00:00Z")) : T
 class RecordingIssuer(override val type: String = "point") : RewardIssuer {
     val issued = mutableListOf<RewardGrantView>()
     var failure: RuntimeException? = null
+    var full = false
+
+    override fun isFull(accountId: String) = full
 
     override fun validate(params: Map<String, String>) {
         require(params["amount"]?.toLongOrNull()?.let { it > 0 } == true) { "amount is required" }

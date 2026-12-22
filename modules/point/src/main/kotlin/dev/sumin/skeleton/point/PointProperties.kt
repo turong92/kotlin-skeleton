@@ -9,7 +9,13 @@ data class PointProperties(
     val http: Http = Http(),
     val operations: Operations = Operations(),
     val reservations: Reservations = Reservations(),
+    /** 계정이 가질 수 있는 포인트 상한. 없으면(기본) 상한 없음. 가진 양(쓸 수 있는 잔액 + 잡아 둔 양)에 이 적립을 더해 넘는 `earn` · `earnWithin` 은 통째로 거절한다([PointEarnLimitException]). 운영자 조정 · 사용 취소(환원)는 막지 않는다 */
+    val balanceLimit: Long? = null,
 ) {
+    init {
+        require(balanceLimit == null || balanceLimit >= 1) { "skeleton.point.balance-limit must be at least 1 (leave it out for no limit)" }
+    }
+
     /** 잡아 두기(`PointWallet.reserve`) - 기본 꺼짐. 켜면 잡은 채 버려진 건을 풀 주기 작업이 돌 길(`scheduler` 모듈이거나 요청 구동 모드)이 있어야 한다 */
     data class Reservations(
         val enabled: Boolean = false,

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### point · ads-web-rewarded — 포인트 보유 상한 (2026-12-22)
+
+- `skeleton.point.balance-limit`(기본 없음). 넘는 적립은 `POINT.EARN_LIMIT` 로 통째로 거절, 웹 보상형 광고는 세션을 열기 전에 409 `ADS_WEB_REWARDED.BALANCE_LIMIT`. `RewardIssuer.isFull`(기본 false), `PointWallet.balanceLimit` 추가. `PointStore.earn` 에 `balanceLimit` 인자가 늘었다 — 직접 구현한 저장소는 고쳐야 한다. 다른 앱에서 검증.
+
 ### ads-admob — 콘솔 「URL 확인」 시험 호출은 200 (2026-12-22)
 
 - 서명이 맞고 광고 단위가 시험 단위(`1234567890`)이며 `user_id` 가 없으면 200, 적립 없음. 서명 확인은 그대로이고 `ad-units` 가 비면 여전히 400. `AdmobSsvVerifier.verify` 의 반환이 `AdmobReward?` 가 됐다(null = 시험 호출) — 직접 부르는 코드는 고쳐야 한다. 다른 앱에서 검증.

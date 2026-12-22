@@ -16,6 +16,9 @@ import java.util.Locale
 class PointRewardIssuer(private val wallet: PointWallet, private val time: TimeProvider) : RewardIssuer {
     override val type: String = TYPE
 
+    override fun isFull(accountId: String): Boolean =
+        wallet.balanceLimit?.let { limit -> wallet.balance(accountId).let { it.balance + it.held } >= limit } ?: false
+
     override fun validate(params: Map<String, String>) {
         amountOf(params)
         expiresInDaysOf(params)

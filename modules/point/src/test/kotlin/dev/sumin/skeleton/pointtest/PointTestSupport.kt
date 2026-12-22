@@ -26,6 +26,7 @@ fun operator(id: String, vararg roles: String) = TestingAuthenticationToken(id, 
 class FakeWallet : PointWallet {
     val entries = CopyOnWriteArrayList<PointEntry>()
     private var counter = 0
+    override var balanceLimit: Long? = null
 
     private fun add(account: String, delta: Long, kind: PointEntryKind, reason: String?, expiresAt: Instant?, source: String, ref: String) =
         PointEntry("pt_${++counter}", account, delta, kind, 0, expiresAt, source, ref, reason, Instant.parse("2026-10-28T00:00:00Z").plusSeconds(counter.toLong())).also { entries += it }
