@@ -2,6 +2,7 @@ package dev.sumin.skeleton.captcha.turnstile
 
 import com.fasterxml.jackson.annotation.JsonProperty
 import dev.sumin.skeleton.common.http.ExternalHttpClient
+import dev.sumin.skeleton.common.http.ExternalHttpTimeoutException
 import java.time.Duration
 import java.util.UUID
 import org.slf4j.LoggerFactory
@@ -54,9 +55,12 @@ class TurnstileVerifier(
             call(properties, form) ?: return TurnstileVerification.failed("internal-error")
         } catch (ex: Exception) {
             // 연결 풀의 낡은 연결이 끊긴 것(Connection reset)은 사용자 잘못도 Cloudflare 판정도 아니다 — 새 연결로 한 번만 다시 해 본다
-            val again = if (isConnectionDrop(ex)) {
+            // 타임아웃은 연결 타임아웃(원인이 IOException)도 다시 하지 않는다 — 이미 다 기다렸고, 한 번 더 하면 요청이 두 배로 묶인다
+            val again = if (ex !is ExternalHttpTimeoutException && isConnectionDrop(ex)) {
                 log.info("Turnstile siteverify connection dropped, retrying once: {}", ex.message)
-                runCatching { call(properties, form) }.getOrNull()
+                runCatching { call(properties, form) }
+                    .onFailure { log.warn("Turnstile siteverify retry failed: {}", it.message) }
+                    .getOrNull()
             } else null
             if (again == null) {
                 log.warn("Turnstile siteverify call failed: {}", ex.message)

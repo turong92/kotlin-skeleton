@@ -1,11 +1,18 @@
 package dev.sumin.skeleton.captcha.turnstile
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import dev.sumin.skeleton.common.http.ExternalHttpClient
 import dev.sumin.skeleton.common.http.ExternalHttpRequestSpec
+import dev.sumin.skeleton.common.http.ExternalHttpTimeoutException
+import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import reactor.core.publisher.Mono
 
 class TurnstileVerifierTest {
@@ -67,5 +74,29 @@ class TurnstileVerifierTest {
         val alwaysReset = FakeHttp { _ -> throw java.io.UncheckedIOException(java.io.IOException("Connection reset")) }
         assertEquals(listOf("internal-error"), TurnstileVerifier(alwaysReset, props).verify("tok").errorCodes)
         assertEquals(2, alwaysReset.calls)
+    }
+
+    @Test
+    fun `연결 타임아웃은 원인이 IOException 이어도 다시 부르지 않는다`() {
+        val timedOut = FakeHttp { _ ->
+            throw ExternalHttpTimeoutException("turnstile", "POST", URI.create(props.siteverifyUrl), java.net.ConnectException("connection timed out"))
+        }
+        assertEquals(listOf("internal-error"), TurnstileVerifier(timedOut, props).verify("tok").errorCodes)
+        assertEquals(1, timedOut.calls)
+    }
+
+    @Test
+    fun `다시 부른 것도 실패하면 두 번째 예외도 로그에 남긴다`() {
+        val http = FakeHttp { throw java.io.UncheckedIOException(java.io.IOException(if (it == 1) "first-reset" else "second-refused")) }
+        val logger = LoggerFactory.getLogger(TurnstileVerifier::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            TurnstileVerifier(http, props).verify("tok")
+        } finally {
+            logger.detachAppender(appender)
+        }
+        val warnings = appender.list.filter { it.level == Level.WARN }.joinToString("\n") { it.formattedMessage }
+        assertTrue("first-reset" in warnings && "second-refused" in warnings, warnings)
     }
 }
