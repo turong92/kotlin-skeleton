@@ -9,7 +9,7 @@ data class PointProperties(
     val http: Http = Http(),
     val operations: Operations = Operations(),
     val reservations: Reservations = Reservations(),
-    /** 계정이 가질 수 있는 포인트 상한. 없으면(기본) 상한 없음. 가진 양(쓸 수 있는 잔액 + 잡아 둔 양)에 이 적립을 더해 넘는 `earn` · `earnWithin` 은 통째로 거절한다([PointEarnLimitException]). 운영자 조정 · 사용 취소(환원)는 막지 않는다 */
+    /** 계정이 가질 수 있는 포인트 상한. 없으면(기본) 상한 없음. 가진 양(쓸 수 있는 잔액 + 잡아 둔 양)에 이 적립을 더해 넘는 적립은 통째로 거절한다([PointEarnLimitException]) — `earnReward` 에만 건다. `earn` · `earnWithin`(구매 지급) · 운영자 조정 · 사용 취소(환원)는 막지 않는다 */
     val balanceLimit: Long? = null,
 ) {
     init {

@@ -4,9 +4,9 @@ AdMob **보상형 광고의 서버 측 확인(SSV)** 콜백을 받아 포인트�
 
 `GET /api/v1/ads/admob/ssv`(공개, 로그인 없음 — 진위는 구글의 서명이다). 받은 쿼리 문자열을 고치지 않고 `&signature=` 앞까지(UTF-8)를 ECDSA-SHA256(DER, URL-safe base64) 으로, `key_id` 의 공개키로 확인한다. 공개키는 구글의 키 목록에서 읽어 24시간 넘게 쥐지 않고, 모르는 `key_id` 면 목록을 한 번 다시 읽는다(마지막으로 읽어 본 시각 — 실패 포함 — 뒤 1분 안에는 다시 읽지 않는다 — 아무 `key_id` 로 구글을 두들기지 못하게).
 서명은 「구글이 보냈다」만 증명한다 — 남의 AdMob 계정 광고 단위가 이 주소를 콜백으로 지정해 포인트를 쌓을 수 있으므로, 설정 `ad-units` 에 있는 광고 단위만 받는다(비면 모든 콜백 거절). 콘솔의 광고 단위 ID(`ca-app-pub-…/123`)를 그대로 적으면 된다 — 구글의 콜백은 `/` 뒤 숫자만 보내므로 설정값과 콜백값을 둘 다 그 부분으로 맞춰 본다(숫자만 적어도 된다).
-적립은 `PointWallet.earn(user_id, reward_amount, 유효기간, "ADMOB_SSV", transaction_id)` — 같은 `transaction_id` 는 한 번만 반영된다. `user_id` 는 앱이 광고를 부를 때 SSV 옵션으로 넘긴 계정 id 이고, 양은 AdMob 콘솔에서 정해 서명된 `reward_amount` 그대로다.
+적립은 `PointWallet.earnReward(user_id, reward_amount, 유효기간, "ADMOB_SSV", transaction_id)` — 같은 `transaction_id` 는 한 번만 반영된다. `user_id` 는 앱이 광고를 부를 때 SSV 옵션으로 넘긴 계정 id 이고, 양은 AdMob 콘솔에서 정해 서명된 `reward_amount` 그대로다.
 
-**하루 상한(선택)**: `daily-limit` 을 정하면 계정마다 `day-zone` 기준 하루에 쌓는 포인트 합이 그 값을 넘지 않는다. 적립은 `PointWallet.earnWithin`(원장이 계정 잠금 안에서 세므로 동시 콜백도 못 넘긴다 — 활성 트랜잭션 밖에서 불릴 때만이고, 안에서 부르면 `IllegalStateException`. 컨트롤러는 트랜잭션 밖이다. 「하루」는 지갑이 적립에 쓰는 시각으로 정한다)이고, 이 적립이 상한을 넘기면 쌓지 않고 `200` 으로 답한다(400 · 503 이면 구글이 같은 콜백을 다시 보낸다). 이미 쌓은 거래 번호의 재전송은 상한과 무관하게 `200`. 정하지 않으면(기본) 상한이 없다.
+**하루 상한(선택)**: `daily-limit` 을 정하면 계정마다 `day-zone` 기준 하루에 쌓는 포인트 합이 그 값을 넘지 않는다. 적립은 `PointWallet.earnReward`(하루 상한을 `limit` 으로 넘긴다. 원장이 계정 잠금 안에서 세므로 동시 콜백도 못 넘긴다 — 활성 트랜잭션 밖에서 불릴 때만이고, 안에서 부르면 `IllegalStateException`. 컨트롤러는 트랜잭션 밖이다. 「하루」는 지갑이 적립에 쓰는 시각으로 정한다)이고, 이 적립이 상한을 넘기면 쌓지 않고 `200` 으로 답한다(400 · 503 이면 구글이 같은 콜백을 다시 보낸다). 이미 쌓은 거래 번호의 재전송은 상한과 무관하게 `200`. 정하지 않으면(기본) 상한이 없다.
 
 **보유 상한**: 광고 보상은 `PointWallet.earnReward` 로 쌓으므로 `skeleton.point.balance-limit` 을 넘기는 콜백도 쌓지 않고 `200` 으로 답한다.
 
