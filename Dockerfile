@@ -18,6 +18,8 @@ RUN ./gradlew :apps:${APP}:bootJar --no-daemon
 
 # 런타임 스테이지
 FROM eclipse-temurin:21-jre-alpine
+# 로케일이 없으면 JVM 이 환경변수를 ASCII 로 읽어 한글 값이 U+FFFD 로 깨진다
+ENV LANG=C.UTF-8
 ARG APP=api
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 배포 이미지 — `ENV LANG=C.UTF-8` (2026-12-22)
+
+- `Dockerfile` · `Dockerfile.crac` · `Dockerfile.native` 실행 단계에 넣었다. 로케일이 없으면 JVM 이 환경변수를 ASCII 로 읽어 한글 값이 U+FFFD 로 깨졌다. CRaC 이미지는 다시 구워야 반영된다. 지킴 시험 `DeployImageLocaleTest`. 다른 앱에서 검증.
+
 ### captcha-turnstile — 연결 끊김은 한 번 다시, `idempotency_key` (2026-12-22)
 
 - 연결 풀의 낡은 연결이 끊긴 것(IOException)은 새 연결로 한 번 더 부른다. 두 시도가 같은 `idempotency_key` 를 실어 첫 시도가 토큰을 이미 소비했어도 같은 답이 온다. 타임아웃 값 · 결과 모양은 그대로. 다른 앱에서 검증.

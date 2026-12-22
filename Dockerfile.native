@@ -13,6 +13,8 @@
 # 아래 마지막 단계까지 한 번에 `docker build` 로 끝까지 돌려 보지는 않았다.)
 
 FROM debian:bookworm-slim AS runtime-base
+# 로케일이 없으면 환경변수의 한글 값이 U+FFFD 로 깨진다
+ENV LANG=C.UTF-8
 ARG FFMPEG=0
 RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates $( [ "$FFMPEG" = 1 ] && echo ffmpeg ) && rm -rf /var/lib/apt/lists/* \
     && groupadd --system app && useradd --system --gid app app

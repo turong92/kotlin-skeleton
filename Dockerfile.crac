@@ -35,6 +35,8 @@ COPY --from=ffmpeg / /opt/ffmpeg/
 RUN if [ -x /opt/ffmpeg/ffmpeg ]; then ln -s /opt/ffmpeg/ffmpeg /usr/local/bin/ffmpeg; fi
 COPY --from=builder /app.jar /app/app.jar
 # 비root 로 체크포인트 · 복원한다 (복원 이미지도 이 USER 를 물려받는다)
+# LANG: 로케일이 없으면 JVM 이 환경변수를 ASCII 로 읽어 한글 값이 U+FFFD 로 깨진다 — 체크포인트·복원 양쪽에 같게 둔다
+ENV LANG=C.UTF-8
 RUN useradd --system --uid 10001 --create-home app
 USER app
 EXPOSE 8080
