@@ -66,6 +66,16 @@ run "rejects_external_db_without_flyway_direct_url" {
   expect_failures = [var.app]
 }
 
+run "rejects_external_db_without_flyway_account" {
+  command = plan
+  variables {
+    app = merge(yamldecode(file("tests/fixtures/app.yaml")), {
+      env = { ACME_ENV = "prod" }
+    })
+  }
+  expect_failures = [var.app]
+}
+
 run "rejects_missing_cloudrun_memory" {
   command = plan
   variables {

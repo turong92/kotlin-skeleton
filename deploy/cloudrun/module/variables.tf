@@ -36,6 +36,14 @@ variable "app" {
   }
 
   validation {
+    condition = try(var.app.db, "none") != "external" || alltrue([
+      for n in ["SPRING_FLYWAY_USER", "SPRING_FLYWAY_PASSWORD"] :
+      contains(toset(concat(try(keys(var.app.env), []), try(tolist(var.app.secrets), []))), n)
+    ])
+    error_message = "db: external 이면 env 에 SPRING_FLYWAY_USER: \"$${spring.datasource.username}\" · SPRING_FLYWAY_PASSWORD: \"$${spring.datasource.password}\" 가 있어야 한다 — flyway.url 만 주면 Boot 가 datasource 계정을 물려주지 않아 기동이 실패한다 (docs/deploy-cloudrun.md 1절 4)."
+  }
+
+  validation {
     condition     = try(var.app.redis, false) == false
     error_message = "redis 는 false 여야 한다 (Cloud Run 틀은 Redis 를 만들지 않는다)."
   }

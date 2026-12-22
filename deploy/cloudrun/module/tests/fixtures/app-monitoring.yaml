@@ -20,6 +20,8 @@ operator_only:
   - SPRING_FLYWAY_URL
 env:
   ACME_ENV: prod
+  SPRING_FLYWAY_USER: "${spring.datasource.username}"
+  SPRING_FLYWAY_PASSWORD: "${spring.datasource.password}"
 cloudrun:
   dockerfile: Dockerfile.native
   build_args: { APP: api }

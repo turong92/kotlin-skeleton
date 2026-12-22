@@ -24,7 +24,7 @@
    ```
    접속은 공개 주소 + TLS 이고, **주소가 둘**이다. 공용 클러스터는 연결 수가 작아(예: `max_connections` 25) 앱 여럿이 직결하면 넘친다.
    - `SPRING_DATASOURCE_URL` — 앱 연결은 **풀러**(PgBouncer 트랜잭션 모드, 보통 포트 6432): `jdbc:postgresql://<호스트>:6432/acme?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory`.
-   - `SPRING_FLYWAY_URL` — 마이그레이션은 **직결**(보통 5432), 같은 꼴에 포트만 다르다. 트랜잭션 모드 풀러로는 DDL · Flyway 의 세션 잠금을 돌리지 않는다. 계정은 따로 적지 않으면 `SPRING_DATASOURCE_USERNAME` · `_PASSWORD` 를 같이 쓴다.
+   - `SPRING_FLYWAY_URL` — 마이그레이션은 **직결**(보통 5432), 같은 꼴에 포트만 다르다. 트랜잭션 모드 풀러로는 DDL · Flyway 의 세션 잠금을 돌리지 않는다. **`spring.flyway.url` 만 주면 Boot 는 datasource 계정을 물려주지 않는다**(계정 없이 붙어 기동이 실패한다) — 선언 `env:` 에 `SPRING_FLYWAY_USER: "${spring.datasource.username}"` · `SPRING_FLYWAY_PASSWORD: "${spring.datasource.password}"` 두 줄을 같이 둔다(값이 아니라 자리표시자라 비밀이 이미지에 남지 않고, 스프링이 기동 때 같은 계정으로 푼다).
    - `verify-full` 만 쓰면 pgjdbc 가 `~/.postgresql/root.crt` 를 찾다 실패하므로, JDK 의 신뢰 저장소를 쓰는 `DefaultJavaSSLFactory` 를 같이 붙인다.
    - 확인: 관리 역할로 `SELECT client_addr FROM pg_stat_activity WHERE usename = 'acme';` — 앱 연결의 `client_addr` 가 비어 있으면(풀러가 소켓으로 붙음) 풀러를 거친 것이다. 공개 IP 가 보이면 직결이다.
 5. **선언을 채운다**(`deploy/app.yaml`): `domain` · `api_prefix` 를 켜고, `db: external`, `redis: false`, `secrets` + `operator_only`(`SPRING_DATASOURCE_URL` · `_USERNAME` · `_PASSWORD` · `SPRING_FLYWAY_URL` 을 둘 다에 — 없으면 plan 이 거부한다), 주석 `cloudrun:` 블록을 풀어 값을 적는다. **이 칸들을 채우기 전에는 루트 `terraform validate`/`plan` 이 칸 이름과 함께 거부한다 — 정상이다**(스켈레톤 원본 선언은 홈서버용이다). **앱에 깨우기 모듈을 넣는다**: 새 프로젝트면 `--modules job-queue-wake-cloudtasks`, 기존 앱이면 `implementation(project(":modules:job-queue-wake-cloudtasks"))`. 모듈이 없으면 Tasks 예약이 일어나지 않고 **조용히 Scheduler 주기로만** 돈다(일을 넣어도 다음 주기까지 기다린다). `env:` 에는 비밀을 쓰지 않는다 — 네이티브 이미지의 빌드 인자라 이미지 메타데이터에 남는다(비밀은 `secrets:`).
