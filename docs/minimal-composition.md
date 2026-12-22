@@ -105,6 +105,7 @@ fails when this table and the prefixes found in module code differ.
 | `alert-jdbc` | yes | a `DataSource` + one `db-*` module (+ its migration, as above) | — |
 | `account` | `skeleton.account` |
 | `admin-service-caller` | `skeleton.admin-service` |
+| `admin-service-relay` | `skeleton.admin-service-relay` |
 | `api-key` | `skeleton.api-key` |
 | `app-control` | `skeleton.app-control` |
 | `moderation` | `skeleton.moderation` |

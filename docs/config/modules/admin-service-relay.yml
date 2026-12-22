@@ -1,0 +1,8 @@
+# admin-service-relay — 어드민 서버가 앱 api 를 대신 부른다. 값이 비면 꺼짐(404).
+skeleton:
+  admin-service-relay:
+    base-url: ${APP_API_BASE_URL:}          # https 만(루프백 http 는 로컬 개발용)
+    service-token: ${APP_API_SERVICE_TOKEN:}  # 받는 쪽 skeleton.admin-service.token 과 같은 값
+    # timeout: 30s
+    # max-request-bytes: 1MB
+    # max-response-bytes: 5MB

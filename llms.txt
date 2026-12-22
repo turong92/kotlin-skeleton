@@ -83,6 +83,7 @@
 - account-jdbc: account 의 저장소 · 토큰 · 감사 기록을 PostgreSQL… [계정 저장, 계정 DB]
 - account-password: 이메일 · 비밀번호 가입과 이메일 코드 확인, 비밀번호 찾기 · 재설정… [회원가입, 이메일 가입]
 - admin-service-caller: 통합 어드민 서버가 앱의 운영 경로를 서비스 자격(공유 토큰 헤더 +… [서비스 토큰, 통합 어드민]
+- admin-service-relay: 통합 어드민 서버가 앱 api 를 서비스 자격으로 대신 부르는 쪽 —… [중계, 대신 부르기]
 - ads-admob: AdMob 보상형 광고의 서버 측 확인(SSV) [애드몹 보상형 광고, 광고 보고 포인트]
 - ads-web-rewarded: 웹 보상형 광고(Google Ad Manager GPT) [웹 보상형 광고, 광고 보고 보상]
 - ads-web-rewarded-jdbc: 웹 보상형 광고 저장소 — PostgreSQL · MySQL 로… [웹 보상형 광고 저장소, 광고 세션 표]

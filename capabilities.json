@@ -297,6 +297,44 @@
       }
     },
     {
+      "id": "admin-service-relay",
+      "kind": "module",
+      "module": "admin-service-relay",
+      "path": "modules/admin-service-relay",
+      "status": "experimental",
+      "summary": "통합 어드민 서버가 앱 api 를 서비스 자격으로 대신 부르는 쪽 — method · 경로 허용 목록과 권한, 경로 조작 차단, 크기 · 시간 상한, https 강제, 앱의 401 · 403 은 502, 쓰기는 감사 기록. base-url · 토큰이 비면 꺼짐.",
+      "starter": false,
+      "newProjectFlag": "--modules admin-service-relay",
+      "autoIncludes": [],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.admin-service-relay"],
+        "snippet": "docs/config/modules/admin-service-relay.yml"
+      },
+      "basePaths": [],
+      "secrets": [
+        {
+          "env": ["APP_API_SERVICE_TOKEN"],
+          "whenMissing": "받는 앱의 <P>_ADMIN_SERVICE_TOKEN 과 같은 값을 어드민 쪽에 준다. base-url 이나 토큰이 비면 꺼진다(기동은 된다)"
+        }
+      ],
+      "docs": ["docs/modules/admin-service-relay.md"],
+      "frontend": null,
+      "notFor": [
+        "컨트롤러를 열지 않는다 — 앱이 허용 목록(RelayRoute)을 만들어 AdminServiceRelay.handle 을 부른다",
+        "파일 스트리밍 · 큰 업로드용이 아니다 — 본문을 메모리에 올리고 상한이 있다",
+        "받는 쪽이 아니다 — 앱 api 에는 admin-service-caller"
+      ],
+      "keywords": {
+        "ko": ["중계", "대신 부르기", "통합 어드민", "프록시", "서비스 토큰"],
+        "en": ["admin relay", "api proxy", "central admin", "allow list", "service token"]
+      }
+    },
+    {
       "id": "ads-admob",
       "kind": "module",
       "module": "ads-admob",
@@ -5287,6 +5325,7 @@
       "newProjectFlag": "--with-workbench",
       "autoIncludes": [
         "admin-service-caller",
+        "admin-service-relay",
         "ads-admob",
         "ads-web-rewarded",
         "ads-web-rewarded-jdbc",

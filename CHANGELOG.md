@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### admin-service-relay — 어드민이 앱 api 대신 부르기 (2026-12-22)
+
+- 새 모듈(`skeleton.admin-service-relay`, 기본 꺼짐): method · 경로 허용 목록(`RelayRoute`)과 권한, 경로 조작 차단, 크기 · 시간 상한, https 강제, 앱의 401 · 403 → 502, 쓰기 감사 기록. 받는 쪽은 `admin-service-caller`. `projects` 모드는 프로젝트가 직접 적은 값만 읽는다. 다른 앱에서 검증.
+
 ### point · ads-web-rewarded — 포인트 보유 상한 (2026-12-22)
 
 - `skeleton.point.balance-limit`(기본 없음). 넘는 적립은 `POINT.EARN_LIMIT` 로 통째로 거절, 웹 보상형 광고는 세션을 열기 전에 409 `ADS_WEB_REWARDED.BALANCE_LIMIT`. `RewardIssuer.isFull`(기본 false), `PointWallet.balanceLimit` 추가. `PointStore.earn` 에 `balanceLimit` 인자가 늘었다 — 직접 구현한 저장소는 고쳐야 한다. 다른 앱에서 검증.
