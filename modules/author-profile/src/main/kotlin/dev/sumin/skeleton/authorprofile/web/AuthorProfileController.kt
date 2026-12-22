@@ -10,6 +10,7 @@ import dev.sumin.skeleton.authorprofile.AuthorProfileService
 import dev.sumin.skeleton.common.DataResponse
 import dev.sumin.skeleton.common.ListResponse
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.common.openapi.ApiEnvelopeType
 import dev.sumin.skeleton.common.openapi.ApiResponseEnvelope
 import dev.sumin.skeleton.common.openapi.CreatedOperation
@@ -57,6 +58,7 @@ class AuthorProfileController(
         description = "Guarantees the first profile first (and adopts the account's old posts into it). name is null for a nameless first profile; tag is null when the display-name mode has no visible tag.",
     )
     @ApiResponseEnvelope(type = ApiEnvelopeType.LIST, value = AuthorProfileResponse::class)
+    @WithoutReadOnlyGet // 첫 프로필을 만들 수 있다
     @GetMapping
     fun list(authentication: Authentication?): ListResponse<AuthorProfileResponse> {
         val accountId = callers.accountId(authentication)

@@ -3877,7 +3877,7 @@
         "optional": []
       },
       "config": {
-        "prefixes": ["skeleton.persistence-jdbc.startup-wait"],
+        "prefixes": ["skeleton.persistence-jdbc.startup-wait", "skeleton.persistence-jdbc.isolation"],
         "snippet": "docs/config/modules/persistence-jdbc.yml"
       },
       "basePaths": [],

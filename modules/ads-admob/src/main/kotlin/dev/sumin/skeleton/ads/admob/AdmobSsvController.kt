@@ -3,6 +3,7 @@ package dev.sumin.skeleton.ads.admob
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.BasicResponse
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.point.PointEarnLimitException
 import dev.sumin.skeleton.point.PointWallet
@@ -29,6 +30,7 @@ class AdmobSsvController(
     private val properties: AdmobProperties,
     private val time: TimeProvider,
 ) {
+    @WithoutReadOnlyGet // 광고 콜백은 GET 인데 포인트를 지급한다
     @GetMapping("/ssv")
     fun receive(request: HttpServletRequest): BasicResponse {
         val reward = try {

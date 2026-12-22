@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 새 모듈(`skeleton.admin-service-relay`, 기본 꺼짐): method · 경로 허용 목록(`RelayRoute`)과 권한, 경로 조작 차단, 크기 · 시간 상한, https 강제, 앱의 401 · 403 → 502, 쓰기 감사 기록. 받는 쪽은 `admin-service-caller`. `projects` 모드는 프로젝트가 직접 적은 값만 읽는다. 다른 앱에서 검증.
 
+### persistence-jdbc — DB 장애 격리: 503 · 읽기 전용 GET (2026-12-22)
+
+- `skeleton.persistence-jdbc.isolation.enabled`(기본 꺼짐): DB 때문에 못 한 요청만 503 — `DATABASE.UNAVAILABLE` · `DATABASE.STATEMENT_TIMEOUT` · `DATABASE.SCHEMA_BEHIND`(PostgreSQL · MySQL SQLState), 원인 메시지는 싣지 않는다.
+- `…isolation.read-only-get`(기본 꺼짐): GET/HEAD 컨트롤러를 읽기 전용 트랜잭션 하나로. 쓰기가 있는 GET 은 `@WithoutReadOnlyGet`(platform) — 모듈의 프로필 목록 · 초대 코드 · AdMob 콜백에 붙였다.
+
 ### admin-access-cloudflare — Cloudflare Access 뒤의 운영 경로 (2026-12-22)
 
 - 새 모듈 `modules/admin-access-cloudflare`(`skeleton.admin-access`, 기본 꺼짐): `Cf-Access-Jwt-Assertion` 을 앱이 검증하고(서명 · 발급자 · AUD · 만료, 키 회전) 허용 메일만 운영자로 인증한다. `deploy/cloudrun` 에 옵트인 Access 블록(`access_allowed_emails` · `access_team_domain`, 기본 만들지 않음). 다른 앱에서 검증.

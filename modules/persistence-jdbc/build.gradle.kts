@@ -4,6 +4,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jdbc")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.springframework.boot:spring-boot-jdbc")
+    compileOnly("org.springframework.boot:spring-boot-starter-webmvc")   // isolation(503 · 읽기 전용 GET) — 웹 앱에만 있으면 된다
+
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
 
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.springframework.boot:spring-boot-test")

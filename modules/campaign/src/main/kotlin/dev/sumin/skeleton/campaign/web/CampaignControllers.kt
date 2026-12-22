@@ -21,6 +21,7 @@ import dev.sumin.skeleton.common.DataResponse
 import dev.sumin.skeleton.common.ListResponse
 import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.WithoutReadOnlyGet
 import dev.sumin.skeleton.common.authz.OperatorAccess
 import dev.sumin.skeleton.common.authz.OperatorAction
 import dev.sumin.skeleton.common.authz.OperatorAuditLog
@@ -135,6 +136,7 @@ class ReferralController(
     /** 가린 이름의 재료 - 없으면(`account` 가 없는 조립) 이름 칸이 null */
     private val labels: AccountLabels? = null,
 ) {
+    @WithoutReadOnlyGet // 초대 코드를 처음 만들 수 있다
     @GetMapping("/me")
     fun me(authentication: Authentication?, http: HttpServletRequest): DataResponse<ReferralMeResponse> =
         referrals.me(accountOf(authentication), clientIps.of(http).limitKey)

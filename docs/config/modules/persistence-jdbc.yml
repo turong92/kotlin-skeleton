@@ -5,3 +5,6 @@ skeleton:
       enabled: false        # true 면 컨텍스트가 시작하기 전에 spring.datasource.url 로 첫 연결이 될 때까지 다시 시도한다 (DB 컨테이너가 아직 초기화 중일 때 앱이 먼저 떠도 재시작 없이 붙는다)
       timeout: 60s          # 이 시간 안에 안 되면 host:port 와 가능한 원인을 말하는 메시지로 기동 실패 (잘못된 비밀번호처럼 기다려도 소용없는 실패는 바로 실패)
       interval: 1s          # 시도 사이 간격
+    isolation:
+      enabled: false        # true 면 DB 때문에 못 한 요청만 503 (DATABASE.UNAVAILABLE · STATEMENT_TIMEOUT · SCHEMA_BEHIND)
+      read-only-get: false  # enabled 일 때: GET/HEAD 컨트롤러를 읽기 전용 트랜잭션 하나로 감싼다. 쓰기가 있는 GET 은 @WithoutReadOnlyGet
