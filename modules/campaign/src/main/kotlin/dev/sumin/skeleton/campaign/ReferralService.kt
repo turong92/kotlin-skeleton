@@ -2,6 +2,7 @@ package dev.sumin.skeleton.campaign
 
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.PlatformErrorCode
+import dev.sumin.skeleton.common.TimeIdCursor
 import dev.sumin.skeleton.common.account.AccountFacts
 import dev.sumin.skeleton.common.erasure.AccountTombstone
 import dev.sumin.skeleton.common.time.TimeProvider
@@ -84,8 +85,9 @@ class ReferralService(
 
     private fun decodeCursor(cursor: String): ReferralPosition = try {
         val (at, id) = String(Base64.getUrlDecoder().decode(cursor)).split('|', limit = 2)
-        ReferralPosition(Instant.parse(at), id)
-    } catch (e: RuntimeException) {   // 잘못된 base64 · 모양 · 시각 모두
+        require(id.none(Char::isISOControl))
+        ReferralPosition(Instant.parse(at).also { require(TimeIdCursor.storable(it)) }, id)
+    } catch (e: RuntimeException) {   // 잘못된 base64 · 모양 · 시각 · DB 가 못 받는 값 모두
         throw ApplicationException("cursor is not valid", PlatformErrorCode.PARAMETER_VALIDATION_FAILED)
     }
 

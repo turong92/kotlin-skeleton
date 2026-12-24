@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 목록 커서 — 같은 변환을 platform 하나로 (2026-12-25)
 
 - `payment` · `point` 가 따로 들고 있던 「시각 · id」 커서 변환이 platform 의 `TimeIdCursor` 하나가 된다. 커서 글자 · 틀린 커서의 `400` 은 그대로라 이미 나간 커서도 계속 읽힌다.
+- 친구 초대 목록과 운영 신고 대기열은, 읽히지만 DB 가 못 받는 커서(아주 먼 시각 · 제어 문자)에 500 대신 `400` 을 준다.
+- 이 두 절의 모듈(payment · point · campaign · moderation · notification · notification-push · notification-legal · storage · board · account · auth-session)을 복사해 쓰는 앱은 **platform 을 먼저 받는다**.
 
 ### ai · ai-gemini · ai-anthropic — AI 에게 JSON 답 하나 받기 (2026-12-25)
 
@@ -35,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 신고 처리가 가리면 HIDDEN 이 되고(`ModeratedBy.REPORTS`), 풀리면 **신고 처리가 가린 것만** 되살아난다. 운영자가 게시판에서 직접 가린 것 · 글쓴이가 지운 것은 그대로다.
 - **신고로 가린 글은 신고 관리에서 푼다.** 신고 쪽이 아직 숨김인 글 · 댓글을 게시판 운영 경로에서 공개로 되돌리면 `409 BOARD.HIDDEN_BY_REPORTS` — 게시판에서만 풀면 신고 쪽이 숨김으로 남아 새 신고가 쌓여도 다시 가려지지 않기 때문이다. 신고 모듈을 끄면 막지 않는다. 새 포트 `BoardReportHolds`.
 - 차단한 사람의 글은 목록 · 전체 수에서 빠지고 상세는 404. 댓글은 자리만 남는다(`status` PUBLISHED 인데 `body` · `authorName` 이 null). 그 댓글에는 답글 · 반응을 달 수 없고 알림도 오지 않는다. 차단한 사람의 글에 달린 답글도 알리지 않는다. 자기 글 목록과 운영자에게는 거르지 않는다.
-- 차단이 있는 사람의 글 전체 수는 전체에서 차단한 작성자의 글 수를 빼서 센다(검색이 없을 때) — 게시판의 모든 행을 읽지 않는다. 결과는 같다.
+- 차단이 50명까지인 사람의 글 전체 수는 전체에서 차단한 작성자의 글 수를 빼서 센다(검색이 없을 때) — 큰 게시판에서 빠르다. 차단이 더 많으면 전처럼 한 번에 센다. 결과는 같다.
 - 자기 저장소를 쓰는 앱: `PostQuery.excludedAuthors` 를 쿼리에 반영해야 차단이 목록에 먹는다. `hideByReport` · `restoreFromReport` 는 기본 구현이 있다.
 - 신고된 글을 임시저장으로 돌렸다가 다시 공개하는 길도 같은 409 로 막는다(글쓴이 · 글 주인의 승인 포함). 임시저장은 신고가 풀려도 임시저장으로 남는다.
 - 글쓴이 · 글 주인의 상태 변경이 그 사이 내려진 가리기 · 삭제를 덮지 못한다. **자기 저장소를 쓰는 앱**: `PostChange.unlessModerated` 면 HIDDEN · DELETED 인 글에 쓰지 않고 null, `setStatus(…, ModeratedBy.OWNER)` 는 `postOwnerMayModerate` 가 아니면 null 을 준다.
@@ -58,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(`/api/v1/blocks`, 기본 꺼짐). 차단은 공개 작성자 id 에 걸리고 계정 id 는 응답에 나가지 않는다. 탈퇴하면 양쪽 줄을 지운다. 글을 거르는 읽기 포트 `BlockedAuthors`.
 - 새 표 `user_blocks`(두 방언 `V20261224191342__user_blocks`).
 - `author-profile` 을 나중에 켜도 옛 차단이 풀리지 않는다 — 계정 id 로 저장된 줄을 그 계정의 첫 프로필로 옮긴다(빈 `userBlockAuthorAdoptionListener`). 자기 `UserBlockStore` 를 쓰는 앱은 `AuthorAdoptionListener` 를 직접 둔다.
+- `author-profile` 의 기동 실행기는 계정 하나의 옛 행(글 · 차단)을 모두 옮긴 뒤 다음 계정으로 간다. 하나라도 실패한 계정은 `adopted_at` 을 채우지 않아 다음 목록 조회나 기동이 다시 한다.
 - 차단 요청은 한 계정이 한 시간에 60번까지(`skeleton.user-block.rate-limit`, 넘으면 429). 못 찾은 대상도 센다.
 - 신고 · 차단 요청의 `kind` · `id`(신고는 `reason` 도)가 비었거나 너무 길면 400 `errors[].field` — 전에는 빈 `id` · 긴 `id` 가 404 였다.
 

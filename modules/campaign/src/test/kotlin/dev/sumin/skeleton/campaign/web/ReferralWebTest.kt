@@ -129,6 +129,11 @@ class ReferralWebTest {
         mvc.perform(get("/api/v1/referrals/me/invitees?size=1&cursor=$cursor").principal(inviter))
             .andExpect(jsonPath("$.values.length()").value(1)).andExpect(jsonPath("$.cursor.hasNext").value(false))
         mvc.perform(get("/api/v1/referrals/me/invitees?cursor=not-a-cursor").principal(inviter)).andExpect(status().isBadRequest)
+        // 읽히지만 DB 가 못 받는 시각 · 글자 - 질의까지 가면 500 이 된다
+        for (raw in listOf("+1000000000-12-31T23:59:59Z|bob", "+300000-01-01T00:00:00Z|bob", "2026-01-01T00:00:00Z|b\u0000b")) {
+            val forged = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw.toByteArray())
+            mvc.perform(get("/api/v1/referrals/me/invitees?cursor=$forged").principal(inviter)).andExpect(status().isBadRequest)
+        }
     }
 
     @Test

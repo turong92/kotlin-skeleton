@@ -270,5 +270,10 @@ class ModerationDbTest {
         val busy = (first.items + second.items).single { it.targetId == ids[0] }
         assertEquals(2, busy.openReports)
         assertEquals(mapOf("spam" to 1L, "abuse" to 1L), busy.reasons)
+
+        for (raw in listOf("+1000000000-12-31T23:59:59Z|k|1", "2026-01-01T00:00:00Z|k|\u0000")) {
+            val forged = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw.toByteArray())
+            kotlin.test.assertFailsWith<dev.sumin.skeleton.common.FieldValidationException> { moderation.queue(kind = null, cursor = forged, limit = 2) }
+        }
     }
 }

@@ -9,7 +9,8 @@ import java.util.Base64
  */
 object TimeIdCursor {
     /** 두 DB 가 저장하는 시각의 범위 안(1970 ~ 9999년) — 밖의 값은 질의에서 오류가 되어 500 이 되므로 여기서 400 으로 끊는다 */
-    private const val MAX_MICROS = 253_402_300_799L * 1_000_000L
+    private const val MAX_SECONDS = 253_402_300_799L
+    private const val MAX_MICROS = MAX_SECONDS * 1_000_000L
     private val ID_SHAPE = Regex("[A-Za-z0-9_-]+")
 
     fun encode(at: Instant, id: String, kind: String? = null): String {
@@ -31,6 +32,9 @@ object TimeIdCursor {
         val micros = parts[0].toLongOrNull()?.takeIf { it in 0..MAX_MICROS } ?: throw invalid()
         return Instant.ofEpochSecond(micros / 1_000_000, micros % 1_000_000 * 1_000) to parts[1]
     }
+
+    /** 글자 모양이 다른 커서(`Instant.parse` 로 읽는 것)도 같은 까닭으로 묻는다 — 밖의 시각은 질의에서 500 이 된다 */
+    fun storable(at: Instant): Boolean = at.epochSecond in 0 until MAX_SECONDS
 
     /** `400 VALIDATION_FAILED`(field `cursor`) */
     fun invalid() = FieldValidationException("cursor", "Pattern", "cursor is not one this list gave out")

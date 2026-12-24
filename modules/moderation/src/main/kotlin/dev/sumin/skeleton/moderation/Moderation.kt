@@ -3,6 +3,7 @@ package dev.sumin.skeleton.moderation
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.FieldValidationException
 import dev.sumin.skeleton.common.PlatformErrorCode
+import dev.sumin.skeleton.common.TimeIdCursor
 import dev.sumin.skeleton.common.authz.OperatorAction
 import dev.sumin.skeleton.common.authz.OperatorAuditLog
 import dev.sumin.skeleton.common.time.TimeProvider
@@ -169,7 +170,7 @@ class Moderation(
     private fun decodeQueueCursor(cursor: String): QueueCursor {
         val parts = decode(cursor).split('|', limit = 3)
         if (parts.size != 3) throw badCursor()
-        val latest = runCatching { Instant.parse(parts[0]) }.getOrElse { throw badCursor() }
+        val latest = runCatching { Instant.parse(parts[0]) }.getOrNull()?.takeIf(TimeIdCursor::storable) ?: throw badCursor()
         return QueueCursor(latest, parts[1], parts[2])
     }
 
@@ -177,7 +178,7 @@ class Moderation(
 
     private fun encode(raw: String): String = Base64.getUrlEncoder().withoutPadding().encodeToString(raw.toByteArray())
 
-    private fun decode(cursor: String): String = runCatching { String(Base64.getUrlDecoder().decode(cursor)) }.getOrElse { throw badCursor() }
+    private fun decode(cursor: String): String = runCatching { String(Base64.getUrlDecoder().decode(cursor)) }.getOrNull()?.takeIf { it.none(Char::isISOControl) } ?: throw badCursor()
 
     companion object {
         const val CHANGED_JOB_TYPE = "moderation.changed"
