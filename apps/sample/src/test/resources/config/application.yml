@@ -5,6 +5,8 @@ spring:
     hikari:
       minimum-idle: 1
 skeleton:
+  scheduler:
+    shutdown-await-termination: 0s   # Spring 은 쓰지 않는 캐시 컨텍스트를 멈춰 둔다. 멈춘 스케줄러에 때가 된 작업이 있으면 끝날 수 없어, 종료 때 컨텍스트마다 기본 10초를 꽉 채워 기다린다(24개 = 4분)
   persistence-jdbc:
     startup-wait:
       enabled: false   # 시험의 연결은 TestcontainersConfiguration 의 JdbcConnectionDetails 가 정한다 — main 의 기본 URL(localhost:5432)을 기다리지 않는다
