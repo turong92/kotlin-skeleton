@@ -43,6 +43,31 @@ class JdbcReportAndBlockDbTest {
     }
 
     @Test
+    fun `the total with excluded authors counts the same rows as the page, with and without a search`() {
+        val board = db.newBoard()
+        val other = db.newBoard()
+        fun post(author: String, ref: String?, title: String = "t", status: PostStatus = PostStatus.PUBLISHED, on: String = board) =
+            db.posts.insert(NewPost(on, author, title, "b", status, emptyList(), T0, authorRef = ref))
+        post("acc_keep", null)
+        post("acc_keep", "prf_keep", title = "apple")
+        // 공개 id 가 있는 글은 계정 id 가 목록에 있어도 남는다 — 공개 id 로만 가린다
+        post("acc_blocked", "prf_other", title = "apple")
+        post("acc_blocked", null, title = "apple")
+        post("acc_x", "prf_blocked", title = "apple")
+        // 아래 둘은 처음부터 세지 않는 글이라 전체 수에서 또 빠지면 안 된다
+        post("acc_x", "prf_blocked", status = PostStatus.HIDDEN)
+        post("acc_blocked", null, on = other)
+        val query = PostQuery(board, 0, 20, PostSort.LATEST, excludedAuthors = setOf("acc_blocked", "prf_blocked"))
+
+        val all = db.posts.page(query)
+        assertEquals(3, all.values.size)
+        assertEquals(3, all.totalElements)
+        val searched = db.posts.page(query.copy(search = "apple"))
+        assertEquals(2, searched.values.size)
+        assertEquals(2, searched.totalElements)
+    }
+
+    @Test
     fun `reports hide a public post and restore only what they hid`() {
         val board = db.newBoard()
         val reported = db.newPost(board).id

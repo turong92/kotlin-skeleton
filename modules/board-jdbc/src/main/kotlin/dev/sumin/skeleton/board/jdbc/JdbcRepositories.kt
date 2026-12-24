@@ -199,6 +199,16 @@ class JdbcPostRepository(
         jdbc.update("update board_posts set view_count = view_count + 1 where id = :id", mapOf("id" to id))
     }
 
+    /**
+     * 차단한 작성자가 있으면 전체에서 그들의 글 수를 뺀다. `coalesce(…) not in` 으로 세면 게시판의 모든 행을 읽지만,
+     * 이렇게 나누면 전체 수는 목록 색인만, 뺄 수는 작성자 색인만 본다. 검색 · 작성자 조건이 있으면 이득이 없어 그대로 센다.
+     */
+    private fun countSql(query: PostQuery, where: String): String {
+        if (query.excludedAuthors.isEmpty() || query.search != null || query.authorId != null) return "select count(*) from board_posts p where $where"
+        val listed = "select count(*) from board_posts p where p.board_code = :board and p.status in (:statuses)"
+        return "select ($listed) - ($listed and p.author_ref in (:excluded)) - ($listed and p.author_ref is null and p.author_id in (:excluded))"
+    }
+
     override fun page(query: PostQuery): PageResult<PostListItem> {
         val params = MapSqlParameterSource().addValue("board", query.boardCode).addValue("statuses", query.statuses.map { it.name })
         val where = buildString {
@@ -222,7 +232,7 @@ class JdbcPostRepository(
             query.sort == PostSort.COMMENTS -> "p.comment_count desc, "
             else -> ""
         }
-        val total = jdbc.queryForObject("select count(*) from board_posts p where $where", params, Long::class.java) ?: 0L
+        val total = jdbc.queryForObject(countSql(query, where), params, Long::class.java) ?: 0L
         params.addValue("excerpt", query.excerptLength).addValue("limit", query.size).addValue("offset", query.page * query.size)
         val rows = jdbc.query(
             """
