@@ -43,6 +43,17 @@ class BoardUserContentsTest {
         listOf("$comment", "$gone", "abc").forEach { assertNull(contents().find("acc_a", BOARD_COMMENT_KIND, it), it) }
     }
 
+    /** 같은 글이 다른 글자의 id 로 신고되면 신고가 둘로 갈려, 가리거나 푸는 쪽이 어긋난다 */
+    @Test
+    fun `an id that is not the canonical number is not found`() {
+        val post = insert("acc_a")
+        val comment = h.commentService.create(other, "general", post, null, "hello").comment.id
+        listOf("0%s", "+%s", " %s", "%s ", "-%s", "%s00000000000000000000").forEach {
+            assertNull(contents().find("acc_viewer", BOARD_POST_KIND, it.format(post)), it)
+            assertNull(contents().find("acc_viewer", BOARD_COMMENT_KIND, it.format(comment)), it)
+        }
+    }
+
     @Test
     fun `guests and erased accounts have no one to block, and an unclaimed row does not reveal its account id`() {
         listOf("guest:01J", "deleted:abc").forEach {

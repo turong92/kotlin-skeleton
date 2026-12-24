@@ -17,6 +17,7 @@ import dev.sumin.skeleton.board.PostStatusChanged
 import dev.sumin.skeleton.board.RevisionDecided
 import dev.sumin.skeleton.board.RevisionOutcome
 import dev.sumin.skeleton.board.RevisionTarget
+import dev.sumin.skeleton.board.boardRowId
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.moderation.Moderation
 import dev.sumin.skeleton.moderation.ModerationListener
@@ -40,7 +41,7 @@ class BoardModerationListener(
     private val time: TimeProvider,
 ) : ModerationListener {
     override fun changed(target: ModerationTarget) {
-        val id = target.id.toLongOrNull() ?: return
+        val id = boardRowId(target.id) ?: return
         val hide = target.status == ModerationStatus.HIDDEN
         val actor = BoardActor(BoardActorKind.MODERATOR, target.updatedBy)
         when (target.kind) {

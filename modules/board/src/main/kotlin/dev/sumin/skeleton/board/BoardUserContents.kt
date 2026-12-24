@@ -7,6 +7,9 @@ import dev.sumin.skeleton.common.content.UserContentSource
 const val BOARD_POST_KIND = "board.post"
 const val BOARD_COMMENT_KIND = "board.comment"
 
+/** 밖에서 온 대상 id 를 행 번호로 — 우리가 쓰는 표기 그대로일 때만. "012" · "+12" 를 받아 주면 글 하나에 신고 대상이 여럿 생겨 가리기와 풀기가 어긋난다 */
+internal fun boardRowId(id: String): Long? = id.toLongOrNull()?.takeIf { it > 0 && it.toString() == id }
+
 /** 신고(`moderation`) · 차단(`user-block`)이 글 · 댓글을 찾는 고리. 공개된 것만 가리킬 수 있고, 보는 사람이 그 작성자를 차단했는지는 보지 않는다(차단한 뒤에도 신고할 수 있다) */
 class BoardUserContents(
     private val posts: PostRepository,
@@ -17,7 +20,7 @@ class BoardUserContents(
     override val kinds: Set<String> = setOf(BOARD_POST_KIND, BOARD_COMMENT_KIND)
 
     override fun find(viewerAccountId: String, kind: String, id: String): UserContent? {
-        val rowId = id.toLongOrNull() ?: return null
+        val rowId = boardRowId(id) ?: return null
         if (kind == BOARD_POST_KIND) {
             val post = publicPost(viewerAccountId, rowId) ?: return null
             return content(post.authorRef, post.authorId, BoardAuthors.POST_ROW, post.id, post.title + "\n" + post.body)

@@ -100,7 +100,7 @@ class BoardModerationListenerTest {
     fun `other kinds and ids that are not numbers are ignored`() {
         val id = h.newPost().id
         hide("note", id)
-        hide(BOARD_POST_KIND, "x")
+        listOf("x", "0$id", "+$id", " $id").forEach { hide(BOARD_POST_KIND, it) }
         hide(BOARD_COMMENT_KIND, 999_999)
         assertEquals(PostStatus.PUBLISHED, post(id).status)
     }
