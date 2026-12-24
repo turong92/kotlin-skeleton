@@ -37,7 +37,7 @@ class JobQueueWorkerIdTest {
             when (call.method.name) {
                 "claim" -> { claimedAs += call.getArgument<String>(0); (1L..jobs).map(::job) }
                 "claimOne" -> { claimedAs += call.getArgument<String>(0); job(1) }
-                "renew", "markDone" -> { closedAs += call.getArgument<String>(1); true }
+                "renew", "markDone", "giveBack" -> { closedAs += call.getArgument<String>(1); true }
                 "recoverStale" -> StaleRecovery(0, emptyList())
                 "deadenUnhandled" -> emptyList<Job>()
                 else -> null
@@ -60,7 +60,7 @@ class JobQueueWorkerIdTest {
     fun `a polled batch keeps the id it was claimed with even when the worker restarts mid-job`() {
         val (claimed, closed) = idsUsedAcrossARestartMidJob({ it.pollOnce() }, jobs = 2)
 
-        assertEquals(listOf(claimed, claimed, claimed, claimed), closed)
+        assertEquals(listOf(claimed, claimed, claimed), closed) // 첫 잡의 renew · markDone, 멈출 때 돌려놓은 둘째 잡의 giveBack
     }
 
     @Test

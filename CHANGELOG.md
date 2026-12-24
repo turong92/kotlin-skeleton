@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - persistence-jdbc: `SqlDialect.insertIgnoreRows`(기본 구현 있음) — 여러 줄 `insertIgnore`. 직접 만든 방언의 `insertIgnore` 가 소문자 ` values (` 를 한 번 쓰는 꼴이 아니면 이 함수도 직접 만들어야 한다(아니면 여러 명 알림 저장이 예외로 끝난다).
 - 새 마이그레이션 `V20261224165100__notification_inbox_recipient_index`: `notification_inbox (recipient_id, event_created_at, event_id)`. 목록이 그 사람의 줄을 모두 읽어 정렬하지 않는다. 줄이 많은 표는 한가한 때 배포한다.
 
+### job-queue-jdbc — 종료 신호에 안 돈 잡을 바로 돌려놓기 (2026-12-25)
+
+- 집었지만 시작하지 않은 잡은 도는 잡이 끝나기를 기다리지 않고 신호 즉시 `PENDING` 으로 돌아간다(시도를 쓰지 않는다). 전에는 도는 잡이 끝나야 돌려놓았고 요청 구동은 기다리지도 않아, 강제로 내려가면 시작도 안 한 잡이 시도 1회를 쓴 채 `stale-lock-timeout` 까지 굳었다. DB 가 답하지 않아도 종료를 1초 넘게 더 잡지 않는다. 설정 · 마이그레이션 없음.
+
 ### job-queue-jdbc — 정리 간격 분리, `updated_at` 색인 (2026-12-25)
 
 - `skeleton.job-queue.maintenance-interval`(기본 30초): 지난 잠금 복구 · 미처리 종류 확인 · 보관 정리는 이 간격으로만 돈다. 전에는 노는 큐도 `poll-interval`(2초)마다 돌았다. 집기 폴링은 그대로. 죽은 워커의 잡은 `stale-lock-timeout` 뒤 최대 이만큼 더 늦게 돌아온다(전에는 2초).

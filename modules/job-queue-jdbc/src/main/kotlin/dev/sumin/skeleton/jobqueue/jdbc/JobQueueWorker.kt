@@ -7,6 +7,7 @@ import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.common.wake.JobWake
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
@@ -55,6 +56,10 @@ class JobQueueWorker(
     private val draining = AtomicBoolean(false)
     /** [stop] 이 불렸다 - 직접 [pollOnce] 를 부르는 쪽(시작하지 않은 일꾼)과 가르는 표시 */
     @Volatile private var stopping = false
+    /** 집었지만 아직 시작하지 않은 잡(모든 스레드 · 프로젝트). **먼저 빼낸 쪽만** 그 잡을 맡는다 - 차례가 와서 돌리는 스레드, 또는 돌려놓는 [beginStop] */
+    private val waiting: MutableSet<Claim> = ConcurrentHashMap.newKeySet()
+    /** 돌려놓는 중인 스레드 - [beginStop] 과 [awaitGiveBack] 의 잠금 안에서만 만진다 */
+    private var givingBack: Thread? = null
     private var executor: ExecutorService? = null
     /** 깨우기 표 — [wake] 가 한 장 더하고, 쉬고 있는 스레드 하나가 한 장을 가져가 바로 판을 돈다. 스레드 수보다 쌓이지 않는다 */
     private val wakeups = Semaphore(0)
@@ -102,12 +107,13 @@ class JobQueueWorker(
     }
 
     /**
-     * 종료 신호: 새 묶음은 더 집지 않고, 이미 집은 묶음의 안 돈 잡은 [giveBack] 으로 돌려주고, 도는 잡은 [JobQueueProperties.shutdownGrace] 까지 기다린 뒤 끊는다
-     * (끊긴 잡도 시도를 쓰지 않고 돌아온다). 앱을 내리는 쪽의 제한 시간(Cloud Run 은 SIGTERM 뒤 10초) 안에 끝나도록 기다림에 상한이 있다.
+     * 종료 신호: 새 묶음은 더 집지 않고, 이미 집은 묶음의 안 돈 잡은 도는 잡을 기다리지 않고 **바로** 돌려주고([beginStop]), 도는 잡은 [JobQueueProperties.shutdownGrace] 까지
+     * 기다린 뒤 끊는다(끊긴 잡도 시도를 쓰지 않고 돌아온다). 요청 구동이면 돌려주기만 한다 - 도는 잡은 웹 서버의 정상 종료가 기다린다.
+     * 앱을 내리는 쪽의 제한 시간(Cloud Run 은 SIGTERM 뒤 10초) 안에 끝나도록 기다림마다 상한이 있다.
      */
     override fun stop() {
         if (!running.compareAndSet(true, false)) return
-        stopping = true
+        beginStop()
         wakeups.release(properties.concurrency) // 폴링 간격을 자는 스레드를 깨워 고리를 빠져나오게 한다
         executor?.let { pool ->
             pool.shutdown()
@@ -124,6 +130,42 @@ class JobQueueWorker(
             }
         }
         executor = null
+        awaitGiveBack()
+    }
+
+    /**
+     * 표시를 세우고, 아직 시작하지 않은 잡을 빼내 돌려놓기 시작한다. 표시가 먼저다 - 이 뒤에 집힌 묶음은 [claimAndRun] 이 차례마다 표시를 보고 스스로 돌려준다.
+     * DB 가 느리거나 닫혀도 종료를 붙잡지 않게 따로 띄운다. 못 돌려놓은 잡은 스테일 복구가 맡는다.
+     */
+    @Synchronized
+    private fun beginStop() {
+        stopping = true
+        val unstarted = waiting.filter(waiting::remove).sortedBy { it.job.id }
+        givingBack = if (unstarted.isEmpty()) null
+        else Thread({ giveBackAll(unstarted) }, "skeleton-job-queue-give-back").apply { isDaemon = true; start() }
+    }
+
+    private fun giveBackAll(unstarted: List<Claim>) = unstarted.groupBy { it.project }.forEach { (project, claims) ->
+        try {
+            val giveBack = { claims.forEach(::giveBack) }
+            if (project == null) giveBack() else ProjectContext.runIn(project) { inProject(project, giveBack) }
+        } catch (ex: Exception) { // 한 프로젝트의 DB 오류가 다른 프로젝트를 막지 않는다
+            log.warn("Giving back unstarted job(s) at shutdown failed, stale recovery will pick them up: {}", ex.javaClass.simpleName)
+        }
+    }
+
+    private fun giveBack(claim: Claim) {
+        if (!repository.giveBack(claim.job.id, claim.owner, claim.job.attempts, timeProvider.now())) logLostLease(claim.job)
+    }
+
+    /** 돌려놓기가 끝나기를 [GIVE_BACK_WAIT] 까지만 기다린다 */
+    private fun awaitGiveBack() {
+        val thread = synchronized(this) { givingBack } ?: return
+        try {
+            thread.join(GIVE_BACK_WAIT.toMillis())
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     // SmartLifecycle - 웹 서버의 정상 종료(요청 대기)와 같은 단계에서 **같이** 멈춘다. 빈 소멸(destroyMethod)로 두면 웹 대기 뒤에 불려 대기가 더해지고 그동안 새 묶음을 계속 집는다
@@ -171,6 +213,7 @@ class JobQueueWorker(
     /** 끝난 뒤에도 남은 일(재시도 대기 · 먼 예약 · 시간 한도로 못 한 것)이 있으면 가장 이른 시각에 깨우게 한다 — 없으면 아무것도 예약하지 않는다 */
     private fun rearm() {
         if (jobWake == null) return
+        if (stopping) awaitGiveBack() // 돌려놓은 잡도 다음 깨우기 시각에 들어가게
         val earliest = try {
             earliestPending()
         } catch (ex: Exception) {
@@ -286,20 +329,31 @@ class JobQueueWorker(
         val lane = lanes.workerLane()
         // 도는 중에 stop → start 하면 workerId 가 바뀐다 - 집을 때의 id 로 끝까지 임대를 갱신 · 종료한다
         val owner = workerId
-        val jobs = repository.claim(owner, properties.batchSize, now, handlerByType.keys, lane, now.minus(properties.laneGrace).takeIf { lane == null })
+        val batch = repository.claim(owner, properties.batchSize, now, handlerByType.keys, lane, now.minus(properties.laneGrace).takeIf { lane == null })
+            .map { Claim(it, owner, ProjectContext.currentOrNull()) }
+        waiting += batch
         var handled = 0
-        jobs.forEach { job ->
-            if (stopping) { // 종료 중 - 아직 안 돈 잡은 시도를 쓰지 않고 돌려준다 (스테일 복구 10분을 기다리지 않게). 돌린 수에는 세지 않는다
-                if (!repository.giveBack(job.id, owner, job.attempts, timeProvider.now())) logLostLease(job)
-                return@forEach
+        try {
+            batch.forEach { claim ->
+                if (!waiting.remove(claim)) return@forEach // 종료 신호가 먼저 빼내 돌려놓는다
+                if (stopping) { // 종료 중 - 아직 안 돈 잡은 시도를 쓰지 않고 돌려준다 (스테일 복구 10분을 기다리지 않게). 돌린 수에는 세지 않는다
+                    giveBack(claim)
+                    return@forEach
+                }
+                handled++
+                val job = claim.job
+                // 차례가 온 잡의 임대를 새로 잡는다 — 못 잡으면 앞 잡이 오래 걸려 그 사이 복구되어 남에게 넘어갔다. 돌리지 않는다
+                if (repository.renew(job.id, owner, job.attempts, timeProvider.now())) run(job, owner)
+                else log.warn("Job {} ({}) was reclaimed by another worker before its turn, skipped", job.id, job.type)
             }
-            handled++
-            // 차례가 온 잡의 임대를 새로 잡는다 — 못 잡으면 앞 잡이 오래 걸려 그 사이 복구되어 남에게 넘어갔다. 돌리지 않는다
-            if (repository.renew(job.id, owner, job.attempts, timeProvider.now())) run(job, owner)
-            else log.warn("Job {} ({}) was reclaimed by another worker before its turn, skipped", job.id, job.type)
+        } finally {
+            batch.forEach(waiting::remove) // 도중에 오류로 끊긴 묶음
         }
         return handled
     }
+
+    /** 집은 잡 하나 - 프로젝트마다 스키마가 달라 잡 id 가 겹치므로 객체로 가른다(equals 를 두지 않는다) */
+    private class Claim(val job: Job, val owner: String, val project: Project?)
 
     /** 이 워커가 모르는 종류가 [JobQueueProperties.unhandledTypeGrace] 가 지나도록 남아 있으면 처리기가 어디에도 없다는 뜻이다 — 그때 DEAD */
     private fun deadenUnhandled(now: java.time.Instant) {
@@ -386,6 +440,8 @@ class JobQueueWorker(
     private companion object {
         /** 인터럽트 뒤 끊긴 핸들러가 잡을 돌려주기를 마치기를 기다리는 시간 */
         val INTERRUPT_SETTLE: java.time.Duration = java.time.Duration.ofSeconds(1)
+        /** 안 돈 잡을 돌려놓는 스레드를 기다리는 시간 - 줄 몇 개의 update 라 보통 바로 끝난다. DB 가 답하지 않으면 여기서 포기한다 */
+        val GIVE_BACK_WAIT: java.time.Duration = java.time.Duration.ofSeconds(1)
         const val SHUTDOWN_PHASE: Int = org.springframework.context.SmartLifecycle.DEFAULT_PHASE - 1024
     }
 }

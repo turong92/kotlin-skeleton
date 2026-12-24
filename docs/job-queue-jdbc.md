@@ -90,6 +90,9 @@ A claimed job belongs to the worker that claimed it (`locked_by` + `attempts`):
   ignored — keep handlers idempotent).
 - A batch is claimed with one `locked_at`. Before each job's turn the worker renews its lease; if the job was already
   recovered and taken by someone else, it is skipped instead of run twice.
+- On shutdown the claimed jobs that have not started go back to `PENDING` **at once** (their attempt is not used), in both modes, without
+  waiting for the running job. Starting a job and giving it back exclude each other, and the update carries the lease, so a job another worker owns is
+  not touched. It runs on its own thread and is waited for at most 1s: a slow or closed database does not hold the shutdown, stale recovery picks up what is left.
 
 ## Dead-job hook
 

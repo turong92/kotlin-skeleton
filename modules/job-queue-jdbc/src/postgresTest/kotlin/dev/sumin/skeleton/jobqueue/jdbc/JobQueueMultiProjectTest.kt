@@ -133,6 +133,33 @@ class JobQueueMultiProjectTest {
     }
 
     @Test
+    fun `종료 신호에 안 돈 잡은 집은 프로젝트의 스키마로 바로 돌아간다`() {
+        repeat(3) { enqueueIn(a, "a$it") }
+        enqueueIn(b, "b0") // 두 스키마의 잡 id 가 겹친다
+        lateinit var stopping: JobQueueWorker
+        var whileRunning = emptyList<String>()
+        val closing = object : JobHandler {
+            override val type = "task"
+            override fun handle(job: Job) {
+                stopping.stop()
+                val deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos()
+                while (statusesIn(a).count { it == "PENDING" } < 2 && System.nanoTime() < deadline) Thread.sleep(20)
+                whileRunning = statusesIn(a)
+            }
+        }
+        stopping = JobQueueWorker(
+            repository, listOf(closing), properties.copy(workerId = "w", batchSize = 3, mode = JobQueueProperties.Mode.ON_REQUEST), time, projects = registry,
+        )
+        stopping.start()
+
+        stopping.drain(Duration.ofSeconds(30))
+
+        assertEquals(listOf("RUNNING", "PENDING", "PENDING"), whileRunning)
+        assertEquals(listOf("DONE", "PENDING", "PENDING"), statusesIn(a))
+        assertEquals(listOf("PENDING"), statusesIn(b))
+    }
+
+    @Test
     fun `끝난 줄 정리는 프로젝트마다 돈다`() {
         listOf(a, b).forEach { p ->
             ProjectContext.runIn(p) {

@@ -27,8 +27,8 @@ class JobQueueShutdownIntegrationTest {
 
     private val time = TimeProvider { Instant.now() }
 
-    private class GateHandler(override val type: String) : JobHandler {
-        val entered = CountDownLatch(1)
+    private class GateHandler(override val type: String, running: Int = 1) : JobHandler {
+        val entered = CountDownLatch(running)
         val release = CountDownLatch(1)
         val interrupted = AtomicInteger()
         val finished = AtomicInteger()
@@ -44,29 +44,33 @@ class JobQueueShutdownIntegrationTest {
         }
     }
 
-    private fun worker(gate: GateHandler, grace: Duration) =
-        JobQueueWorker(repository, listOf(gate), properties.copy(batchSize = 3, pollInterval = Duration.ofMillis(20), shutdownGrace = grace), time)
+    private fun worker(gate: GateHandler, grace: Duration, concurrency: Int = 1) =
+        JobQueueWorker(
+            repository, listOf(gate),
+            properties.copy(batchSize = 3, pollInterval = Duration.ofMillis(20), shutdownGrace = grace, concurrency = concurrency), time,
+        )
 
     @Test
-    fun `stop waits for the running job, and the rest of the claimed batch goes back untouched`() {
-        val gate = GateHandler("gate-wait")
-        val ids = (1..3).map { queue.enqueue("gate-wait", """{"n":$it}""") }
-        val worker = worker(gate, Duration.ofSeconds(10))
+    fun `stop waits for the running jobs, while the rest of every claimed batch goes back at once and untouched`() {
+        val gate = GateHandler("gate-wait", running = 2)
+        val ids = (1..6).map { queue.enqueue("gate-wait", """{"n":$it}""") }
+        val worker = worker(gate, Duration.ofSeconds(30), concurrency = 2) // 스레드마다 묶음 하나 - 도는 잡 2, 기다리는 잡 4
         worker.start()
         assertTrue(gate.entered.await(10, TimeUnit.SECONDS))
 
         val stopper = Thread { worker.stop() }.apply { start() }
-        stopper.join(300)
-        assertTrue(stopper.isAlive, "stop must wait for the running job")
+        val pending = { ids.map { repository.findById(it)!! }.filter { it.status == JobStatus.PENDING } }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (pending().size < 4 && System.nanoTime() < deadline) Thread.sleep(20)
+        val rest = pending() // 도는 잡은 아직 끝나지 않았다
+        assertTrue(stopper.isAlive, "stop must wait for the running jobs")
         gate.release.countDown()
         stopper.join(10_000)
         assertFalse(stopper.isAlive)
 
-        assertEquals(1, gate.finished.get())
-        val jobs = ids.map { repository.findById(it)!! }
-        assertEquals(1, jobs.count { it.status == JobStatus.DONE })
-        val rest = jobs.filter { it.status != JobStatus.DONE }
-        assertEquals(2, rest.size)
+        assertEquals(2, gate.finished.get(), "a job that went back is not started here any more")
+        assertEquals(2, ids.count { repository.findById(it)!!.status == JobStatus.DONE })
+        assertEquals(4, rest.size)
         rest.forEach {
             assertEquals(JobStatus.PENDING, it.status)
             assertEquals(0, it.attempts, "a job given back at shutdown has not used an attempt")
