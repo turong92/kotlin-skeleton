@@ -24,6 +24,19 @@ class TimeIdCursorTest {
     }
 
     @Test
+    fun `both ends of the storable range are read and nothing past them`() {
+        val last = Instant.parse("9999-12-31T23:59:59Z")
+        for (edge in listOf(Instant.EPOCH, last)) {
+            assertEquals(edge to "x", TimeIdCursor.decode(TimeIdCursor.encode(edge, "x")))
+            assertEquals(true, TimeIdCursor.storable(edge))
+        }
+        for (outside in listOf(Instant.EPOCH.minusNanos(1_000), last.plusNanos(1_000))) {
+            assertFailsWith<FieldValidationException> { TimeIdCursor.decode(TimeIdCursor.encode(outside, "x")) }
+            assertEquals(false, TimeIdCursor.storable(outside))
+        }
+    }
+
+    @Test
     fun `no cursor is the first page and time is cut to microseconds`() {
         assertNull(TimeIdCursor.decode(null))
         assertNull(TimeIdCursor.decode(" "))

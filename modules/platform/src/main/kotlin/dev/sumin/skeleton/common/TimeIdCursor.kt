@@ -34,7 +34,7 @@ object TimeIdCursor {
     }
 
     /** 글자 모양이 다른 커서(`Instant.parse` 로 읽는 것)도 같은 까닭으로 묻는다 — 밖의 시각은 질의에서 500 이 된다 */
-    fun storable(at: Instant): Boolean = at.epochSecond in 0 until MAX_SECONDS
+    fun storable(at: Instant): Boolean = at in Instant.EPOCH..Instant.ofEpochSecond(MAX_SECONDS)
 
     /** `400 VALIDATION_FAILED`(field `cursor`) */
     fun invalid() = FieldValidationException("cursor", "Pattern", "cursor is not one this list gave out")

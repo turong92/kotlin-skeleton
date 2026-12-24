@@ -155,5 +155,6 @@ class ScreeningTest {
     @Test
     fun `a broken cursor is 400`() {
         assertFailsWith<FieldValidationException> { screening.rejections("nonsense", 5) }
+        assertFailsWith<FieldValidationException> { screening.rejections("${Long.MIN_VALUE}_1", 5) }   // 읽히지만 DB 가 못 받는 시각
     }
 }

@@ -3,6 +3,7 @@ package dev.sumin.skeleton.screening
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.FieldValidationException
 import dev.sumin.skeleton.common.PlatformErrorCode
+import dev.sumin.skeleton.common.TimeIdCursor
 import dev.sumin.skeleton.common.authz.OperatorAction
 import dev.sumin.skeleton.common.authz.OperatorAuditLog
 import dev.sumin.skeleton.common.project.ProjectContext
@@ -119,8 +120,9 @@ class Screening(
         val parts = cursor.split('_')
         val micros = parts.getOrNull(0)?.toLongOrNull()
         val id = parts.getOrNull(1)?.toLongOrNull()
-        if (parts.size != 2 || micros == null || id == null) throw FieldValidationException("cursor", "Invalid", "cursor is the nextCursor of a previous page")
-        return RejectionCursor(Instant.EPOCH.plus(micros, ChronoUnit.MICROS), id)
+        val at = micros?.let { Instant.EPOCH.plus(it, ChronoUnit.MICROS) }
+        if (parts.size != 2 || at == null || !TimeIdCursor.storable(at) || id == null) throw FieldValidationException("cursor", "Invalid", "cursor is the nextCursor of a previous page")
+        return RejectionCursor(at, id)
     }
 
     private fun micros(at: Instant): Long = ChronoUnit.MICROS.between(Instant.EPOCH, at)
