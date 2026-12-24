@@ -79,6 +79,8 @@ dependencies {
     implementation(project(":modules:api-key-jdbc"))       // 키 저장소 (api-key 는 저장소를 모른다) - 해시만 저장
     implementation(project(":modules:inquiry"))            // 문의 · 의견 받기: 로그인 없이도 보낼 수 있는 한 줄 폼 (/api/v1/inquiries) — captcha-turnstile 이 있으면 로그인하지 않은 호출의 사람 확인을 그 검증기로, alert 가 있으면 접수 경보. 운영자 경로(/api/v1/admin/inquiries)는 켠다
     implementation(project(":modules:inquiry-jdbc"))       // 문의 저장소 (inquiry 는 저장소를 모른다)
+    implementation(project(":modules:moderation-jdbc"))    // 신고 · 자동 숨김과 그 저장소: 게시판 글 · 댓글을 신고한다 (/api/v1/reports, 운영자 /api/v1/admin/moderation)
+    implementation(project(":modules:user-block-jdbc"))    // 사용자 차단과 그 저장소: 차단한 작성자의 글 · 댓글이 내 게시판에서 빠진다 (/api/v1/blocks)
     implementation(project(":modules:auth-mfa"))           // 2단계 인증(TOTP): 로그인 뒤 인증 앱의 6자리 코드 (/api/v1/auth/mfa, 운영자 해제 /api/v1/admin/mfa/accounts). 운영자는 필수(OPERATORS) - 등록 전엔 다른 API 가 403. 암호화 키(crypto) 필요 - 문서 docs/modules/auth-mfa.md
     implementation(project(":modules:auth-mfa-jdbc"))      // 2단계 저장소 (auth-mfa 는 저장소를 모른다) - 비밀은 암호화 봉투, 복구 코드는 해시만
     implementation(project(":modules:booking-jdbc"))       // 예약(좌석 지정 · 선착순): 풀 · 배치도 · 자리 잡기 · 보류 시간 자동 반환 · 결제 확정 · 늦은 결제 자동 환불 (+ booking: /api/v1/booking, 운영자 /api/v1/admin/booking). 상품 분기 - catalog/SampleCatalog · orders/SampleOrderListener, 씨앗 - booking/BookingSeed, docs/modules/booking.md

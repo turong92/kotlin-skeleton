@@ -393,6 +393,14 @@ skeleton:
   inquiry:
     admin:
       enabled: true            # 이 앱의 선택: 운영 경로(목록 · 처리 표시, 권한 inquiry.read · inquiry.handle 은 기본 역할 없이 ADMIN 전권만)
+  moderation:
+    enabled: true              # 이 앱의 선택: 게시판 글 · 댓글의 신고와 자동 숨김(문턱은 모듈 기본). 켜면 moderation.changed 잡을 받는 처리기가 있어야 한다 - board/ModerationChangedJobHandler
+    reports:
+      enabled: true            # 이 앱의 선택: 사용자 신고 경로(POST /api/v1/reports)
+    admin:
+      enabled: true            # 이 앱의 선택: 신고 관리 경로(권한 moderation.read · moderation.manage 는 기본 역할 없이 ADMIN 전권만)
+  user-block:
+    enabled: true              # 이 앱의 선택: 사용자 차단(/api/v1/blocks)
   auth-mfa:
     totp:
       issuer: Notes            # 이 앱의 선택: 인증 앱에 「Notes」 로 보인다(모듈 기본은 spring.application.name)

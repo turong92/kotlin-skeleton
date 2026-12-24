@@ -13,6 +13,7 @@
 | 첨부 업로드 (브라우저가 S3 로 직접) | `storage` + `storage-s3` |
 | 오래 걸리는 일(내보내기) | `job-queue-jdbc` |
 | 게시판(글 · 대댓글 · 공감 같은 반응 종류) | `board` + `board-jdbc` (아래 "게시판") |
+| 게시판 글 · 댓글 신고(쌓이면 자동 숨김, 운영자가 처리)와 작성자 차단(내 화면에서만 빠짐) | `moderation-jdbc` + `user-block-jdbc` + 이 앱의 `board/ModerationChangedJobHandler` (아래 "게시판") |
 | 한 계정이 닉네임(작성자 프로필)을 여러 개 만들어 글 · 댓글마다 골라 쓰기 — 두 프로필이 같은 사람이라는 사실이 남에게 드러나지 않게 | `author-profile` + `author-profile-jdbc` + `skeleton.storage.web.key-owner=OPAQUE` (아래 "작성자 프로필") |
 | 돈 받기 · 환불하기 — 결제창 → 승인 → 내 결제 내역 → 환불 요청 → 운영자 환불 (샘플 상품은 「응원하기」) | `payment-jdbc`(결제 장부 + `payment`) + `payment-toss`(결제사, 꺼진 채 시작) + 이 앱의 `cheer/` (아래 "결제 — 응원하기") |
 | 팀 · 조직 — 워크스페이스 만들기 · 역할 · 메일 링크 초대 · 팀 단위 데이터 · 구독이 정하는 좌석 | `workspace` + `workspace-jdbc` + 이 앱의 `workspace/` · `notes/` (아래 "워크스페이스") |
@@ -47,7 +48,7 @@
 
 ## 게시판 (`/api/v1/boards`)
 
-노트와 별개로 `board` + `board-jdbc` 두 줄을 더한 데모다 — 이 앱 코드는 한 줄도 더하지 않았고 **설정(`application.yml`)과 시드 계정(`application-local.yml`)만** 이 앱의 선택이다:
+노트와 별개로 `board` + `board-jdbc` 두 줄을 더한 데모다 — 이 앱 코드는 신고 잡을 받는 빈 처리기 하나뿐이고 **설정(`application.yml`)과 시드 계정(`application-local.yml`)만** 이 앱의 선택이다:
 
 - `skeleton.board.reaction.types: [LIKE, DISLIKE, EMPATHY]` — 모듈 기본은 `[LIKE, DISLIKE]`. 공감(`EMPATHY`)은 이 한 줄이 전부다 (코드 · 스키마 변경 없음). `GET /api/v1/boards/config` 가 프론트에 종류를 알려 준다.
 - `skeleton.board.seed-boards` — 기동할 때 `general`(General) 게시판을 만든다.
@@ -55,6 +56,7 @@
 - 알림 설정(이 앱의 선택, `application.yml`): 90일 지난 알림 정리(`retention`), 끌 수 있는 종류 넷(`preferences.types` — 노트 수정 · 댓글 · 답글 · 보상), SSE 심장박동 15초(`sse.heartbeat`).
 - 댓글 알림: 내 글에 댓글이 달리면 토픽 `board`, 타입 `comment.created`(답글은 `comment.replied`)가 받은편지함 · SSE 로 온다 — `notification` 이 클래스패스에 있어서 켜진 것이다.
 - 글 · 댓글 만들기는 `Idempotency-Key` 필수 (`idempotency` 가 있어서).
+- 신고 · 차단(이 앱의 선택, `application.yml` 의 `moderation` · `user-block`): `POST /api/v1/reports` 와 `/api/v1/blocks` 가 열린다. 신고 관리(`/api/v1/admin/moderation`)는 `ADMIN` 만 된다 — `MODERATOR` 는 게시판에서 직접 가리고 풀 수 있지만 신고를 처리하지는 못한다. 숨김은 board 가 신고 처리와 같은 트랜잭션에서 맞추지만, moderation 이 넣는 `moderation.changed` 잡은 앱이 받아야 해서 빈 처리기(`board/ModerationChangedJobHandler`)를 둔다. 통합 테스트: `…/board/BoardSafetyIntegrationTest.kt`.
 - 경로 · 모양 · 에러 코드 · 결정 근거: [board](modules/board.md). 통합 테스트: `apps/sample/src/test/…/board/BoardIntegrationTest.kt`.
 
 ## 소셜 가입과 닉네임
