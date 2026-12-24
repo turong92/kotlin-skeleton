@@ -209,7 +209,10 @@ class BoardAutoConfiguration {
     fun boardPublicAttachmentTask(attachments: BoardPublicAttachments): OnRequestTask =
         SimpleOnRequestTask("board-public-attachments") {
             // 큐는 한 프로젝트가 실패하면 끝에 던진다 - 그래도 다른 프로젝트의 전체 대조는 돈다
-            try { attachments.processQueue() } finally { attachments.fullPass() }
+            val queue = runCatching { attachments.processQueue() }
+            val pass = runCatching { attachments.fullPass() }
+            queue.exceptionOrNull()?.let { first -> pass.exceptionOrNull()?.let(first::addSuppressed); throw first }
+            pass.getOrThrow()
         }
 
     @Bean
