@@ -38,7 +38,10 @@ class AiUsageJdbcAutoConfiguration {
     /** 적용된 한도를 눈에 보이게 하고, 한도가 걸리지 않는 구성을 알린다 */
     @Bean
     fun aiUsageLimitCheck(properties: AiUsageProperties, clients: ObjectProvider<AiClient>) = SmartInitializingSingleton {
-        if (!properties.limited) return@SmartInitializingSingleton
+        if (!properties.limited) {
+            log.info("AI daily limits: none")   // 설정 이름을 잘못 적으면 여기로 온다
+            return@SmartInitializingSingleton
+        }
         log.info("AI daily limits: calls={}, tokens={}, purposes={}", properties.dailyCalls, properties.dailyTokens, properties.purposes)
         if (properties.dailyCalls == null) {
             log.warn("skeleton.ai-usage.daily-calls is not set: calls that end without a token count (timeouts) and unlisted purposes are not limited by number.")
