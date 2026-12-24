@@ -133,7 +133,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `idempotency` | Idempotency-Key 헤더로 명령 요청(결제 · 생성)의 중복 실행을 막고 첫 응답을 재생한다. | 스타터(apps/api)에 기본 포함 | 멱등, 중복 요청 방지, 두 번 눌러도 한 번, 멱등 키, 중복 결제 방지 / idempotency, idempotency key, duplicate request, replay response | — |
 | `idempotency-jdbc` | 멱등 키를 DB 에 둔다 (PostgreSQL · MySQL) — 여러 인스턴스 · 재시작에도 같은 Idempotency-Key 는 한 번만 실행되고 첫 응답을 재생한다. stage · prod 에서 인메모리 저장소면 기동 실패하는 가드를 푼다. | `--modules idempotency-jdbc` | 멱등 키 저장소, 멱등 DB, 여러 인스턴스 멱등 / idempotency storage, idempotency key table, multi-instance idempotency | — |
 | `inquiry` | 문의 · 의견 받기 — 로그인 없이도 보내는 한 줄 폼(질문 · 기능 제안 · 오류 신고 · 기타). 값 검사 → 한도(IP · 계정별) → 사람 확인 → 저장 → 접수 경보, 로그인한 호출은 계정이 붙고 사람 확인을 건너뛴다. captcha-turnstile · alert 가 있으면 자동으로 잇고, 운영자 목록 · 처리 표시는 켜서 쓴다(권한 inquiry.read · inquiry.handle). | `--modules inquiry` | 문의, 문의하기, 의견 보내기, 피드백, 기능 제안, 오류 신고, 고객 문의, 연락하기 / inquiry, contact form, feedback, feature request, bug report, support request | `@skeleton/inquiry` |
-| `inquiry-jdbc` | 문의를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나 `inquiries`, 처리 표시는 한 문장 갱신, 탈퇴하면 계정 연결만 끊고 본문은 남는다. | `--modules inquiry-jdbc` | 문의 저장소, 문의 DB / inquiry storage, inquiry repository | `@skeleton/inquiry` |
+| `inquiry-jdbc` | 문의를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나 `inquiries`, 처리 표시는 한 문장 갱신, 탈퇴하면 답장 이메일을 비우고 계정 연결을 끊는다(본문은 남는다). | `--modules inquiry-jdbc` | 문의 저장소, 문의 DB / inquiry storage, inquiry repository | `@skeleton/inquiry` |
 | `inquiry-read` | 문의 읽기 부품만 — 모델 · InquiryAdminReader · JDBC 읽기. 통합 어드민이 앱 DB 를 직접 읽을 때 쓰며 쓰기 쪽 자동설정 · 마이그레이션이 따라오지 않는다. | `--modules inquiry-read` | 문의 읽기, 어드민 문의 목록 / inquiry reader, read only inquiry | — |
 | `job-queue-jdbc` | DB 테이블 기반 재시도 작업 큐 — 백오프 · DEAD 처리 · FOR UPDATE SKIP LOCKED, Redis 없이 여러 인스턴스에서 안전. | 스타터(apps/api)에 기본 포함 | 작업 큐, 백그라운드 작업, 재시도, 비동기 작업, 내보내기 작업, 잡 큐 / job queue, background job, retry, dead letter, task queue | — |
 | `job-queue-wake-cloudtasks` | 인스턴스가 0대로 내려가는 배포에서 일감이 생길 때(커밋 뒤) · 남은 일이 이르러질 때 작업 큐의 깨우기 주소를 Cloud Tasks 태스크로 예약하는 JobWake 구현 — 메타데이터 서버 토큰(키 파일 없음), 예약 시각은 지금~29일로 맞추고 앞선 예약 뒤의 요청은 합친다. 설정이 비어 있으면 아무것도 하지 않는다(켜짐은 실행 때 판정). | `--modules job-queue-wake-cloudtasks` | 클라우드 태스크, 깨우기 예약, 0대 배포 / cloud tasks, wake scheduling, scale to zero | — |
@@ -1189,7 +1189,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - 운영자 경로는 `skeleton.inquiry.admin.enabled=true` 로 켠다 — 기본은 꺼짐(404)
 - 키워드: 문의, 문의하기, 의견 보내기, 피드백, 기능 제안, 오류 신고, 고객 문의, 연락하기 / inquiry, contact form, feedback, feature request, bug report, support request
 
-### `inquiry-jdbc` — 문의를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나 `inquiries`, 처리 표시는 한 문장 갱신, 탈퇴하면 계정 연결만 끊고 본문은 남는다.
+### `inquiry-jdbc` — 문의를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나 `inquiries`, 처리 표시는 한 문장 갱신, 탈퇴하면 답장 이메일을 비우고 계정 연결을 끊는다(본문은 남는다).
 
 - 종류 · 상태: module · experimental — 위치 `modules/inquiry-jdbc`
 - 켜는 법: `--modules inquiry-jdbc`

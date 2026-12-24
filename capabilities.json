@@ -2459,7 +2459,7 @@
       "module": "inquiry-jdbc",
       "path": "modules/inquiry-jdbc",
       "status": "experimental",
-      "summary": "문의를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나 `inquiries`, 처리 표시는 한 문장 갱신, 탈퇴하면 계정 연결만 끊고 본문은 남는다.",
+      "summary": "문의를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나 `inquiries`, 처리 표시는 한 문장 갱신, 탈퇴하면 답장 이메일을 비우고 계정 연결을 끊는다(본문은 남는다).",
       "starter": false,
       "newProjectFlag": "--modules inquiry-jdbc",
       "autoIncludes": ["inquiry", "inquiry-read", "scheduler"],

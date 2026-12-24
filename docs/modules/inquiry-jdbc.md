@@ -1,6 +1,6 @@
 # inquiry-jdbc
 
-`inquiry` 의 저장 포트 `InquiryRepository` 를 JDBC(PostgreSQL · MySQL)로 구현한다. 표 하나 — `inquiries`(종류 · 본문 · 답장 이메일 · 계정 id · 앱이 붙인 `context` · 언어 · 상태 NEW/DONE · 접수/처리 시각, `(status, created_at)` · `account_id` 색인). 계정 id 에는 외래 키가 없다(계정 모듈에 기대지 않는다 — 탈퇴하면 `inquiry` 의 고리가 연결만 끊는다).
+`inquiry` 의 저장 포트 `InquiryRepository` 를 JDBC(PostgreSQL · MySQL)로 구현한다. 표 하나 — `inquiries`(종류 · 본문 · 답장 이메일 · 계정 id · 앱이 붙인 `context` · 언어 · 상태 NEW/DONE · 접수/처리 시각, `(status, created_at)` · `account_id` 색인). 계정 id 에는 외래 키가 없다(계정 모듈에 기대지 않는다 — 탈퇴하면 `inquiry` 의 고리가 답장 이메일을 비우고 연결을 끊는다).
 
 | 항목 | 내용 |
 |---|---|

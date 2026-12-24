@@ -78,7 +78,7 @@ class InquiryReplyMailIntegrationTest : CheerIntegrationBase() {
         assertEquals(listOf("asker@example.com"), sent.to)
         assertTrue("설정에서 내려받을 수 있어요" in sent.text)
         // 로그인 없이 온 문의의 원문은 싣지 않는다
-        assertTrue("내려받는" !in sent.text && "내려받는</b>" !in sent.html!!)
+        assertTrue("내려받는" !in sent.text && "내려받는" !in sent.html!!)
     }
 
     @Test

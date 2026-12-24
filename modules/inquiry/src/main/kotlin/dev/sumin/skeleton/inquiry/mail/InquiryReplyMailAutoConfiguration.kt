@@ -47,7 +47,7 @@ class InquiryReplyMailJobHandler(
         } catch (e: Exception) {
             val cause = e.javaClass.simpleName
             // 주소로 읽히지 않는 글자는 다시 보내도 같다. jakarta.mail 은 이 모듈의 클래스패스에 없어 이름으로 본다
-            if (cause == "AddressException") throw PermanentJobFailureException("inquiry reply mail address is not usable: inquiry=$id")
+            if (cause == "AddressException") throw PermanentJobFailureException("inquiry reply mail has an address nobody can read - the asker's, or skeleton.notification-mail.from: inquiry=$id")
             cause
         }
         check(failure == null) { "inquiry reply mail was not accepted: inquiry=$id cause=$failure" }

@@ -47,6 +47,6 @@
 | 프론트 짝 | `@skeleton/inquiry` |
 | 테스트 | `modules/inquiry/src/test` |
 
-계정이 지워질 때 문의의 계정 연결만 끊는 고리(`InquiryErasureListener` — 답장 이메일은 비우고 본문은 남는다)가 함께 등록된다(`AccountErasureListener`). 본문에 개인정보가 들어올 수 있으니 보관 기간은 앱이 정한다(이 모듈은 지우지 않는다).
+계정이 지워질 때 문의의 답장 이메일을 비우고 계정 연결을 끊는 고리(`InquiryErasureListener` — 본문은 남는다)가 함께 등록된다(`AccountErasureListener`). 본문에 개인정보가 들어올 수 있으니 보관 기간은 앱이 정한다(이 모듈은 지우지 않는다).
 
 [모듈 색인](README.md) · [최소 구성 가이드](../minimal-composition.md)
