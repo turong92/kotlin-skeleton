@@ -34,7 +34,6 @@ class UserBlockControllerTest {
         override fun count(blockerId: String) = 0L
         override fun delete(blockerId: String, id: String) = Unit
         override fun blockedAuthorIds(blockerId: String) = emptySet<String>()
-        override fun blockedAmong(blockerId: String, authorIds: Collection<String>) = emptySet<String>()
         override fun eraseAccount(accountId: String) = 0
     }
     private val controller = UserBlockController(

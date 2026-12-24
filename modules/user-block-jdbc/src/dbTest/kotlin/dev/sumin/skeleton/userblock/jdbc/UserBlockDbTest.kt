@@ -60,7 +60,6 @@ class UserBlockDbTest {
         assertEquals(first.block.id, second.block.id)
         assertEquals("name of name-$other", first.author?.name)
         assertEquals(setOf("name-$other"), blocked.all(me))
-        assertEquals(setOf("name-$other"), blocked.among(me, listOf("name-$other", "second-name-$other")))
         assertEquals(emptySet(), blocked.all(other), "the blocked account sees nothing")
     }
 

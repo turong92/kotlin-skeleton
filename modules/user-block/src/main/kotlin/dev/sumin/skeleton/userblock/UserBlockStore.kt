@@ -31,9 +31,6 @@ interface UserBlockStore {
 
     fun blockedAuthorIds(blockerId: String): Set<String>
 
-    /** [authorIds] 가운데 [blockerId] 가 차단한 것 */
-    fun blockedAmong(blockerId: String, authorIds: Collection<String>): Set<String>
-
     /** 이 계정이 건 차단과 이 계정에 걸린 차단을 모두 지우고 지운 수를 돌려준다 */
     fun eraseAccount(accountId: String): Int
 }
@@ -42,8 +39,4 @@ interface UserBlockStore {
 class BlockedAuthors(private val store: UserBlockStore) {
     /** [blockerId] 가 차단한 공개 작성자 id 전부 (상한 `skeleton.user-block.max-blocks`) - 쪽 나눔 쿼리에서 빼려고 쓴다 */
     fun all(blockerId: String): Set<String> = store.blockedAuthorIds(blockerId)
-
-    /** 읽어 온 [authorIds] 가운데 차단한 것만 */
-    fun among(blockerId: String, authorIds: Collection<String>): Set<String> =
-        if (authorIds.isEmpty()) emptySet() else store.blockedAmong(blockerId, authorIds.toSet())
 }

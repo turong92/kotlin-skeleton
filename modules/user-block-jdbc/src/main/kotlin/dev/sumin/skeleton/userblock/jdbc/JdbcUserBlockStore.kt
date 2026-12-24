@@ -44,14 +44,6 @@ class JdbcUserBlockStore(
     override fun blockedAuthorIds(blockerId: String): Set<String> =
         jdbc.queryForList("select blocked_author_id from user_blocks where blocker_id = :me", mapOf("me" to blockerId), String::class.java).filterNotNull().toSet()
 
-    override fun blockedAmong(blockerId: String, authorIds: Collection<String>): Set<String> {
-        if (authorIds.isEmpty()) return emptySet()
-        return jdbc.queryForList(
-            "select blocked_author_id from user_blocks where blocker_id = :me and blocked_author_id in (:authors)",
-            mapOf("me" to blockerId, "authors" to authorIds), String::class.java,
-        ).filterNotNull().toSet()
-    }
-
     override fun eraseAccount(accountId: String): Int =
         jdbc.update("delete from user_blocks where blocker_id = :id or blocked_account_id = :id", mapOf("id" to accountId))
 

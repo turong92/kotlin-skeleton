@@ -4952,7 +4952,7 @@
       "module": "user-block",
       "path": "modules/user-block",
       "status": "experimental",
-      "summary": "사용자 차단 — 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(/api/v1/blocks). 공개 작성자 id 단위이고 계정 id 는 응답에 나가지 않는다. 여러 작성자 가운데 차단한 사람을 한 번에 묻는 읽기 포트 BlockedAuthors, 탈퇴 때 양쪽 줄 삭제. 기본 꺼짐.",
+      "summary": "사용자 차단 — 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(/api/v1/blocks). 공개 작성자 id 단위이고 계정 id 는 응답에 나가지 않는다. 차단한 작성자 전부를 주는 읽기 포트 BlockedAuthors, 탈퇴 때 양쪽 줄 삭제. 기본 꺼짐.",
       "starter": false,
       "newProjectFlag": "--modules user-block,user-block-jdbc",
       "autoIncludes": [],
