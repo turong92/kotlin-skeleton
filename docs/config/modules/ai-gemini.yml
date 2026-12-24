@@ -3,7 +3,7 @@ skeleton:
   ai-gemini:
     api-key: ""                                              # 비밀 — env 로 넘긴다. 비면 꺼짐
     model: ""                                                # 키를 넣으면 필수(비면 기동 실패). 예: gemini-3.1-flash-lite
-    base-url: https://generativelanguage.googleapis.com      # 시험할 때만 바꾼다
-    timeout: 30s                                             # 연결부터 답을 다 받을 때까지
+    base-url: https://generativelanguage.googleapis.com      # 시험할 때만 바꾼다. https 만(http 는 localhost 만), 아니면 기동 실패
+    timeout: 30s                                             # 연결부터 답을 다 받을 때까지. 요청이 timeout 을 주면 그쪽을 쓴다
     max-response-size: 1MB                                   # 넘으면 TOO_LARGE
     thinking-level: ""                                       # 생각 깊이(minimal · low …). 받는 값이 모델마다 다르다. 비우면 보내지 않는다

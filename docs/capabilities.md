@@ -81,7 +81,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `ads-admob` | AdMob 보상형 광고의 서버 측 확인(SSV) 수신 — 구글이 서명해 부르는 GET /api/v1/ads/admob/ssv 를 ECDSA 서명(구글 공개키 24시간 이하 캐시)과 허용 광고 단위 목록으로 확인하고, 같은 거래 번호는 한 번만 PointWallet.earn 으로 포인트를 쌓는다. 클라이언트가 보상을 달라고 부르는 길은 없다. 기본 꺼짐. | `--modules ads-admob` | 애드몹 보상형 광고, 광고 보고 포인트, 리워드 광고, 광고 보상, 서버 측 확인 / admob rewarded ads, server-side verification, ssv callback, ad reward points, rewarded video | — |
 | `ads-web-rewarded` | 웹 보상형 광고(Google Ad Manager GPT) 세션 — POST /api/v1/ads/web-rewarded/sessions 로 세션을 열고 .../{id}/grant 로 한 번만 보상을 받는다. 서버가 시청을 증명할 수 없어서 1회용 세션 · 최소 경과 시간 · 계정/IP 하루 상한으로 남용을 막는다. 보상은 platform 의 RewardIssuer(예: point 적립) 또는 앱이 쓰는 1회용 토큰. 기본 꺼짐. | `--modules ads-web-rewarded` | 웹 보상형 광고, 광고 보고 보상, 웹 리워드 광고, 광고 세션, GPT 보상형 / web rewarded ads, gpt rewarded, rewarded ad session, ad reward token, rewarded web | `@skeleton/ads` |
 | `ads-web-rewarded-jdbc` | 웹 보상형 광고 저장소 — PostgreSQL · MySQL 로 ads-web-rewarded 의 저장 포트를 구현한다: 광고 세션 표(1회용 · 토큰은 해시만)와 하루 보상 카운터 표. 같은 세션의 동시 보상은 세션 줄 잠금으로 한 번만, 상한 직전 동시 보상은 조건부 +1 로 하나만 통과한다. | `--modules ads-web-rewarded-jdbc` | 웹 보상형 광고 저장소, 광고 세션 표, 광고 보상 카운터 / web rewarded ads storage, ad session tables, ad reward daily counters | `@skeleton/ads` |
-| `ai` | AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐. | `--modules ai` — `ai-gemini` \| `ai-anthropic` 중 하나 이상 고른다 | AI, 인공지능, 글 만들기, 요약, 번역, 답변 초안, 구조화 답 / ai, llm, structured output, json schema, text generation | — |
+| `ai` | AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 용도별 공급자, 보내기 전에 막는 문(AiCallGate), 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐. | `--modules ai` — `ai-gemini` \| `ai-anthropic` 중 하나 이상 고른다 | AI, 인공지능, 글 만들기, 요약, 번역, 답변 초안, 구조화 답 / ai, llm, structured output, json schema, text generation | — |
 | `ai-anthropic` | AI 부르기(ai)의 Anthropic(Claude) 어댑터 — Messages API 구조화 출력. 키가 비면 꺼짐, 모델은 앱이 고른다. | `--modules ai-anthropic` | 클로드, 앤트로픽, AI 어댑터 / anthropic, claude, messages api | — |
 | `ai-gemini` | AI 부르기(ai)의 Gemini API 어댑터 — generateContent 를 API 키로 부른다. 키가 비면 꺼짐, 모델은 앱이 고른다. | `--modules ai-gemini` | 제미나이, 구글 AI, AI 어댑터 / gemini, google ai, generatecontent | — |
 | `alert` | 주인 경보 — 5xx 몰림 · 기동 실패 · 죽은 작업을 Discord 호환 웹훅(+ 선택적 메일)으로 알린다. 에러 수집(Sentry)의 답. 켜면(skeleton.alert.client-errors.enabled, 기본 꺼짐) 웹 · 앱 기기의 오류도 POST /api/v1/client-errors 로 로그인 없이 받아(한도 · 크기 상한 · 민감값 제거) 구조화 로그로 남기고 몰리면 경보 하나로 접는다. | 스타터(apps/api)에 기본 포함 | 경보, 주인 알림, 에러 알림, 장애 알림, 디스코드 알림, 에러 수집, 5xx 알림, 클라이언트 오류, 앱 크래시 보고, 프론트 에러 로그 / client error report, frontend error logging, owner alert, error reporting, discord webhook, incident alert, 5xx alert, sentry alternative | `@skeleton/api-client` |
@@ -416,7 +416,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - 보상을 포인트로 줄 때는 지급기와 이 표가 같은 DB 여야 한다(같은 트랜잭션 — point-jdbc 와 같은 DB)
 - 키워드: 웹 보상형 광고 저장소, 광고 세션 표, 광고 보상 카운터 / web rewarded ads storage, ad session tables, ad reward daily counters
 
-### `ai` — AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐.
+### `ai` — AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 용도별 공급자, 보내기 전에 막는 문(AiCallGate), 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐.
 
 - 종류 · 상태: module · experimental — 위치 `modules/ai`
 - 켜는 법: `--modules ai` — `ai-gemini` | `ai-anthropic` 중 하나 이상 고른다
@@ -426,7 +426,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 - 문서: `docs/modules/ai.md`
 - 쓰지 않는 경우:
   - 채팅 · 스트리밍 · 도구 호출 · 임베딩 · 그림 만들기는 없다
-  - 사용량 저장 · 하루 상한은 없다 — 훅만 준다
+  - 사용량 저장 · 하루 상한은 없다 — 끼울 자리(AiCallGate · AiUsageListener)만 준다
   - 개인정보를 가려 주지 않는다 — 앱이 넣기 전에 뺀다
 - 키워드: AI, 인공지능, 글 만들기, 요약, 번역, 답변 초안, 구조화 답 / ai, llm, structured output, json schema, text generation
 

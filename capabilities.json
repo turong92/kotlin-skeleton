@@ -490,7 +490,7 @@
       "module": "ai",
       "path": "modules/ai",
       "status": "experimental",
-      "summary": "AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐.",
+      "summary": "AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 용도별 공급자, 보내기 전에 막는 문(AiCallGate), 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐.",
       "starter": false,
       "newProjectFlag": "--modules ai",
       "autoIncludes": [],
@@ -509,7 +509,7 @@
       "frontend": null,
       "notFor": [
         "채팅 · 스트리밍 · 도구 호출 · 임베딩 · 그림 만들기는 없다",
-        "사용량 저장 · 하루 상한은 없다 — 훅만 준다",
+        "사용량 저장 · 하루 상한은 없다 — 끼울 자리(AiCallGate · AiUsageListener)만 준다",
         "개인정보를 가려 주지 않는다 — 앱이 넣기 전에 뺀다"
       ],
       "keywords": {
