@@ -227,6 +227,14 @@ class JdbcReviewStore(
     override fun photoKey(reviewId: String, index: Int): String? =
         jdbc.queryForList("select storage_key from review_photos where review_id = :r and idx = :i", mapOf("r" to reviewId, "i" to index), String::class.java).firstOrNull()
 
+    override fun photoKeysOf(reviews: Collection<Review>): Map<String, List<String>> {
+        val counts = reviews.filter { it.photoCount > 0 }.associate { it.id to it.photoCount }
+        if (counts.isEmpty()) return emptyMap()
+        return jdbc.query("select review_id, idx, storage_key from review_photos where review_id in (:ids) order by review_id, idx", mapOf("ids" to counts.keys.toList())) { rs, _ ->
+            Triple(rs.getString("review_id"), rs.getInt("idx"), rs.getString("storage_key"))
+        }.filter { (id, idx, _) -> idx < (counts[id] ?: 0) }.groupBy({ it.first }, { it.third })
+    }
+
     override fun countWritten(accountId: String): Int =
         jdbc.queryForObject("select count(*) from reviews where account_id = :a", mapOf("a" to accountId), Int::class.java) ?: 0
 

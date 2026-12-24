@@ -85,6 +85,10 @@ interface ReviewStore {
 
     fun photoKey(reviewId: String, index: Int): String?
 
+    /** 리뷰마다 사진 저장 키를 순서대로(`photoCount` 까지만) - 키가 없는 리뷰는 빠질 수 있다. 저장소는 한 번에 읽도록 다시 구현한다 */
+    fun photoKeysOf(reviews: Collection<Review>): Map<String, List<String>> =
+        reviews.associate { r -> r.id to (0 until r.photoCount).mapNotNull { photoKey(r.id, it) } }
+
     /** 그 계정의 리뷰 줄 수(줄은 지워지지 않으니 늘기만 한다) */
     fun countWritten(accountId: String): Int
 

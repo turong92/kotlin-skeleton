@@ -106,10 +106,12 @@ class ReviewReader(
         val replies = store.repliesOf(rows.map(Review::id))
         val helpful = viewer?.let { store.helpfulOf(it, rows.map(Review::id)) }.orEmpty()
         val names = rows.groupBy { it.targetType }.mapValues { (type, group) -> namesOf(type, group.map { it.accountId }.filterNot(::isTombstone).distinct()) }
+        val withMyPhotos = rows.filter { it.accountId == viewer && it.photoCount > 0 }
+        val photoKeys = if (withMyPhotos.isEmpty()) emptyMap() else store.photoKeysOf(withMyPhotos)
         return rows.map { r ->
             val card = names[r.targetType]?.get(r.accountId)
             ReviewLine(r, helpful = r.id in helpful, mine = r.accountId == viewer, authorName = card?.name, authorTag = card?.tag, authorDeleted = isTombstone(r.accountId) || card?.deleted == true, reply = replies[r.id],
-                photoKeys = if (r.accountId == viewer && r.photoCount > 0) (0 until r.photoCount).mapNotNull { store.photoKey(r.id, it) } else null)
+                photoKeys = if (r.accountId == viewer && r.photoCount > 0) photoKeys[r.id].orEmpty() else null)
         }
     }
 

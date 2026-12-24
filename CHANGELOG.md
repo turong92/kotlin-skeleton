@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### review · review-jdbc — 사진 키 한 번에 읽기 (2026-12-25)
+
+- `ReviewStore.photoKeysOf`(기본 구현 있음): 내 리뷰 줄의 사진 저장 키를 사진마다가 아니라 목록 한 쪽에 한 문장으로 읽는다. 응답은 그대로. 직접 만든 `ReviewStore` 는 고칠 것 없다.
+
 ### notification-jdbc — 여러 명 저장을 한 번에, 내 알림 목록 색인 (2026-12-25)
 
 - 묶기 열쇠가 없는 이벤트는 받는 사람 200명씩 넣기 한 문장 · 읽기 한 문장으로 저장한다(전에는 한 명에 두 문장). 돌려주는 값과 순서 · 중복 무시는 그대로. 부르는 쪽 트랜잭션이 없으면 묶음 단위로 커밋된다. 묶기 열쇠가 있는 이벤트는 그대로 한 명씩.
