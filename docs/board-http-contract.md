@@ -40,7 +40,7 @@ A new post/comment from a writer the board makes wait comes back with `status: P
 
 ## Reports and blocks (when the server adds `moderation` / `user-block`)
 
-`kind` is `board.post` or `board.comment`, `id` is the post or comment id. Only published items can be reported or blocked.
+`kind` is `board.post` or `board.comment`, `id` is the post or comment id. Only published items can be reported. Blocking also takes an item that reports have hidden, so the last reporter can still block its author; one a moderator hid or that was deleted is `404`.
 
 - **Report** (signed in): `POST /api/v1/reports` `{kind, id, reason, note?}` → always `204`; it never says whether this was a repeat or whether the item is now hidden. `400 MODERATION.SELF_REPORT` for your own item, `404` when you cannot see it, `429` over the limit.
 - **Block the author** (signed in): `POST /api/v1/blocks` `{kind, id}` → `200 {id, displayName, tag, createdAt}`; `GET /api/v1/blocks` (paged); `DELETE /api/v1/blocks/{id}` → `204`, with the `id` of the block row. `400 USER_BLOCK.SELF_BLOCK`, `409 USER_BLOCK.NO_AUTHOR` (guest or deleted author).
