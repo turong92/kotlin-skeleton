@@ -11,18 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `-jdbc` 모듈 39개가 `postgresTest` · `mysqlTest` 에 따로 들고 있던 `DbTestcontainers` · `DbTestDatabase` 78개 파일이 `db-postgresql` · `db-mysql` 의 `src/testFixtures` 한 벌씩이 된다. 제품 코드와 시험 내용은 그대로다.
 - 트리거를 만드는 모듈(`legal-jdbc` · `audit-jdbc`)은 시험 MySQL 옵션을 `skeleton.test.mysql-options` 로 준다. `TestContainerRulesTest` 가 모듈에 베껴 온 도우미를 막는다.
-- **모듈을 복사해 쓰는 앱**이 같이 받을 것: ① `db-postgresql` · `db-mysql` 중 쓰는 쪽의 `src/testFixtures` 와 `build.gradle.kts` ② 루트 `build.gradle.kts` 의 `implementation(testFixtures(project(dialectModule)))` 한 줄. 이 둘이 없으면 새로 받은 `-jdbc` 모듈의 DB 시험이 컴파일되지 않는다. ③ 옛 도우미가 남은 모듈은 그대로 돌지만, `platform` 의 새 `TestContainerRulesTest` 를 받으면 그 파일을 지우고 import 를 더해야 한다.
+- **모듈을 복사해 쓰는 앱**이 같이 받을 것: ① `db-postgresql` · `db-mysql` 중 쓰는 쪽의 `src/testFixtures` 와 `build.gradle.kts` ② 루트 `build.gradle.kts` 의 `implementation(testFixtures(project(dialectModule)))` 한 줄. 이 둘이 없으면 새로 받은 `-jdbc` 모듈의 DB 시험이 컴파일되지 않는다. ③ 새 `platform` 을 받으면 ① ② 도 **같은 커밋에서** 받고, 가진 `-jdbc` 모듈 **전부**의 옛 도우미를 지우고 import 를 더한다 — `platform` 의 `TestContainerRulesTest` 가 둘 다 본다. 앱이 직접 만든 `-jdbc` 모듈도 같다.
 
 ### 주기 청소 — 한 프로젝트의 실패가 다음 프로젝트를 건너뛰지 않는다 (2026-12-25)
 
 - 프로젝트 모드(`skeleton.projects`)에서 계정 삭제 정리 · 세션 정리 · 업로드 정리(회원 · 비회원) · 게시판 공개 첨부 맞추기가 한 프로젝트에서 실패하면 뒤 프로젝트를 건너뛰던 것을 고쳤다. 실패는 프로젝트 이름과 함께 경고로 남는다. 계정 · 세션 · 게시판은 끝까지 돈 뒤 첫 실패를 다시 던져 깨우기 응답이 전처럼 실패를 알리고, 업로드 정리의 `run()` 은 프로젝트 모드에서 던지지 않고 지운 수만 돌려준다.
-- 타이머 등록이 platform 의 `TaskScheduler.repeat` · `ProjectRegistry?.runEach` 로 모인다. 간격 · 첫 실행 · 설정 이름은 그대로다.
+- 타이머 등록이 platform 의 `TaskScheduler.repeat` · `ProjectRegistry?.runEach` 로 모인다. 간격 · 첫 실행 · 설정 이름은 그대로다. `SessionPurgeScheduler(간격, SessionPurge)` 생성자는 없어졌다 — `SessionPurgeScheduler(간격) { purge.runOnce() }` 로 부른다.
 
 ### 목록 커서 — 같은 변환을 platform 하나로 (2026-12-25)
 
 - `payment` · `point` 가 따로 들고 있던 「시각 · id」 커서 변환이 platform 의 `TimeIdCursor` 하나가 된다. 커서 글자 · 틀린 커서의 `400` 은 그대로라 이미 나간 커서도 계속 읽힌다.
-- 친구 초대 목록과 운영 신고 대기열은, 읽히지만 DB 가 못 받는 커서(아주 먼 시각 · 제어 문자)에 500 대신 `400` 을 준다.
-- 이 두 절의 모듈(payment · point · campaign · moderation · notification · notification-push · notification-legal · storage · board · account · auth-session)을 복사해 쓰는 앱은 **platform 을 먼저 받는다**.
+- 친구 초대 목록과 운영 신고 대기열 · 거절 기록은, 읽히지만 DB 가 못 받는 커서(아주 먼 시각 · 제어 문자)에 500 대신 `400` 을 준다.
+- 이 두 절의 모듈(payment · point · campaign · moderation · screening · notification · notification-push · notification-legal · storage · board · account · auth-session)을 복사해 쓰는 앱은 **platform 을 먼저 받는다**(위 「DB 시험 도우미」 ① ② ③ 도 함께).
 
 ### ai · ai-gemini · ai-anthropic — AI 에게 JSON 답 하나 받기 (2026-12-25)
 
