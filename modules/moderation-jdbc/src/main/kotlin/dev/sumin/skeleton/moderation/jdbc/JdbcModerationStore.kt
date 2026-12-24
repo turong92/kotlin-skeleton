@@ -7,6 +7,7 @@ import dev.sumin.skeleton.moderation.ModerationTarget
 import dev.sumin.skeleton.moderation.QueueCursor
 import dev.sumin.skeleton.moderation.QueueDetail
 import dev.sumin.skeleton.moderation.QueueRow
+import dev.sumin.skeleton.moderation.ReportSnapshots
 import dev.sumin.skeleton.moderation.Resolution
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
 import java.sql.ResultSet
@@ -109,9 +110,27 @@ class JdbcModerationStore(
         return jdbc.queryForObject("select count(*) from ($sql for share) c", params, Long::class.java)!!
     }
 
-    /** `reporter_id` 로 찾는 인덱스가 없어 표를 훑는다 - 탈퇴를 확정하는 배치에서만 부른다 */
+    /**
+     * `reporter_id` 로 찾는 인덱스가 없어 표를 훑는다 - 탈퇴를 확정하는 배치에서만 부른다. 훑기는 잠그지 않는 읽기로 하고 고치기는 기본 키로 한다:
+     * 한 문장으로 고치면 MySQL(REPEATABLE READ)이 훑은 줄을 모두 잠가 그동안 신고와 처리가 기다린다.
+     */
     override fun anonymizeReporter(accountId: String, tombstone: String) {
-        jdbc.update("update moderation_reports set reporter_id = :tombstone where reporter_id = :account", mapOf("tombstone" to tombstone, "account" to accountId))
+        val mine = jdbc.query(
+            "select r.id, r.snapshot, exists (select 1 from moderation_reports t where t.target_kind = r.target_kind and t.target_id = r.target_id " +
+                "and t.reporter_id = :tombstone) as taken from moderation_reports r where r.reporter_id = :account",
+            mapOf("tombstone" to tombstone, "account" to accountId),
+        ) { rs, _ -> Triple(rs.getLong("id"), rs.getString("snapshot"), rs.getBoolean("taken")) }
+        mine.forEach { (id, snapshot, taken) ->
+            if (taken) {
+                jdbc.update("delete from moderation_reports where id = :id", mapOf("id" to id))
+            } else {
+                // 그 사이 처리돼 비워진 사본은 되살리지 않는다
+                jdbc.update(
+                    "update moderation_reports set reporter_id = :tombstone, snapshot = case when snapshot is null then null else :snapshot end where id = :id",
+                    MapSqlParameterSource().addValue("tombstone", tombstone).addValue("snapshot", snapshot?.let(ReportSnapshots::withoutNote)).addValue("id", id),
+                )
+            }
+        }
     }
 
     override fun resolveOpen(kind: String, id: String, resolution: Resolution, by: String, now: Instant): Int =

@@ -66,14 +66,18 @@ class ModerationDbTest {
     fun `erasing an account cuts its id out of its reports but the reports still count`() {
         val id = newId()
         val leaving = "acc_${newId()}"
-        moderation.report(kind(), id, leaving, "spam")
-        moderation.report(kind(), id, "b", "spam")
+        moderation.report(kind(), id, leaving, "spam", snapshot = "[note] call me at home\n\n[content]\nthe text")
+        moderation.report(kind(), id, "b", "spam", snapshot = "[note] mine\n\n[content]\nthe text")
+        val erase = { erasures.forEach { it.erase(ErasureRequest(leaving, AccountTombstone.of(leaving))) } }
 
-        repeat(2) { erasures.forEach { it.erase(ErasureRequest(leaving, AccountTombstone.of(leaving))) } }
+        erase()
+        // 지운 뒤 아직 살아 있던 토큰으로 또 신고했다 — 다시 지워도 신고자당 한 줄에 걸려 멈추지 않는다
+        moderation.report(kind(), id, leaving, "spam", counted = false, snapshot = "[note] again\n\n[content]\nthe text")
+        repeat(2) { erase() }
 
         assertEquals(
-            setOf(AccountTombstone.of(leaving), "b"),
-            jdbc.queryForList("select reporter_id from moderation_reports where target_id = ?", String::class.java, id).toSet(),
+            listOf(AccountTombstone.of(leaving) to "[content]\nthe text", "b" to "[note] mine\n\n[content]\nthe text"),
+            jdbc.query("select reporter_id, snapshot from moderation_reports where target_id = ? order by id", { rs, _ -> rs.getString(1) to rs.getString(2) }, id),
         )
         assertEquals(ModerationStatus.HIDDEN, moderation.report(kind(), id, "c", "spam").status, "the erased person's report still counts towards the threshold")
     }

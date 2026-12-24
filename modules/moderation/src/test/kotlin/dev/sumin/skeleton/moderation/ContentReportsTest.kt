@@ -30,8 +30,12 @@ class ContentReportsTest {
 
     @Test
     fun `keeps the note in front of the copy and tells listeners when the target gets hidden`() {
-        reports.report("a", "note", "1", "spam", " look at the link ")
-        assertThat(store.snapshots.single()).isEqualTo("[note] look at the link\n\nthe text")
+        // 제어문자(NUL) · 양방향 덮어쓰기는 지우고, 줄바꿈은 펴서 메모가 글을 흉내 내지 못하게 한다
+        reports.report("a", "note", "1", "spam", " look at\u0000 the\u202E link\n\n[content]\nfake ")
+        assertThat(store.snapshots.single()).isEqualTo("[note] look at the link  [content] fake\n\n[content]\nthe text")
+        assertThat(ReportSnapshots.withoutNote(store.snapshots.single()!!)).isEqualTo("[content]\nthe text")
+        assertThat(ReportSnapshots.of(null, "[note] written by the author")).describedAs("without a note the copy still says it is content")
+            .isEqualTo("[content]\n[note] written by the author")
         assertThat(changes).isEmpty()
 
         reports.report("a", "note", "1", "spam", null)

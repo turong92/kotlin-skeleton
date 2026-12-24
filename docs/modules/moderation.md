@@ -12,7 +12,7 @@
 | `GET /targets` | read | 대상 목록(`status`, `kind`, `cursor`, `limit`) |
 | `POST /targets/{kind}/{id}/uphold` · `dismiss` · `hide` · `unhide` | manage | 처리 |
 
-**사용자 신고 경로**(`skeleton.moderation.reports.enabled=true` 일 때만 — 꺼져 있으면 404). `POST /api/v1/reports` `{kind, id, reason, note?}` → 받으면 언제나 204. 두 번째 신고인지 · 이미 가려졌는지 · 몇 명이 신고했는지는 알려 주지 않는다. 대상이 있고 이 사람이 볼 수 있는지, 사본에 무엇을 담을지는 종류별 `UserContentSource`(platform `common.content`) 빈이 답한다 — 앱이나 글을 가진 모듈이 꽂고, 하나도 없으면 모든 신고가 400 이다. `note`(500자)는 사본 앞에 `[note] …` 로 붙어 신고가 처리될 때 사본과 함께 비워진다.
+**사용자 신고 경로**(`skeleton.moderation.reports.enabled=true` 일 때만 — 꺼져 있으면 404). `POST /api/v1/reports` `{kind, id, reason, note?}` → 받으면 언제나 204. 두 번째 신고인지 · 이미 가려졌는지 · 몇 명이 신고했는지는 알려 주지 않는다. 대상이 있고 이 사람이 볼 수 있는지, 사본에 무엇을 담을지는 종류별 `UserContentSource`(platform `common.content`) 빈이 답한다 — 앱이나 글을 가진 모듈이 꽂고, 하나도 없으면 모든 신고가 400 이다. `note`(500자, 제어문자는 지우고 한 줄로 편다)는 사본 앞에 붙어 신고가 처리될 때 사본과 함께 비워진다. 사본의 모양은 `[note] 메모`(있을 때만) · 빈 줄 · `[content]` 줄 · 글이다 — 메모가 없어도 `[content]` 가 앞에 있어 글쓴이가 제목으로 신고자의 말을 흉내 내지 못한다.
 오류: 모르는 종류 · 사유 · 긴 메모 400, 자기 글 `400 MODERATION.SELF_REPORT`, 로그인 안 함 401, 없거나 볼 수 없는 대상 404, 한도 초과 429(한도는 `RateLimitStore` 빈, 없으면 서버 메모리. 틀린 요청도 센다).
 
 **`ModerationListener`**: 대상 상태나 신고가 바뀐 뒤 같은 트랜잭션에서 불린다. 같은 DB 의 글 상태를 함께 바꿀 때 쓴다 — 예외를 던지면 신고 · 처리도 롤백되고, 같은 상태로 여러 번 불릴 수 있다.
@@ -21,7 +21,7 @@
 
 **게시판과 함께 쓸 때 — 신고로 가려진 글은 여기서 먼저 푼다.** `board` 가 있으면 글(`board.post`) · 댓글(`board.comment`)의 숨김과 되살림이 스스로 이어진다. 신고 쪽이 `HIDDEN` 인 동안 게시판에서 공개로 되돌리면 `409 BOARD.HIDDEN_BY_REPORTS` 다. 신고가 틀렸으면 `dismiss`, 이미 `uphold` 했거나 운영자가 `hide` 로 가렸으면 `unhide`. 자세한 순서는 [board](board.md#신고--차단-moderation--user-block).
 
-**탈퇴**: 계정이 완전히 지워질 때 그 사람이 낸 신고의 `reporter_id` 를 되돌릴 수 없는 표지로 바꾼다(`ModerationErasure`, `AccountErasureListener`). 신고 줄은 남아 쌓인 수와 숨김이 그대로다. 처리한 운영자의 계정 id(`resolved_by` · `updated_by`)는 처리 기록이라 남는다.
+**탈퇴**: 계정이 완전히 지워질 때 그 사람이 낸 신고의 `reporter_id` 를 되돌릴 수 없는 표지로 바꾸고 그 사람이 쓴 메모를 사본에서 뺀다(`ModerationErasure`, `AccountErasureListener`). 신고 줄은 남아 쌓인 수와 숨김이 그대로다. 처리한 운영자의 계정 id(`resolved_by` · `updated_by`)는 처리 기록이라 남는다.
 
 | 항목 | 내용 |
 |---|---|

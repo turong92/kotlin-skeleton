@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.FieldValidationException
 import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.content.UserContents
+import dev.sumin.skeleton.common.content.UserText
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.common.web.RateLimitStore
 
@@ -25,14 +26,13 @@ class ContentReports(
             throw ApplicationException("Too many reports", PlatformErrorCode.TOO_MANY_REQUESTS)
         }
         if (reason !in properties.reasons) throw FieldValidationException("reason", "Unknown", "reason must be one of ${properties.reasons}")
-        val cleanNote = note?.trim()?.ifEmpty { null }
+        val cleanNote = UserText.clean(note, multiline = false).ifEmpty { null }
         if (cleanNote != null && cleanNote.length > MAX_NOTE) throw FieldValidationException("note", "Size", "note must be at most $MAX_NOTE characters")
 
         val content = contents.require(reporterId, kind, id)
         if (content.ownerAccountId == reporterId) throw ApplicationException("Own content cannot be reported", ModerationErrorCode.SELF_REPORT)
         // 메모는 사본 앞에 붙인다 — 신고가 처리되면 사본과 함께 비워진다
-        val snapshot = listOfNotNull(cleanNote?.let { "[note] $it" }, content.snapshot).joinToString("\n\n").ifEmpty { null }
-        moderation.report(kind, id, reporterId, reason, snapshot = snapshot)
+        moderation.report(kind, id, reporterId, reason, snapshot = ReportSnapshots.of(cleanNote, content.snapshot))
     }
 
     private companion object {

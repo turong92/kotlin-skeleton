@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - platform: 새 포트 `UserContentSource`(`common.content`) — 종류별로 대상이 있는지 · 이 사람이 볼 수 있는지 · 누가 썼는지 · 사본을 답한다. `board` 가 글 · 댓글의 것을 내고, 다른 종류는 앱이 꽂는다.
 - 새 `ModerationListener`: 대상 상태가 바뀐 뒤 같은 트랜잭션에서 불린다. 빈이 없으면 전과 같다.
 - 계정이 완전히 지워지면 그 사람이 낸 신고의 `reporter_id` 를 되돌릴 수 없는 표지로 바꾼다. 신고 수와 숨김은 그대로다. 새 마이그레이션 없음.
-- 자기 저장소를 쓰는 앱: `ModerationStore.anonymizeReporter` 를 구현해야 한다.
+- 사용자 신고의 사본은 `[note] 메모`(있을 때만) · 빈 줄 · `[content]` 줄 · 글 모양이다. 메모는 제어문자를 지우고 한 줄로 편다. 신고자가 탈퇴하면 메모를 뺀다.
+- 자기 저장소를 쓰는 앱: `ModerationStore.anonymizeReporter` 를 구현해야 한다(메모는 `ReportSnapshots.withoutNote` 로 뺀다).
 - 켠 앱은 `moderation.changed` 잡의 처리기를 두어야 한다(할 일이 없으면 빈 것). 견본 앱이 신고 · 차단을 켜고 그 본을 둔다.
 
 ### 사용자 차단 모듈 추가 — user-block · user-block-jdbc (2026-12-25)
