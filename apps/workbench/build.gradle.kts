@@ -82,6 +82,7 @@ dependencies {
     implementation(project(":modules:captcha-turnstile"))
     implementation(project(":modules:ai-gemini"))     // + ai (api) — 키가 없어 꺼져 있다
     implementation(project(":modules:ai-anthropic"))
+    implementation(project(":modules:ai-usage-jdbc"))   // 한도를 안 적어 세기만 한다
     implementation(project(":modules:board"))
     implementation(project(":modules:board-jdbc"))
     implementation(project(":modules:account-jdbc"))        // + account — 클래스패스에 있어 설정 스니펫이 바인딩된다. 자동설정은 application.yml 에서 꺼 둔다 (아래 참고)

@@ -509,7 +509,7 @@
       "frontend": null,
       "notFor": [
         "채팅 · 스트리밍 · 도구 호출 · 임베딩 · 그림 만들기는 없다",
-        "사용량 저장 · 하루 상한은 없다 — 끼울 자리(AiCallGate · AiUsageListener)만 준다",
+        "사용량 저장 · 하루 상한은 여기 없다 — ai-usage-jdbc 를 함께 넣는다",
         "개인정보를 가려 주지 않는다 — 앱이 넣기 전에 뺀다"
       ],
       "keywords": {
@@ -583,6 +583,39 @@
       "keywords": {
         "ko": ["제미나이", "구글 AI", "AI 어댑터"],
         "en": ["gemini", "google ai", "generatecontent"]
+      }
+    },
+    {
+      "id": "ai-usage-jdbc",
+      "kind": "module",
+      "module": "ai-usage-jdbc",
+      "path": "modules/ai-usage-jdbc",
+      "status": "experimental",
+      "summary": "AI 하루 한도와 사용량 저장 — 앱 전체 · 용도별 하루 호출 수 · 토큰 수를 넘으면 AI 를 부르지 않고, 날짜 · 용도 · 회사 · 모델별 사용량을 PostgreSQL · MySQL 에 쌓아 읽는다(AiUsage).",
+      "starter": false,
+      "newProjectFlag": "--modules ai-usage-jdbc",
+      "autoIncludes": ["ai"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.ai-usage"],
+        "snippet": "docs/config/modules/ai-usage-jdbc.yml"
+      },
+      "basePaths": [],
+      "secrets": [],
+      "docs": ["docs/modules/ai-usage-jdbc.md"],
+      "frontend": null,
+      "notFor": [
+        "사용자별 한도는 없다 — 그 API 에 rate limit 을 건다",
+        "금액 계산 · 운영 화면은 없다 — 기간별 합만 읽는다",
+        "토큰 한도는 돌고 있던 호출만큼 넘칠 수 있다 — 정확히 막으려면 호출 수 한도를 함께 적는다"
+      ],
+      "keywords": {
+        "ko": ["AI 사용량", "AI 하루 한도", "AI 비용 상한", "토큰 한도"],
+        "en": ["ai usage", "ai daily limit", "token budget", "ai cost cap"]
       }
     },
     {
@@ -5562,6 +5595,7 @@
         "ai",
         "ai-anthropic",
         "ai-gemini",
+        "ai-usage-jdbc",
         "alert-jdbc",
         "api-key",
         "api-key-jdbc",

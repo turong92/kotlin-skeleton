@@ -137,6 +137,7 @@ fails when this table and the prefixes found in module code differ.
 | `ai` | `skeleton.ai` |
 | `ai-gemini` | `skeleton.ai-gemini` |
 | `ai-anthropic` | `skeleton.ai-anthropic` |
+| `ai-usage-jdbc` | `skeleton.ai-usage` |
 | `catalog` | `skeleton.catalog` |
 | `config-aws-ssm` | `skeleton.config.aws.ssm` |
 | `coupon` | `skeleton.coupon` |
@@ -244,6 +245,7 @@ test proving a context with only that module (and its declared dependencies) boo
 | `ai` | wired, but every answer is `DISABLED` until an adapter with a key is present (two adapters: set `skeleton.ai.provider`) | nothing | `ai-gemini` or `ai-anthropic` |
 | `ai-gemini` | off until `api-key` + `model` (a key without a model = startup fails) | nothing | Gemini API key, internet |
 | `ai-anthropic` | off until `api-key` + `model` (a key without a model = startup fails) | nothing | Anthropic API key, internet |
+| `ai-usage-jdbc` | on: counts every AI call; blocks only when a daily limit is set | a `DataSource` + one `db-*` module (+ its migration `ai_usage`, as above) — without a database startup fails | — |
 | `config-aws-ssm` | loads only once `paths` are set (dev / staging / prod) or `credential-profile` is set | nothing | AWS credentials when it loads (`fail-fast` decides) |
 | `crypto` | beans only when `skeleton.crypto.keys` has a key | nothing | AES keys |
 | `db-postgresql` / `db-mysql` | yes — exactly one | a reachable database matching the dialect (`SqlDialectVerifier` names the mismatch) | — |

@@ -1,0 +1,7 @@
+# ai-usage-jdbc — AI 사용량 저장과 하루 한도. 비우면 한도 없음(세기만 한다), 0 은 막음.
+skeleton:
+  ai-usage:
+    zone: ""                 # 하루를 가르는 시간대. 비우면 skeleton.time.default-zone → Asia/Seoul
+    # daily-calls: 1000      # 앱 전체 하루 호출 수. 실패한 호출도 센다
+    # daily-tokens: 2000000  # 앱 전체 하루 토큰 수(입력 + 출력). 돌고 있던 호출만큼 넘칠 수 있으니 daily-calls 를 함께 적는다
+    purposes: []             # 용도별 한도. 예: [{ name: reply-draft, daily-calls: 200, daily-tokens: 100000 }]

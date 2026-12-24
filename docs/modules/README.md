@@ -139,6 +139,7 @@
 | `ai` | AI 에게 지시 + 글(+그림) + JSON 스키마를 주고 JSON 답 하나나 이름 붙은 실패를 받는 계약 · 사용량 훅 (어댑터가 없으면 꺼짐) | [ai](ai.md) |
 | `ai-gemini` | `ai` 의 Gemini API 어댑터 (키가 없으면 꺼짐) | [ai-gemini](ai-gemini.md) |
 | `ai-anthropic` | `ai` 의 Anthropic(Claude) 어댑터 (키가 없으면 꺼짐) | [ai-anthropic](ai-anthropic.md) |
+| `ai-usage-jdbc` | AI 하루 한도(앱 전체 · 용도별 호출 수 · 토큰 수)와 사용량 저장을 DB 에 두기 | [ai-usage-jdbc](ai-usage-jdbc.md) |
 | `catalog` | 상품 · 가격 카탈로그 - 월 · 연 · 단건 · 행사가 · 통화별 표를 운영자 화면에서 관리하고 결제 계약(플랜 · 단건 · 결제사 가격 id)을 구현 | [catalog](catalog.md) |
 | `catalog-jdbc` | 상품 · 가격 저장을 DB 에 두기 (상품 · 이름 · 가격 · 결제사 링크) | [catalog-jdbc](catalog-jdbc.md) |
 | `coupon` | 쿠폰 - 단계 목록 정의 · 쿠폰함 · 공용 코드 · 보상 지급기 · 결제 할인 수단 | [coupon](coupon.md) |

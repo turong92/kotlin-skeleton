@@ -66,7 +66,8 @@ class AiRequest(
     /** 글을 싣지 않는다 — 로그에 찍혀도 프롬프트가 새지 않게 */
     override fun toString(): String = "AiRequest(purpose=$purpose, parts=$parts, maxOutputTokens=$maxOutputTokens)"
 
-    internal companion object {
+    companion object {
+        /** 용도 이름의 모양 — 설정에 용도를 적는 모듈이 기동할 때 같은 모양인지 본다 */
         val PURPOSE = Regex("[a-z0-9][a-z0-9._-]{0,63}")
     }
 }

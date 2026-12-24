@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 어댑터가 없거나 키가 비면 `DISABLED` 이고 서버는 뜬다. 둘 다 넣으면 `skeleton.ai.provider` 로 고른다. 모델 기본값은 없다 — 키만 있고 모델이 비면 기동 실패.
 - 스스로 다시 부르지 않고, 끊긴 연결에서도 다시 보내지 않는다. 프롬프트 · 답 · 키 · 공급자 오류 본문은 로그와 예외에 남지 않는다.
 - 용도마다 다른 공급자를 쓰려면 `skeleton.ai.purposes`(공급자: [용도, …]). 시간 상한은 `AiRequest.timeout` 이 어댑터 설정을 이긴다.
-- 보내기 직전에 `AiCallGate` 가 막으면 `LIMITED`, 던지면 `INTERNAL` 이고 어느 쪽이든 보내지 않는다. 문은 보낼 공급자와 모델을 받는다. `AiUsageListener` 로 호출마다 용도 · 모델 · 토큰을 받는다 — 답이 없는 호출도 설정한 모델이 채워지고, 연결조차 못 한 호출은 `connected` 가 거짓이다. 저장과 하루 상한은 아직 없다.
+- 보내기 직전에 `AiCallGate` 가 막으면 `LIMITED`, 던지면 `INTERNAL` 이고 어느 쪽이든 보내지 않는다. 문은 보낼 공급자와 모델을 받는다. `AiUsageListener` 로 호출마다 용도 · 모델 · 토큰을 받는다 — 답이 없는 호출도 설정한 모델이 채워지고, 연결조차 못 한 호출은 `connected` 가 거짓이다.
+- 새 모듈 `ai-usage-jdbc`: 하루 호출 수 · 토큰 수 한도(앱 전체 · 용도별)를 적으면 넘는 호출을 보내지 않고, 날짜 · 용도 · 회사 · 모델별 사용량을 DB 에 쌓는다(`AiUsage.between`). 한도를 안 적으면 세기만 한다. 마이그레이션 `ai_usage` 가 늘고, DB 가 없는 앱에 넣으면 기동이 실패한다.
 - `skeleton.ai.provider` 를 채운 앱에서 `purposes` 에 없는 용도가 처음 불리면 용도마다 한 번 로그를 남긴다. 어댑터가 둘이면 `provider` 를 비우고 모든 용도를 적는 것을 권한다.
 - 공급자의 `retry-after` 는 `Failure.retryAfter`(하루에서 자름)에, `x-should-retry` 는 `retryable` 에 반영한다. 키가 있는데 `base-url` 이 https 가 아니면 기동 실패(localhost 제외).
 - 켜기 전에 처리방침에 외부 AI 전송 · 국외 이전을 적는다([ai](docs/modules/ai.md)).

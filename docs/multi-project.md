@@ -72,6 +72,7 @@ skeleton:
 | 대시보드 시간대 · 통화 | `dashboard.{zone, currency}` | 「오늘」 · 일별 경계의 시간대와 돈 타일이 먼저 보여 줄 통화가 프로젝트마다. 관리 API 스위치 · 캐시 수명 · 적재 시각은 서버 공통. 캐시 키 · 일별 표 · 새벽 적재(프로젝트마다 그 시간대의 「어제」)도 프로젝트마다 |
 | Cloudflare 접속 숫자 | `dashboard-cloudflare.{account-id, site-tag, api-token}` | 프로젝트가 **자기 `config` 에 셋 다** 적어야 연결된다 — 공통 값을 물려받지 않는다(안 적은 프로젝트는 카드가 「연결 안 됨」). 오늘 숫자 캐시 · 외부 호출 단위도 프로젝트마다 |
 | AI 부르기 (프로젝트별 아님) | `ai.*` · `ai-gemini.*` · `ai-anthropic.*` | 공급자 · 키 · 모델은 앱 전체 하나다. 프로젝트마다 달라야 하면 앱이 `AiClient` 빈을 낸다 |
+| AI 하루 한도 (숫자는 프로젝트별 아님) | `ai-usage.*` | 숫자는 앱 전체 하나지만 세는 표가 프로젝트의 스키마에 있어 **프로젝트마다 따로** 센다 — 프로젝트가 셋이면 앱 전체로는 세 배까지 나간다 |
 | GA 흐름 · 현재 방문자 | `dashboard-ga.{property-id, credentials, key-event}` | 프로젝트가 **자기 `config` 에 속성 id 와 키를** 적어야 연결된다 — 공통 값을 물려받지 않는다(안 적은 프로젝트는 카드가 「연결 안 됨」). 토큰 캐시 · 실시간 캐시(외부 호출 단위) · 일별 표도 프로젝트마다 |
 | (공통 값으로 내려가지 않는 것) | 약관 `legal.location` · `legal.facts.*`, 소셜 `auth-social.providers.<id>.{enabled, redirect-uri}`, X `client-id` · `client-secret` · `redirect-uri`, OIDC `providers.*` 전체, 메일 `from`, 계정 메일 `link-base-url` | 프로젝트가 자기 값만 읽는다 — 한 서비스 시절의 공통 값이 남아 있어도 값을 빠뜨린 프로젝트가 남의 약관 · 소셜 앱 · 주소를 물려받지 않는다(약관은 안 주면 TEMPLATE 문서라 stage · prod 가 막고, 소셜은 안 주면 꺼진다) |
 | 범용 OIDC | `auth-social-oidc.providers.<코드>.*` | 프로젝트마다 제공자를 만든다 — discovery · JWKS 보관도 제공자 안이라 프로젝트끼리 섞이지 않는다 |

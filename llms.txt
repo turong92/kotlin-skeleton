@@ -92,6 +92,7 @@
 - ai: AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) [AI, 인공지능]
 - ai-anthropic: AI 부르기(ai)의 Anthropic(Claude) [클로드, 앤트로픽]
 - ai-gemini: AI 부르기(ai)의 Gemini API 어댑터 —… [제미나이, 구글 AI]
+- ai-usage-jdbc: AI 하루 한도와 사용량 저장 [AI 사용량, AI 하루 한도]
 - alert: 주인 경보 — 5xx 몰림 · 기동 실패 · 죽은 작업을 Discord… [경보, 주인 알림]
 - alert-jdbc: 경보 기록을 DB 에 두어 여러 인스턴스 · 재시작을 가로질러 같은… [경보 기록, 경보 중복 접기]
 - api-key: API 키(B2B 호출자용 장기 자격) [API 키, 액세스 토큰]
