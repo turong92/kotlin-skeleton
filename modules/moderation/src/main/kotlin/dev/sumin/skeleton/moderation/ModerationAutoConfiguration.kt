@@ -59,6 +59,10 @@ class ModerationAutoConfiguration {
         @Suppress("UNUSED_PARAMETER") setup: ModerationSetupCheck,
         store: ModerationStore,
     ): ModerationVisibility = ModerationVisibility(store)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun moderationErasure(@Suppress("UNUSED_PARAMETER") setup: ModerationSetupCheck, store: ModerationStore): ModerationErasure = ModerationErasure(store)
 }
 
 /** 설정 검사가 끝났다는 표지 - 이 빈을 받는 빈은 검사를 먼저 거친다 */

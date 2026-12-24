@@ -25,6 +25,9 @@ interface ModerationStore {
     /** 대상 상태 줄과 신고 줄을 지운다 */
     fun forget(kind: String, id: String)
 
+    /** 이 계정이 낸 신고의 신고자를 [tombstone] 으로 바꾼다. 줄은 남아 신고 수 · 문턱 셈이 그대로다. 두 번 불러도 같다 */
+    fun anonymizeReporter(accountId: String, tombstone: String)
+
     /** 문턱에 셀 신고 수(잠금 읽기) - 세는 신고이고, 기각되지 않았고, [since] 보다 나중인 것 */
     fun countCounted(kind: String, id: String, since: Instant?): Long
 

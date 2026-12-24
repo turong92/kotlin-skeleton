@@ -109,6 +109,11 @@ class JdbcModerationStore(
         return jdbc.queryForObject("select count(*) from ($sql for share) c", params, Long::class.java)!!
     }
 
+    /** `reporter_id` 로 찾는 인덱스가 없어 표를 훑는다 - 탈퇴를 확정하는 배치에서만 부른다 */
+    override fun anonymizeReporter(accountId: String, tombstone: String) {
+        jdbc.update("update moderation_reports set reporter_id = :tombstone where reporter_id = :account", mapOf("tombstone" to tombstone, "account" to accountId))
+    }
+
     override fun resolveOpen(kind: String, id: String, resolution: Resolution, by: String, now: Instant): Int =
         jdbc.update(
             "update moderation_reports set resolution = :resolution, resolved_by = :by, resolved_at = :now, snapshot = null " +

@@ -83,6 +83,7 @@ private class MemoryModerationStore : ModerationStore {
         return reporters.add(Triple(kind, id, reporterId))
     }
     override fun forget(kind: String, id: String) = Unit
+    override fun anonymizeReporter(accountId: String, tombstone: String) = Unit
     override fun countCounted(kind: String, id: String, since: Instant?) = reporters.size.toLong()
     override fun resolveOpen(kind: String, id: String, resolution: Resolution, by: String, now: Instant) = reporters.size
     override fun queue(kind: String?, after: QueueCursor?, limit: Int) = emptyList<QueueRow>()

@@ -1,6 +1,9 @@
 package dev.sumin.skeleton.moderation.jdbc
 
 import dev.sumin.skeleton.common.ApplicationException
+import dev.sumin.skeleton.common.erasure.AccountErasureListener
+import dev.sumin.skeleton.common.erasure.AccountTombstone
+import dev.sumin.skeleton.common.erasure.ErasureRequest
 import dev.sumin.skeleton.moderation.HiddenBy
 import dev.sumin.skeleton.moderation.Moderation
 import dev.sumin.skeleton.moderation.ModerationStatus
@@ -27,6 +30,7 @@ class ModerationDbTest {
     @Autowired lateinit var visibility: ModerationVisibility
     @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var tm: PlatformTransactionManager
+    @Autowired(required = false) var erasures: List<AccountErasureListener> = emptyList()
 
     private fun kind() = "post"
     private fun newId() = "t-" + UUID.randomUUID().toString().take(12)
@@ -56,6 +60,22 @@ class ModerationDbTest {
         moderation.report(kind(), id, "b", "spam")
         assertEquals(ModerationStatus.OPEN, moderation.find(kind(), id)!!.status)
         assertEquals(2, jdbc.queryForObject("select count(*) from moderation_reports where target_id = ?", Int::class.java, id))
+    }
+
+    @Test
+    fun `erasing an account cuts its id out of its reports but the reports still count`() {
+        val id = newId()
+        val leaving = "acc_${newId()}"
+        moderation.report(kind(), id, leaving, "spam")
+        moderation.report(kind(), id, "b", "spam")
+
+        repeat(2) { erasures.forEach { it.erase(ErasureRequest(leaving, AccountTombstone.of(leaving))) } }
+
+        assertEquals(
+            setOf(AccountTombstone.of(leaving), "b"),
+            jdbc.queryForList("select reporter_id from moderation_reports where target_id = ?", String::class.java, id).toSet(),
+        )
+        assertEquals(ModerationStatus.HIDDEN, moderation.report(kind(), id, "c", "spam").status, "the erased person's report still counts towards the threshold")
     }
 
     @Test
