@@ -66,7 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(`/api/v1/blocks`, 기본 꺼짐). 차단은 공개 작성자 id 에 걸리고 계정 id 는 응답에 나가지 않는다. 탈퇴하면 양쪽 줄을 지운다. 글을 거르는 읽기 포트 `BlockedAuthors`.
 - 새 표 `user_blocks`(두 방언 `V20261224191342__user_blocks`).
 - `author-profile` 을 나중에 켜도 옛 차단이 풀리지 않는다 — 계정 id 로 저장된 줄을 그 계정의 첫 프로필로 옮긴다(빈 `userBlockAuthorAdoptionListener`). 자기 `UserBlockStore` 를 쓰는 앱은 `AuthorAdoptionListener` 를 직접 둔다.
-- `author-profile` 의 기동 실행기는 계정 하나의 옛 행(글 · 차단)을 모두 옮긴 뒤 다음 계정으로 간다. 하나라도 실패한 계정은 `adopted_at` 을 채우지 않아 다음 목록 조회나 기동이 다시 한다.
+- `author-profile` 의 기동 실행기는 계정 하나의 옛 행(글 · 차단)을 모두 옮긴 뒤 다음 계정으로 간다. 하나라도 실패한 계정은 `adopted_at` 을 채우지 않아 다음 목록 조회나 기동이 다시 한다. 프로젝트 모드에서는 프로젝트마다 돈다(전에는 프로젝트 문맥이 없어 돌지 못했다).
 - 차단 요청은 한 계정이 한 시간에 60번까지(`skeleton.user-block.rate-limit`, 넘으면 429). 못 찾은 대상도 센다.
 - 신고 · 차단 요청의 `kind` · `id`(신고는 `reason` 도)가 비었거나 너무 길면 400 `errors[].field` — 전에는 빈 `id` · 긴 `id` 가 404 였다.
 
