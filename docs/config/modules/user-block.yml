@@ -1,0 +1,6 @@
+# user-block — 사용자 차단. 기본 꺼짐. 접두사는 skeleton.user-block. 저장은 user-block-jdbc.
+skeleton:
+  user-block:
+    enabled: false                 # true 면 UserBlocks · BlockedAuthors 와 경로가 선다 (켰는데 user-block-jdbc 가 없으면 기동 실패)
+    base-path: /api/v1/blocks
+    max-blocks: 500                # 한 사람이 차단할 수 있는 수 (1~1000)

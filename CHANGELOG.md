@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### moderation — 사용자 신고 경로 (2026-12-25)
+
+- `skeleton.moderation.reports.enabled`(기본 꺼짐): 로그인한 사람이 `POST /api/v1/reports` 로 신고한다. 받으면 언제나 204 — 재신고 · 숨김 여부 · 신고 수를 알려 주지 않는다. 자기 글은 `400 MODERATION.SELF_REPORT`.
+- platform: 새 포트 `UserContentSource`(`common.content`) — 종류별로 대상이 있는지 · 이 사람이 볼 수 있는지 · 누가 썼는지 · 사본을 답한다. 켜는 앱이 꽂는다(아직 이 포트를 내는 모듈은 없다).
+- 새 `ModerationListener`: 대상 상태가 바뀐 뒤 같은 트랜잭션에서 불린다. 빈이 없으면 전과 같다.
+
+### 사용자 차단 모듈 추가 — user-block · user-block-jdbc (2026-12-25)
+
+- 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(`/api/v1/blocks`, 기본 꺼짐). 차단은 공개 작성자 id 에 걸리고 계정 id 는 응답에 나가지 않는다. 탈퇴하면 양쪽 줄을 지운다. 글을 거르는 읽기 포트 `BlockedAuthors`. `board` 와는 아직 연결되지 않았다.
+- 새 표 `user_blocks`(두 방언 `V20261224191342__user_blocks`).
+
 ### inquiry — 운영자의 답을 메일로 (2026-12-25)
 
 - `skeleton.inquiry.reply-mail.enabled`(기본 꺼짐, 켰는데 `notification-mail` · `job-queue-jdbc` 가 없으면 기동 실패): 답을 문의한 사람의 답장 이메일로 보낸다. 작업을 답 저장과 같은 트랜잭션에서 넣고, 보낼 때 문의를 다시 읽는다. 문구는 ko · en 내장, `InquiryReplyMails` 빈으로 바꾼다. 문의 원문은 로그인해서 보낸 문의에만 싣는다. 새 마이그레이션 없음.

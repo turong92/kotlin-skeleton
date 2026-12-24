@@ -208,6 +208,8 @@
 - storage-image-pdfbox: PDF 첫 쪽 썸네일 — storage-image 의 변환 작업에서… [PDF 썸네일, PDF 미리보기]
 - storage-s3: S3 호환 저장소(AWS S3 · Cloudflare R2 ·… [S3, R2]
 - time: 글로벌 시간 — 요청마다 뷰어 시간대 · 로케일 ·… [시간대, 타임존]
+- user-block: 사용자 차단 — 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내… [차단, 사용자 차단]
+- user-block-jdbc: 사용자 차단을 DB 에 둔다 (PostgreSQL · MySQL) [차단 저장]
 - video: 영상 올리기 + 변환 일꾼 API — 브라우저가 파일을 객체… [영상 올리기, 동영상 업로드]
 - video-cloudrun: 일이 생기면 Google Cloud Run 작업을 깨우는… [클라우드 런, 영상 변환 깨우기]
 - video-jdbc: 영상 저장을 DB 에 둔다 (PostgreSQL · MySQL) [영상 저장소, 영상 DB]

@@ -1,0 +1,8 @@
+spring:
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/{vendor}
+skeleton:
+  user-block:
+    enabled: true
+    max-blocks: 3

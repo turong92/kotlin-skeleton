@@ -2759,7 +2759,7 @@
         "prefixes": ["skeleton.moderation"],
         "snippet": "docs/config/modules/moderation.yml"
       },
-      "basePaths": ["/api/v1/admin/moderation"],
+      "basePaths": ["/api/v1/admin/moderation", "/api/v1/reports"],
       "secrets": [],
       "docs": ["docs/modules/moderation.md"],
       "frontend": {
@@ -4947,6 +4947,65 @@
       }
     },
     {
+      "id": "user-block",
+      "kind": "module",
+      "module": "user-block",
+      "path": "modules/user-block",
+      "status": "experimental",
+      "summary": "사용자 차단 — 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(/api/v1/blocks). 공개 작성자 id 단위이고 계정 id 는 응답에 나가지 않는다. 여러 작성자 가운데 차단한 사람을 한 번에 묻는 읽기 포트 BlockedAuthors, 탈퇴 때 양쪽 줄 삭제. 기본 꺼짐.",
+      "starter": false,
+      "newProjectFlag": "--modules user-block,user-block-jdbc",
+      "autoIncludes": [],
+      "needs": {
+        "requires": ["user-block-jdbc"],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.user-block"],
+        "snippet": "docs/config/modules/user-block.yml"
+      },
+      "basePaths": ["/api/v1/blocks"],
+      "secrets": [],
+      "docs": ["docs/modules/user-block.md"],
+      "frontend": null,
+      "notFor": [
+        "user-block 은 저장소를 모른다 — user-block-jdbc 를 같이 고른다",
+        "글을 스스로 숨기지 않는다 — 글을 가진 쪽이 BlockedAuthors 로 거른다",
+        "차단할 대상의 종류는 앱이 UserContentSource 빈으로 꽂는다"
+      ],
+      "keywords": {
+        "ko": ["차단", "사용자 차단", "작성자 차단"],
+        "en": ["block user", "user block", "mute author"]
+      }
+    },
+    {
+      "id": "user-block-jdbc",
+      "kind": "module",
+      "module": "user-block-jdbc",
+      "path": "modules/user-block-jdbc",
+      "status": "experimental",
+      "summary": "사용자 차단을 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나(user_blocks), 같은 차단이 동시에 와도 한 줄.",
+      "starter": false,
+      "newProjectFlag": "--modules user-block-jdbc",
+      "autoIncludes": ["user-block"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": null,
+      "basePaths": [],
+      "secrets": [],
+      "docs": ["docs/modules/user-block-jdbc.md"],
+      "frontend": null,
+      "notFor": ["DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다"],
+      "keywords": {
+        "ko": ["차단 저장"],
+        "en": ["user block storage"]
+      }
+    },
+    {
       "id": "video",
       "kind": "module",
       "module": "video",
@@ -5497,6 +5556,8 @@
         "storage-image-jdbc",
         "storage-image-pdfbox",
         "storage-s3",
+        "user-block",
+        "user-block-jdbc",
         "video",
         "video-cloudrun",
         "video-jdbc",

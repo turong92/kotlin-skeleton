@@ -200,6 +200,8 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `storage-image-pdfbox` | PDF 첫 쪽 썸네일 — storage-image 의 변환 작업에서 PDFBox 로 1쪽을 그린다(쪽 수 · 크기 · 렌더 시간 상한, 기본 꺼짐). | `--modules storage-image-pdfbox` | PDF 썸네일, PDF 미리보기 / pdf thumbnail, pdf preview | — |
 | `storage-s3` | S3 호환 저장소(AWS S3 · Cloudflare R2 · MinIO) — presign PUT/GET · 멀티파트 · 복사 · 일괄 삭제, 공개 URL RAW \| OPAQUE. | `--modules storage-s3` | S3, R2, 클라우드 스토리지, 파일 저장소, 이미지 저장 / s3, r2, cloudflare r2, minio, object storage | `@skeleton/storage` |
 | `time` | 글로벌 시간 — 요청마다 뷰어 시간대 · 로케일 · ZonedMoment(미래 현지 시각) · 사람이 읽는 이중 포맷 · 국가 → 시간대. | 스타터(apps/api)에 기본 포함 | 시간대, 타임존, 날짜 표시, 현지 시간, 예약 시각, 글로벌 / timezone, time zone, locale, zoned moment, date format, global time | `@skeleton/time` |
+| `user-block` | 사용자 차단 — 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(/api/v1/blocks). 공개 작성자 id 단위이고 계정 id 는 응답에 나가지 않는다. 여러 작성자 가운데 차단한 사람을 한 번에 묻는 읽기 포트 BlockedAuthors, 탈퇴 때 양쪽 줄 삭제. 기본 꺼짐. | `--modules user-block,user-block-jdbc` | 차단, 사용자 차단, 작성자 차단 / block user, user block, mute author | — |
+| `user-block-jdbc` | 사용자 차단을 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나(user_blocks), 같은 차단이 동시에 와도 한 줄. | `--modules user-block-jdbc` | 차단 저장 / user block storage | — |
 | `video` | 영상 올리기 + 변환 일꾼 API — 브라우저가 파일을 객체 저장소(R2 등)로 직접 멀티파트로 올리고(조각 주소 · 이어 올리기 · 마침에서 HEAD 크기 확인, 멱등) 서버는 상태(UPLOADING → UPLOADED → QUEUED → REMUXING → PLAYABLE) · 정책(VideoAccessPolicy, 기본 올린 계정만) · 용량(VideoQuota) · 청소만 맡는다. 변환은 서버가 아니라 일꾼(apps/video-worker, 어디서든 토큰으로 집어 간다)이 하고 서버는 일꾼 API(claim · heartbeat 진행률 · upload-urls 허용 이름만 서명 · complete 폴더 대조 · fail)와 임대(만료 → 다시 줄, 3회 뒤 실패) · 트랙 결정(소리 판 · 호환 · 사다리) · 원 파일 삭제(원본 단 검증 1시간 뒤) · VideoEvents · 경보 다섯을 맡는다. 소리 전용 HLS 판(AUDIO 차선, a-<16>/, 화면 없이 소리만 틀 때 영상 바이트를 안 받는다)은 skeleton.video.audio.enabled 로 켠다(기본 꺼짐) - 재생 허가에 audio 가 준비됐을 때만 실린다. 영상마다 공개/비공개를 올릴 때 고른다. 파일은 4GB(16MB × 256 조각)까지. 재생은 영상마다 공개(공개 영역 주소, CDN 캐시) / 비공개(재생 허가마다 출입증이 경로에 든 재생 목록 — 열 때 조각 줄을 출입증 남은 수명의 서명 주소로 바꿔 쓴다, 로그인 없이 열리는 GET 은 그것뿐)이고 VideoPlayback 하나로 바꿔 끼운다. 삭제(소유자 · VideoOperatorPolicy 운영자)는 줄을 먼저 닫고 폴더 정리를 후속으로 맡긴다(공개면 CDN 캐시를 먼저 비운다, 되돌리기 없음). storage-image 도 함께 켜면 움직이는 GIF · WebP 의 표시본을 일꾼이 소리 없는 MP4(투명이면 움직이는 WebP)로 바꾼다(ANIMATED 차선, 끝나기 전 · 실패해도 사본이 계속 쓰인다). 켜기 skeleton.video.enabled(모듈 기본 꺼짐), 저장은 video-jdbc. | `--modules video` | 영상 올리기, 동영상 업로드, 영상, 이어 올리기, 큰 파일 올리기, 멀티파트 업로드 / video upload, multipart upload, resumable upload, large file upload, video | `@skeleton/video` |
 | `video-cloudrun` | 일이 생기면 Google Cloud Run 작업을 깨우는 VideoWaker 구현 — Admin API jobs/<작업>:run(덮어쓰기 없음), 서비스 계정 키로 JWT 를 서명(구글 라이브러리 없음), 창 안 실행 상한 · 최소 간격으로 돈을 막고, 연속 실패면 VIDEO_WAKE_FAILED 경보를 낸다(자동으로 다른 곳으로 넘기지 않는다 — 일은 큐에 남는다). 기본 꺼짐. 홈서버 컨테이너나 아무 기계에서 같은 일꾼 이미지를 도는 길은 이 모듈이 필요 없다. | `--modules video-cloudrun` | 클라우드 런, 영상 변환 깨우기 / cloud run, wake video worker | — |
 | `video-jdbc` | 영상 저장을 DB 에 둔다 (PostgreSQL · MySQL) — 표 넷(videos · video_workers · video_wake_runs · video_display_jobs), 상태 전이와 임대는 한 문장 조건부 갱신이라 동시에 온 호출 중 하나만 이기고(집기는 FOR UPDATE SKIP LOCKED), 후속 작업(video.finalize · video.wake)은 job-queue-jdbc 에 상태 변경과 같은 트랜잭션으로 얹는다. | `--modules video-jdbc` | 영상 저장소, 영상 DB / video storage, video repository | `@skeleton/video` |
@@ -1308,7 +1310,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 - 자동으로 따라온다: `json`
 - 함께 골라야 한다: `moderation-jdbc`
 - 설정 접두사 `skeleton.moderation` — 키와 기본값 `docs/config/modules/moderation.yml`
-- HTTP 경로: `/api/v1/admin/moderation`
+- HTTP 경로: `/api/v1/admin/moderation`, `/api/v1/reports`
 - 문서: `docs/modules/moderation.md`
 - 짝 프런트(react-skeleton): 항목 `moderation` · 패키지 `@skeleton/moderation` · 조각 `--packages moderation`
 - 쓰지 않는 경우:
@@ -2162,6 +2164,32 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - 스타터가 이미 가진다
 - 키워드: 시간대, 타임존, 날짜 표시, 현지 시간, 예약 시각, 글로벌 / timezone, time zone, locale, zoned moment, date format, global time
 
+### `user-block` — 사용자 차단 — 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(/api/v1/blocks). 공개 작성자 id 단위이고 계정 id 는 응답에 나가지 않는다. 여러 작성자 가운데 차단한 사람을 한 번에 묻는 읽기 포트 BlockedAuthors, 탈퇴 때 양쪽 줄 삭제. 기본 꺼짐.
+
+- 종류 · 상태: module · experimental — 위치 `modules/user-block`
+- 켜는 법: `--modules user-block,user-block-jdbc`
+- 의존 한 줄: `implementation(project(":modules:user-block"))`
+- 함께 골라야 한다: `user-block-jdbc`
+- 설정 접두사 `skeleton.user-block` — 키와 기본값 `docs/config/modules/user-block.yml`
+- HTTP 경로: `/api/v1/blocks`
+- 문서: `docs/modules/user-block.md`
+- 쓰지 않는 경우:
+  - user-block 은 저장소를 모른다 — user-block-jdbc 를 같이 고른다
+  - 글을 스스로 숨기지 않는다 — 글을 가진 쪽이 BlockedAuthors 로 거른다
+  - 차단할 대상의 종류는 앱이 UserContentSource 빈으로 꽂는다
+- 키워드: 차단, 사용자 차단, 작성자 차단 / block user, user block, mute author
+
+### `user-block-jdbc` — 사용자 차단을 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나(user_blocks), 같은 차단이 동시에 와도 한 줄.
+
+- 종류 · 상태: module · experimental — 위치 `modules/user-block-jdbc`
+- 켜는 법: `--modules user-block-jdbc`
+- 의존 한 줄: `implementation(project(":modules:user-block-jdbc"))`
+- 자동으로 따라온다: `user-block`
+- 문서: `docs/modules/user-block-jdbc.md`
+- 쓰지 않는 경우:
+  - DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다
+- 키워드: 차단 저장 / user block storage
+
 ### `video` — 영상 올리기 + 변환 일꾼 API — 브라우저가 파일을 객체 저장소(R2 등)로 직접 멀티파트로 올리고(조각 주소 · 이어 올리기 · 마침에서 HEAD 크기 확인, 멱등) 서버는 상태(UPLOADING → UPLOADED → QUEUED → REMUXING → PLAYABLE) · 정책(VideoAccessPolicy, 기본 올린 계정만) · 용량(VideoQuota) · 청소만 맡는다. 변환은 서버가 아니라 일꾼(apps/video-worker, 어디서든 토큰으로 집어 간다)이 하고 서버는 일꾼 API(claim · heartbeat 진행률 · upload-urls 허용 이름만 서명 · complete 폴더 대조 · fail)와 임대(만료 → 다시 줄, 3회 뒤 실패) · 트랙 결정(소리 판 · 호환 · 사다리) · 원 파일 삭제(원본 단 검증 1시간 뒤) · VideoEvents · 경보 다섯을 맡는다. 소리 전용 HLS 판(AUDIO 차선, a-<16>/, 화면 없이 소리만 틀 때 영상 바이트를 안 받는다)은 skeleton.video.audio.enabled 로 켠다(기본 꺼짐) - 재생 허가에 audio 가 준비됐을 때만 실린다. 영상마다 공개/비공개를 올릴 때 고른다. 파일은 4GB(16MB × 256 조각)까지. 재생은 영상마다 공개(공개 영역 주소, CDN 캐시) / 비공개(재생 허가마다 출입증이 경로에 든 재생 목록 — 열 때 조각 줄을 출입증 남은 수명의 서명 주소로 바꿔 쓴다, 로그인 없이 열리는 GET 은 그것뿐)이고 VideoPlayback 하나로 바꿔 끼운다. 삭제(소유자 · VideoOperatorPolicy 운영자)는 줄을 먼저 닫고 폴더 정리를 후속으로 맡긴다(공개면 CDN 캐시를 먼저 비운다, 되돌리기 없음). storage-image 도 함께 켜면 움직이는 GIF · WebP 의 표시본을 일꾼이 소리 없는 MP4(투명이면 움직이는 WebP)로 바꾼다(ANIMATED 차선, 끝나기 전 · 실패해도 사본이 계속 쓰인다). 켜기 skeleton.video.enabled(모듈 기본 꺼짐), 저장은 video-jdbc.
 
 - 종류 · 상태: module · experimental — 위치 `modules/video`
@@ -2311,7 +2339,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 
 - 종류 · 상태: app · stable — 위치 `apps/workbench`
 - 켜는 법: `--with-workbench`
-- 자동으로 따라온다: `admin-access-cloudflare`, `admin-service-caller`, `admin-service-relay`, `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `screening`, `screening-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `inquiry-read`, `job-queue-wake-cloudtasks`, `json`, `moderation`, `moderation-jdbc`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
+- 자동으로 따라온다: `admin-access-cloudflare`, `admin-service-caller`, `admin-service-relay`, `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `screening`, `screening-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `inquiry-read`, `job-queue-wake-cloudtasks`, `json`, `moderation`, `moderation-jdbc`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `user-block`, `user-block-jdbc`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
 - HTTP 경로: `/api/v1`, `/api/v1/examples`, `/api/v1/skeleton`, `/api/v1/skeleton/enums`, `/api/v1/skeleton/json`, `/api/v1/skeleton/payments`, `/api/v1/skeleton/polymorphic/contents`
 - 문서: `docs/minimal-composition.md`, `docs/modules/README.md`
 - 짝 프런트(react-skeleton): 항목 `app-workbench` · 조각 `--with-workbench`

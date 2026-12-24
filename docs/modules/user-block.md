@@ -1,0 +1,29 @@
+# user-block
+
+사용자 차단. 로그인한 사람이 **글 · 댓글을 가리켜** 그 작성자를 막고, 풀고, 자기 목록을 본다. 대상은 `(kind, id)` 이고, 누가 썼는지는 종류별 `UserContentSource`(platform `common.content`)가 답한다 — 앱이나 글을 가진 모듈이 빈으로 꽂는다. 없는 종류는 400, 없거나 볼 수 없는 대상은 404.
+**계정 id 를 내보내지 않는다.** 차단은 계정이 아니라 응답에 나가는 **공개 작성자 id** 하나에 걸린다. 계정 단위로 막으면 이름을 여럿 쓰는 사람의 다른 글도 함께 사라져 같은 사람임이 드러난다. 목록에도 차단 줄의 id 와 지금 표시 이름만 싣고, 해제는 그 줄의 id 로 한다. 계정 id 는 탈퇴 정리에만 쓴다. 비회원 · 탈퇴한 작성자는 막을 사람이 없어 `409 USER_BLOCK.NO_AUTHOR`.
+차단당한 사람에게 알리지 않는다. 같은 차단을 다시 하면 이미 있는 줄을 돌려주고, 해제는 없는 id · 남의 id 여도 204 다. 상한(`max-blocks`)은 세고 나서 넣으므로 동시에 여럿을 보내면 약간 넘을 수 있다. 탈퇴하면 그 계정이 건 줄과 그 계정에 걸린 줄을 모두 지운다(`AccountErasureListener`).
+글을 거르는 쪽은 `BlockedAuthors` 를 쓴다: `among(blockerId, authorIds)` 는 여러 작성자 가운데 차단한 사람을 한 번에, `all(blockerId)` 는 전부(쿼리의 `not in` 용). **이 모듈은 글을 숨기지 않는다** — 거르는 일은 부르는 쪽의 몫이고, `board` 는 아직 연결되어 있지 않다. 작성자 신원 고리(`AuthorIdentities`)를 나중에 켜면 계정 id 로 저장된 옛 차단은 새 공개 id 와 맞지 않는다.
+
+| 메서드 · 경로 | 하는 일 | 응답 |
+|---|---|---|
+| `POST /api/v1/blocks` `{kind, id}` | 그 글 · 댓글의 작성자를 차단 | 200 `{id, displayName, tag, createdAt}` |
+| `GET /api/v1/blocks?page&size` | 내 차단 목록, 최근 순 | 200 쪽 |
+| `DELETE /api/v1/blocks/{id}` | 해제 | 204 |
+
+오류: `USER_BLOCK.SELF_BLOCK` 400 · `USER_BLOCK.NO_AUTHOR` 409 · `USER_BLOCK.LIMIT_REACHED` 409. 로그인하지 않으면 401.
+
+| 항목 | 내용 |
+|---|---|
+| 의존성 한 줄 | `implementation(project(":modules:user-block"))` |
+| 함께 오는 모듈 | `platform` |
+| 컴파일 전용 | 없음 |
+| 설정 접두사 | `skeleton.user-block` — [docs/config/modules/user-block.yml](../config/modules/user-block.yml) |
+| 기본 동작 | 꺼짐. `skeleton.user-block.enabled=true` 로 켜면 `UserBlocks` · `BlockedAuthors` 와 경로가 선다. |
+| 부팅에 필요한 것 | 켰을 때: 저장소 `UserBlockStore`(`user-block-jdbc` 가 낸다). 없으면 무엇을 얹을지 말하고 기동에 실패한다. |
+| 교체 지점 | `UserBlockStore`, `UserBlocks`, `BlockedAuthors`, `UserBlockErasure`, `UserBlockController` |
+| 마이그레이션 | 없음 (스키마는 `user-block-jdbc`) |
+| 프론트 짝 | 없음 |
+| 테스트 | `modules/user-block/src/test` (저장까지 가는 시험은 user-block-jdbc 에 있다) |
+
+[모듈 색인](README.md) · [최소 구성 가이드](../minimal-composition.md)
