@@ -223,8 +223,8 @@ class JobQueueWorker(
     fun pollOnce(): Int = pollOnce(throttleMaintenance = false)
 
     /**
-     * [throttleMaintenance] 면(일꾼 스레드의 고리) 정리 일(스테일 복구 · DEAD 유예 · 보관 정리)은 프로젝트마다 [JobQueueProperties.pollInterval] 에 한 번만 돈다 -
-     * 깨우기 · 이어 집기로 판이 잦아져도 잡 하나에 정리 쿼리가 따라붙지 않는다. 판은 `claim` 만 한다.
+     * [throttleMaintenance] 면(일꾼 스레드의 고리) 정리 일(스테일 복구 · DEAD 유예 · 보관 정리)은 프로젝트마다 [JobQueueProperties.maintenanceInterval] 에 한 번만 돈다 -
+     * 노는 폴링이 정리 쿼리를 되풀이하지 않고, 깨우기 · 이어 집기로 판이 잦아져도 잡 하나에 정리 쿼리가 따라붙지 않는다. 판은 `claim` 만 한다.
      */
     private fun pollOnce(throttleMaintenance: Boolean): Int {
         val registry = projects ?: return pollProject(throttleMaintenance)
@@ -258,13 +258,13 @@ class JobQueueWorker(
 
     private val lastMaintenance = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    /** 이 프로젝트(없으면 한 서비스)의 정리를 지난 [JobQueueProperties.pollInterval] 안에 돌았나 - 아니면 지금 도는 것으로 표시한다(스레드 여럿 중 하나만 통과). 실제 시계로 잰다 */
+    /** 이 프로젝트(없으면 한 서비스)의 정리를 지난 [JobQueueProperties.maintenanceInterval] 안에 돌았나 - 아니면 지금 도는 것으로 표시한다(스레드 여럿 중 하나만 통과). 실제 시계로 잰다 */
     private fun maintenanceDue(): Boolean {
         val key = ProjectContext.currentOrNull()?.id.orEmpty()
         val nowNanos = System.nanoTime()
         var due = false
         lastMaintenance.compute(key) { _, last ->
-            if (last == null || nowNanos - last >= properties.pollInterval.toNanos()) { due = true; nowNanos } else last
+            if (last == null || nowNanos - last >= properties.maintenanceInterval.toNanos()) { due = true; nowNanos } else last
         }
         return due
     }

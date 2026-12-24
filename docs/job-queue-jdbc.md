@@ -10,6 +10,7 @@ skeleton:
     enabled: true
     worker-enabled: true      # false on instances that only enqueue
     poll-interval: 2s
+    maintenance-interval: 30s # stale-lock recovery, unhandled-type check and retention run at most this often
     batch-size: 10
     max-attempts: 10
     backoff: { initial: 30s, multiplier: 2.0, max: 1h }
@@ -57,7 +58,7 @@ class TranslateCardHandler(private val json: ObjectMapper) : JobHandler {
 `PENDING --claim--> RUNNING --ok--> DONE`  
 `RUNNING --error--> PENDING (next_run_at = now + initial * multiplier^(attempts-1), capped at max)`  
 `RUNNING --error, attempts >= max_attempts--> DEAD`  
-`RUNNING --locked_at older than stale-lock-timeout--> PENDING` (recovered on the next poll)  
+`RUNNING --locked_at older than stale-lock-timeout--> PENDING` (recovered on the next housekeeping round, so up to `maintenance-interval` later)  
 `RUNNING --locked_at older than stale-lock-timeout, attempts >= max_attempts--> DEAD` (a poison job that kills its worker never resurrects)
 
 A worker only claims job types it has a handler for. A type nobody on this build handles — typically a job enqueued by
@@ -72,7 +73,7 @@ Handlers run **outside** the claim transaction so long jobs do not hold row lock
 
 Polling (`poll-interval`) is the safety net, not the latency. When a transaction that called `enqueue` **commits** (or at once when there is no
 transaction), the worker of the same process is woken and takes the job without waiting for the next poll; a failed wake is swallowed (the poll
-still finds the job). Housekeeping (stale-lock recovery, the unhandled-type DEAD grace, retention) runs at most once per `poll-interval` per project in the worker loop, so wake-ups and back-to-back rounds add only the claim query. A batch that came back full (`batch-size` jobs) means more may be waiting, so the worker claims again immediately instead of
+still finds the job). Housekeeping (stale-lock recovery, the unhandled-type DEAD grace, retention) runs at most once per `maintenance-interval` (default 30s) per project in the worker loop, so idle polls, wake-ups and back-to-back rounds add only the claim query. A dead worker's job therefore comes back up to `maintenance-interval` after `stale-lock-timeout` has passed. An on-request drain still does it every round. A batch that came back full (`batch-size` jobs) means more may be waiting, so the worker claims again immediately instead of
 sleeping. Jobs enqueued by *another* instance (or a job whose `runAt` is later) are still found by the poll — there is no cross-instance signal.
 
 `skeleton.job-queue.concurrency` (default `1`, the same as before) is the number of worker threads in this process. Each thread runs the same claim loop;

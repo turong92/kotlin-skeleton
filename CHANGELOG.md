@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### job-queue-jdbc — 정리 간격 분리, `updated_at` 색인 (2026-12-25)
+
+- `skeleton.job-queue.maintenance-interval`(기본 30초): 지난 잠금 복구 · 미처리 종류 확인 · 보관 정리는 이 간격으로만 돈다. 전에는 노는 큐도 `poll-interval`(2초)마다 돌았다. 집기 폴링은 그대로. 죽은 워커의 잡은 `stale-lock-timeout` 뒤 최대 이만큼 더 늦게 돌아온다(전에는 2초).
+
 ### 빌드 · 시험 — 종료 대기 제거, 빌드 캐시 (2026-12-25)
 
 - `apps/sample` 시험: `skeleton.scheduler.shutdown-await-termination: 0s`. 멈춰 둔 캐시 컨텍스트가 닫힐 때마다 10초씩 기다리던 것을 없앴다. 운영 기본값(10초)은 그대로.

@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  *   job-queue:
  *     enabled: true
  *     poll-interval: 2s
+ *     maintenance-interval: 30s  # 지난 잠금 복구 · 미처리 종류 확인 · 보관 정리를 도는 간격. 죽은 워커의 잡은 stale-lock-timeout 뒤 최대 이만큼 더 늦게 돌아온다
  *     batch-size: 10
  *     concurrency: 1             # 이 프로세스가 동시에 돌리는 일꾼 스레드 수. 기본 1 = 한 번에 한 묶음 (같은 잡을 둘이 집지는 않는다)
  *     max-attempts: 10
@@ -64,11 +65,17 @@ data class JobQueueProperties(
     /** [Mode.ON_REQUEST] 면 폴링 스레드를 띄우지 않는다 — 깨우기 주소가 불릴 때만 처리한다. 기본 [Mode.POLLING] 은 지금까지와 같다 */
     val mode: Mode = Mode.POLLING,
     val wake: Wake = Wake(),
+    /**
+     * 일꾼 고리가 정리 일(지난 잠금 복구 · [unhandledTypeGrace] 확인 · 보관 정리)을 도는 간격 — 집기([pollInterval])와 따로다. 노는 큐가 집을 때마다 정리 쿼리까지 보내지 않게.
+     * 죽은 일꾼의 잡은 [staleLockTimeout] 이 지난 뒤 최대 이만큼 더 늦게 되돌아온다
+     */
+    val maintenanceInterval: Duration = Duration.ofSeconds(30),
 ) {
     init {
         require(concurrency >= 1) { "skeleton.job-queue.concurrency must be at least 1" }
         require(batchSize >= 1) { "skeleton.job-queue.batch-size must be at least 1" }
         require(!pollInterval.isNegative && !pollInterval.isZero) { "skeleton.job-queue.poll-interval must be positive" }
+        require(!maintenanceInterval.isNegative && !maintenanceInterval.isZero) { "skeleton.job-queue.maintenance-interval must be positive" }
     }
 
     enum class Mode { POLLING, ON_REQUEST }

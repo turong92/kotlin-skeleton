@@ -10,6 +10,7 @@ class JobQueuePropertiesTest {
     fun `values that would make the worker spin are refused`() {
         assertFailsWith<IllegalArgumentException> { JobQueueProperties(batchSize = 0) }
         assertFailsWith<IllegalArgumentException> { JobQueueProperties(pollInterval = Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { JobQueueProperties(maintenanceInterval = Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { JobQueueProperties(concurrency = 0) }
         JobQueueProperties(batchSize = 1, pollInterval = Duration.ofMillis(1))
     }
