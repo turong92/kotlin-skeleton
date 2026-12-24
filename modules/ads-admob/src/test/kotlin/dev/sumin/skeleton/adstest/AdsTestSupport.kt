@@ -30,7 +30,7 @@ class AdsTestApplication
 
 fun newEcKeyPair(): KeyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
 
-/** 구글이 하는 대로 서명한 콜백 쿼리: 서명 대상은 `signature` 앞까지의 쿼리 문자열 그대로, 서명은 DER · URL-safe base64, 끝에 `key_id` */
+/** 구글이 하는 대로 서명한 콜백 쿼리: 서명 대상은 `signature` 앞까지의 쿼리를 디코딩한 글자, 서명은 DER · URL-safe base64, 끝에 `key_id` */
 fun signedQuery(params: List<Pair<String, String>>, keyId: String, key: KeyPair): String {
     val message = params.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, Charsets.UTF_8)}" }
     val signed = params.joinToString("&") { (k, v) -> "$k=$v" }   // 구글은 인코딩하기 전 글자에 서명한다
