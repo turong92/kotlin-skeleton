@@ -2,6 +2,7 @@ package dev.sumin.skeleton.userblock.jdbc
 
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.FieldValidationException
+import dev.sumin.skeleton.common.author.AuthorAdoptionListener
 import dev.sumin.skeleton.common.author.AuthorCard
 import dev.sumin.skeleton.common.author.AuthorDirectory
 import dev.sumin.skeleton.common.content.UserContent
@@ -17,6 +18,7 @@ import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
@@ -48,8 +50,62 @@ class UserBlockDbTest {
     @Autowired lateinit var blocked: BlockedAuthors
     @Autowired lateinit var erasures: List<AccountErasureListener>
     @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var adoptions: ObjectProvider<AuthorAdoptionListener>
+
+    private val adoption get() = adoptions.single { it.name == "user-block" }
 
     private fun account() = "acc-" + UUID.randomUUID().toString().take(12)
+
+    @Test
+    fun `an old block on an account id moves to its new author id and other names stay`() {
+        val me = account()
+        val other = account()
+        blocks.block(me, "note", "$other/$other")
+        blocks.block(me, "note", "$other/second-$other")
+        blocks.block(account(), "note", "$other/$other")
+
+        assertEquals(2, adoption.adopt(other, "prf_$other"))
+        assertEquals(setOf("prf_$other", "second-$other"), blocked.all(me))
+        assertEquals(0, adoption.adopt(other, "prf_$other"))
+    }
+
+    @Test
+    fun `someone who already blocked the new author id keeps that one row`() {
+        val me = account()
+        val other = account()
+        blocks.block(me, "note", "$other/$other")
+        val kept = blocks.block(me, "note", "$other/prf_$other").block.id
+        val another = account()
+        blocks.block(another, "note", "$other/$other")
+
+        assertEquals(1, adoption.adopt(other, "prf_$other"))
+        assertEquals(listOf(kept), blocks.list(me, 0, 10).map { it.block.id })
+        assertEquals(setOf("prf_$other"), blocked.all(another))
+    }
+
+    @Test
+    fun `an author id equal to the account id leaves the blocks alone`() {
+        val me = account()
+        val other = account()
+        blocks.block(me, "note", "$other/$other")
+        assertEquals(0, adoption.adopt(other, other))
+        assertEquals(setOf(other), blocked.all(me))
+    }
+
+    @Test
+    fun `pending accounts come once each in order after the cursor and leave when adopted`() {
+        val tag = "acc-cur-" + UUID.randomUUID().toString().take(8)
+        listOf("c", "a", "b").forEach { blocks.block(account(), "note", "$tag-$it/$tag-$it") }
+        blocks.block(account(), "note", "$tag-a/$tag-a")
+        blocks.block(account(), "note", "$tag-d/prf_$tag")   // 이미 새 id 로 건 차단
+        val mine = { after: String? -> adoption.pendingAccounts(100_000, after).filter { it.startsWith(tag) } }
+
+        assertEquals(listOf("$tag-a", "$tag-b", "$tag-c"), mine(null))
+        assertEquals(listOf("$tag-b", "$tag-c"), mine("$tag-a"))
+        assertEquals(listOf("$tag-b"), adoption.pendingAccounts(1, "$tag-a"))
+        adoption.adopt("$tag-b", "prf_b_$tag")
+        assertEquals(listOf("$tag-a", "$tag-c"), mine(null))
+    }
 
     @Test
     fun `blocking twice keeps one row and blocks only the pointed name`() {

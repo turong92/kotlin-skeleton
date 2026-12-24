@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.userblock.jdbc
 
+import dev.sumin.skeleton.common.author.AuthorAdoptionListener
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
 import dev.sumin.skeleton.userblock.UserBlockStore
 import javax.sql.DataSource
@@ -25,4 +26,8 @@ class UserBlockJdbcAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(UserBlockStore::class)
     fun jdbcUserBlockStore(dataSource: DataSource, dialect: SqlDialect): UserBlockStore = JdbcUserBlockStore(NamedParameterJdbcTemplate(dataSource), dialect)
+
+    @Bean
+    @ConditionalOnMissingBean(name = ["userBlockAuthorAdoptionListener"])   // 고리는 모듈마다 하나씩 있어 타입이 아니라 이름으로 비킨다
+    fun userBlockAuthorAdoptionListener(dataSource: DataSource): AuthorAdoptionListener = JdbcUserBlockAuthorAdoption(NamedParameterJdbcTemplate(dataSource))
 }
