@@ -28,14 +28,11 @@ tasks.test {
         include("modules/*/src/main/**/*.kt", "modules/*/src/main/resources/**/*.sql", "modules/*/build.gradle.kts", "settings.gradle.kts")
         exclude("**/build/**")
     })
-    // ModuleDocumentationTest 는 docs/modules/<module>.md 를 코드와 맞춰 본다
-    inputs.files(fileTree(rootDir.resolve("docs/modules")))
-    // ConfigPrefixDocumentationTest 는 문서의 접두사 표를 코드와 맞춰 본다
-    inputs.file(rootDir.resolve("docs/minimal-composition.md"))
-    inputs.dir(rootDir.resolve("docs/config/modules")).optional()
+    // ModuleDocumentationTest · ConfigPrefixDocumentationTest · Capabilities*Test 는 문서의 내용과 서로 건 링크의 대상이 있는지를 본다 — 문서는 하나씩 적지 않고 전부
+    inputs.files(fileTree(rootDir) { include("docs/**", "*.md") })
     // Capabilities*Test 는 capabilities.json 을 모듈 · 앱 · 문서 · 배포 선언과 맞춰 본다
     inputs.files(fileTree(rootDir) {
-        include("capabilities.json", "llms.txt", "docs/capabilities*", "docs/new-project-recipe.md", "docs/deploy.md", "scripts/build-capabilities.pl")
+        include("capabilities.json", "llms.txt", "scripts/build-capabilities.pl")
         include("apps/*/build.gradle.kts", "apps/*/src/main/**/*.kt")
         exclude("**/build/**")
     })
