@@ -1,0 +1,4 @@
+# ai — AI 에게 JSON 답 하나를 받는 계약. 어댑터(ai-gemini · ai-anthropic)가 없거나 키가 비면 늘 「꺼짐」을 돌려준다.
+skeleton:
+  ai:
+    provider: ""             # 어댑터가 둘 이상일 때 쓸 쪽: gemini | anthropic. 하나뿐이면 비워도 된다. 없는 이름이면 기동 실패

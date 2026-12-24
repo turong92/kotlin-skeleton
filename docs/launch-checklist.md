@@ -68,6 +68,7 @@
 ## 4. 메일 발송을 켜면
 
 - 방침에 메일 업체(위탁)와 그 업체의 국외 이전 문의처를 더한다([real-provider-setup](real-provider-setup.md) §5).
+- AI 어댑터(`ai-gemini` · `ai-anthropic`)를 켜면 방침에 외부 AI 로 글을 보낸다는 사실과 국외 이전을 더한다([ai](modules/ai.md) 「처리방침에 넣을 것」).
 
 ## 5. 클라우드 계정 (겪은 순서)
 

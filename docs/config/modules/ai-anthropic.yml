@@ -1,0 +1,9 @@
+# ai-anthropic — ai 의 Anthropic(Claude) 어댑터. 키가 비면 꺼짐(아무 데도 보내지 않는다).
+skeleton:
+  ai-anthropic:
+    api-key: ""                                              # 비밀 — env 로 넘긴다. 비면 꺼짐
+    model: ""                                                # 키를 넣으면 필수(비면 기동 실패). 예: claude-haiku-5-5
+    base-url: https://api.anthropic.com                      # 시험할 때만 바꾼다
+    timeout: 30s                                             # 연결부터 답을 다 받을 때까지
+    max-response-size: 1MB                                   # 넘으면 TOO_LARGE
+    effort: ""                                               # 공들이는 정도(low · medium …). 받는 값이 모델마다 다르다. 비우면 보내지 않는다

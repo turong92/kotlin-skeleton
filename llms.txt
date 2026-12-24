@@ -37,6 +37,7 @@
 - 파일 업로드 (이미지 · 첨부) [storage, storage-s3] → kotlin `--modules storage,storage-s3` · react `--packages storage` — 손으로: 버킷 · 키(환경변수), 업로드 규칙(skeleton.storage.validation — 확장자 ·…
 - 결제 (토스 · 스트라이프) [payment] → kotlin `--modules payment,payment-toss` (payment-toss | payment-kakaopay | payment-naverpay | payment-stripe | payment-paddle | payment-appstore | payment-googleplay 중 하나 이상 고른다) · react `--packages payment` — 손으로: HTTP 엔드포인트가 없다 — 주문 · 금액 검증 컨트롤러 · 성공/실패 리다이렉트 처리 · 웹훅 서명…
 - 이벤트 (출석 · 친구초대) · 쿠폰 · 포인트 · 쿠폰으로 결제 할인 · 무료 이용권 [campaign, reward, coupon, point] → kotlin `--modules campaign,campaign-jdbc,reward,reward-jdbc,coupon,coupon-jdbc,point,point-jdbc` · react `--packages rewards` — 손으로: 보상 모듈은 서로를 모르고 각자 단독으로 돈다(쿠폰만 · 포인트만 · 이벤트 + 일꾼만).
+- AI 로 글 만들기 · 번역 · 분류 · 추출 (JSON 답 하나) [ai, ai-gemini] → kotlin `--modules ai-gemini` — 손으로: 지시문 · JSON 스키마 · 답 값 검사는 앱이 쓴다.
 - 봇 방지 (캡차) [captcha-turnstile] → kotlin `--modules captcha-turnstile` · react `--packages captcha-turnstile` — 손으로: 가입 · 로그인 요청에서 TurnstileVerifier 로 토큰을 검증하는 코드(앱)와…
 - 메일 보내기 (SMTP) [notification-mail] → kotlin `--modules notification-mail` — 손으로: SMTP 환경변수(host · username · password · from)와 메일 본문 ·…
 - 슬랙으로 알림 [notification-slack] → kotlin `--modules notification-slack` — 손으로: 웹훅 URL(환경변수)과 보낼 알림 종류(앱).
@@ -88,6 +89,9 @@
 - ads-admob: AdMob 보상형 광고의 서버 측 확인(SSV) [애드몹 보상형 광고, 광고 보고 포인트]
 - ads-web-rewarded: 웹 보상형 광고(Google Ad Manager GPT) [웹 보상형 광고, 광고 보고 보상]
 - ads-web-rewarded-jdbc: 웹 보상형 광고 저장소 — PostgreSQL · MySQL 로… [웹 보상형 광고 저장소, 광고 세션 표]
+- ai: AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) [AI, 인공지능]
+- ai-anthropic: AI 부르기(ai)의 Anthropic(Claude) [클로드, 앤트로픽]
+- ai-gemini: AI 부르기(ai)의 Gemini API 어댑터 —… [제미나이, 구글 AI]
 - alert: 주인 경보 — 5xx 몰림 · 기동 실패 · 죽은 작업을 Discord… [경보, 주인 알림]
 - alert-jdbc: 경보 기록을 DB 에 두어 여러 인스턴스 · 재시작을 가로질러 같은… [경보 기록, 경보 중복 접기]
 - api-key: API 키(B2B 호출자용 장기 자격) [API 키, 액세스 토큰]

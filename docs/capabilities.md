@@ -37,6 +37,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | 파일 업로드 (이미지 · 첨부) | `storage` + `storage-s3` | `--modules storage,storage-s3` | `--packages storage` — react `storage` | 버킷 · 키(환경변수), 업로드 규칙(skeleton.storage.validation — 확장자 · 크기), 업로드한 파일 키를 도메인에 저장하는 코드(앱). 로컬 개발은 compose 의 S3 를 scripts/dev.sh 가 올린다. |
 | 결제 (토스 · 스트라이프) | `payment` + (`payment-toss` \| `payment-kakaopay` \| `payment-naverpay` \| `payment-stripe` \| `payment-paddle` \| `payment-appstore` \| `payment-googleplay`) | `--modules payment,payment-toss` — `payment-toss` \| `payment-kakaopay` \| `payment-naverpay` \| `payment-stripe` \| `payment-paddle` \| `payment-appstore` \| `payment-googleplay` 중 하나 이상 고른다 | `--packages payment` — react `payment` | HTTP 엔드포인트가 없다 — 주문 · 금액 검증 컨트롤러 · 성공/실패 리다이렉트 처리 · 웹훅 서명 검증을 앱이 쓴다(PaymentService.confirm 은 받은 금액을 그대로 넘긴다). enabled=true + secret-key(환경변수). 중복 결제 방지에는 idempotency. |
 | 이벤트 (출석 · 친구초대) · 쿠폰 · 포인트 · 쿠폰으로 결제 할인 · 무료 이용권 | `campaign` + `reward` + `coupon` + `point` | `--modules campaign,campaign-jdbc,reward,reward-jdbc,coupon,coupon-jdbc,point,point-jdbc` | `--packages rewards` — react `rewards` `rewards-admin` | 보상 모듈은 서로를 모르고 각자 단독으로 돈다(쿠폰만 · 포인트만 · 이벤트 + 일꾼만). 운영 경로는 꺼져 있다(skeleton.<module>.admin.enabled). 결제 할인은 payment-jdbc 와 같이 있으면 coupon 이 할인 수단으로 서고, 친구초대의 초대자 보상을 첫 결제에 걸려면 앱의 결제 리스너 끝에서 Referrals.qualify(계정)를 부른다. 이벤트 설정(어떤 보상을 줄지)은 운영 화면 또는 Campaigns 서비스로 넣는다 - 씨앗 예: apps/sample 의 RewardsSeed. |
+| AI 로 글 만들기 · 번역 · 분류 · 추출 (JSON 답 하나) | `ai` + `ai-gemini` | `--modules ai-gemini` | (프런트 없음) | 지시문 · JSON 스키마 · 답 값 검사는 앱이 쓴다. Claude 를 쓰면 ai-gemini 대신 ai-anthropic. API 키와 모델 이름(환경변수), 처리방침의 외부 AI 전송 · 국외 이전 문단(docs/modules/ai.md). |
 | 봇 방지 (캡차) | `captcha-turnstile` | `--modules captcha-turnstile` | `--packages captcha-turnstile` — react `captcha-turnstile` | 가입 · 로그인 요청에서 TurnstileVerifier 로 토큰을 검증하는 코드(앱)와 enabled=true + secret-key(환경변수). |
 | 메일 보내기 (SMTP) | `notification-mail` | `--modules notification-mail` | (프런트 없음) | SMTP 환경변수(host · username · password · from)와 메일 본문 · 템플릿(앱). |
 | 슬랙으로 알림 | `notification-slack` | `--modules notification-slack` | (프런트 없음) | 웹훅 URL(환경변수)과 보낼 알림 종류(앱). |
@@ -80,6 +81,9 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `ads-admob` | AdMob 보상형 광고의 서버 측 확인(SSV) 수신 — 구글이 서명해 부르는 GET /api/v1/ads/admob/ssv 를 ECDSA 서명(구글 공개키 24시간 이하 캐시)과 허용 광고 단위 목록으로 확인하고, 같은 거래 번호는 한 번만 PointWallet.earn 으로 포인트를 쌓는다. 클라이언트가 보상을 달라고 부르는 길은 없다. 기본 꺼짐. | `--modules ads-admob` | 애드몹 보상형 광고, 광고 보고 포인트, 리워드 광고, 광고 보상, 서버 측 확인 / admob rewarded ads, server-side verification, ssv callback, ad reward points, rewarded video | — |
 | `ads-web-rewarded` | 웹 보상형 광고(Google Ad Manager GPT) 세션 — POST /api/v1/ads/web-rewarded/sessions 로 세션을 열고 .../{id}/grant 로 한 번만 보상을 받는다. 서버가 시청을 증명할 수 없어서 1회용 세션 · 최소 경과 시간 · 계정/IP 하루 상한으로 남용을 막는다. 보상은 platform 의 RewardIssuer(예: point 적립) 또는 앱이 쓰는 1회용 토큰. 기본 꺼짐. | `--modules ads-web-rewarded` | 웹 보상형 광고, 광고 보고 보상, 웹 리워드 광고, 광고 세션, GPT 보상형 / web rewarded ads, gpt rewarded, rewarded ad session, ad reward token, rewarded web | `@skeleton/ads` |
 | `ads-web-rewarded-jdbc` | 웹 보상형 광고 저장소 — PostgreSQL · MySQL 로 ads-web-rewarded 의 저장 포트를 구현한다: 광고 세션 표(1회용 · 토큰은 해시만)와 하루 보상 카운터 표. 같은 세션의 동시 보상은 세션 줄 잠금으로 한 번만, 상한 직전 동시 보상은 조건부 +1 로 하나만 통과한다. | `--modules ads-web-rewarded-jdbc` | 웹 보상형 광고 저장소, 광고 세션 표, 광고 보상 카운터 / web rewarded ads storage, ad session tables, ad reward daily counters | `@skeleton/ads` |
+| `ai` | AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐. | `--modules ai` — `ai-gemini` \| `ai-anthropic` 중 하나 이상 고른다 | AI, 인공지능, 글 만들기, 요약, 번역, 답변 초안, 구조화 답 / ai, llm, structured output, json schema, text generation | — |
+| `ai-anthropic` | AI 부르기(ai)의 Anthropic(Claude) 어댑터 — Messages API 구조화 출력. 키가 비면 꺼짐, 모델은 앱이 고른다. | `--modules ai-anthropic` | 클로드, 앤트로픽, AI 어댑터 / anthropic, claude, messages api | — |
+| `ai-gemini` | AI 부르기(ai)의 Gemini API 어댑터 — generateContent 를 API 키로 부른다. 키가 비면 꺼짐, 모델은 앱이 고른다. | `--modules ai-gemini` | 제미나이, 구글 AI, AI 어댑터 / gemini, google ai, generatecontent | — |
 | `alert` | 주인 경보 — 5xx 몰림 · 기동 실패 · 죽은 작업을 Discord 호환 웹훅(+ 선택적 메일)으로 알린다. 에러 수집(Sentry)의 답. 켜면(skeleton.alert.client-errors.enabled, 기본 꺼짐) 웹 · 앱 기기의 오류도 POST /api/v1/client-errors 로 로그인 없이 받아(한도 · 크기 상한 · 민감값 제거) 구조화 로그로 남기고 몰리면 경보 하나로 접는다. | 스타터(apps/api)에 기본 포함 | 경보, 주인 알림, 에러 알림, 장애 알림, 디스코드 알림, 에러 수집, 5xx 알림, 클라이언트 오류, 앱 크래시 보고, 프론트 에러 로그 / client error report, frontend error logging, owner alert, error reporting, discord webhook, incident alert, 5xx alert, sentry alternative | `@skeleton/api-client` |
 | `alert-jdbc` | 경보 기록을 DB 에 두어 여러 인스턴스 · 재시작을 가로질러 같은 경보를 접는다 (PostgreSQL · MySQL). | `--modules alert-jdbc` | 경보 기록, 경보 중복 접기, 경보 DB / alert ledger, alert dedupe, alert database | — |
 | `api-key` | API 키(B2B 호출자용 장기 자격) — 사용자가 이름 · 범위 · 만료를 골라 발급(다시 인증)하고 본인이 회수하며, 키로 온 요청은 `@ApiKeyScope` 로 표시한 경로에 한해(기본 거부) 주인 계정으로 움직인다. 키별 한도 · 활성 키 상한 · 만료 상한은 앱이 정한다. 저장은 해시뿐. | `--modules api-key,api-key-jdbc` | API 키, 액세스 토큰, 개인 액세스 토큰, B2B API, 키 발급, 범위, 키 회수 / api key, personal access token, scoped key, api token, key revocation, per-key rate limit | — |
@@ -411,6 +415,48 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - 다른 DB(JPA · jOOQ)로 저장하려면 ads-web-rewarded 의 저장 포트(WebRewardStore)를 앱이 구현한다
   - 보상을 포인트로 줄 때는 지급기와 이 표가 같은 DB 여야 한다(같은 트랜잭션 — point-jdbc 와 같은 DB)
 - 키워드: 웹 보상형 광고 저장소, 광고 세션 표, 광고 보상 카운터 / web rewarded ads storage, ad session tables, ad reward daily counters
+
+### `ai` — AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐.
+
+- 종류 · 상태: module · experimental — 위치 `modules/ai`
+- 켜는 법: `--modules ai` — `ai-gemini` | `ai-anthropic` 중 하나 이상 고른다
+- 의존 한 줄: `implementation(project(":modules:ai"))`
+- 하나 이상 고른다: `ai-gemini` | `ai-anthropic`
+- 설정 접두사 `skeleton.ai` — 키와 기본값 `docs/config/modules/ai.yml`
+- 문서: `docs/modules/ai.md`
+- 쓰지 않는 경우:
+  - 채팅 · 스트리밍 · 도구 호출 · 임베딩 · 그림 만들기는 없다
+  - 사용량 저장 · 하루 상한은 없다 — 훅만 준다
+  - 개인정보를 가려 주지 않는다 — 앱이 넣기 전에 뺀다
+- 키워드: AI, 인공지능, 글 만들기, 요약, 번역, 답변 초안, 구조화 답 / ai, llm, structured output, json schema, text generation
+
+### `ai-anthropic` — AI 부르기(ai)의 Anthropic(Claude) 어댑터 — Messages API 구조화 출력. 키가 비면 꺼짐, 모델은 앱이 고른다.
+
+- 종류 · 상태: module · experimental — 위치 `modules/ai-anthropic`
+- 켜는 법: `--modules ai-anthropic`
+- 의존 한 줄: `implementation(project(":modules:ai-anthropic"))`
+- 자동으로 따라온다: `ai`
+- 설정 접두사 `skeleton.ai-anthropic` — 키와 기본값 `docs/config/modules/ai-anthropic.yml`
+- 비밀 · 환경변수: `<P>_AI_ANTHROPIC_API_KEY`, `<P>_AI_ANTHROPIC_MODEL` — 빠지면: 키가 비면 AI 답이 늘 DISABLED — 서버는 뜬다. 키만 있고 모델이 비면 기동 실패
+- 문서: `docs/modules/ai-anthropic.md`
+- 쓰지 않는 경우:
+  - 온도를 보내지 않는다 — 이 API 가 거절한다
+  - 자동 재시도 · 예비 키로 넘기기는 없다
+- 키워드: 클로드, 앤트로픽, AI 어댑터 / anthropic, claude, messages api
+
+### `ai-gemini` — AI 부르기(ai)의 Gemini API 어댑터 — generateContent 를 API 키로 부른다. 키가 비면 꺼짐, 모델은 앱이 고른다.
+
+- 종류 · 상태: module · experimental — 위치 `modules/ai-gemini`
+- 켜는 법: `--modules ai-gemini`
+- 의존 한 줄: `implementation(project(":modules:ai-gemini"))`
+- 자동으로 따라온다: `ai`
+- 설정 접두사 `skeleton.ai-gemini` — 키와 기본값 `docs/config/modules/ai-gemini.yml`
+- 비밀 · 환경변수: `<P>_AI_GEMINI_API_KEY`, `<P>_AI_GEMINI_MODEL` — 빠지면: 키가 비면 AI 답이 늘 DISABLED — 서버는 뜬다. 키만 있고 모델이 비면 기동 실패
+- 문서: `docs/modules/ai-gemini.md`
+- 쓰지 않는 경우:
+  - Vertex AI(서비스 계정 인증)는 아니다 — API 키만
+  - 자동 재시도는 없다
+- 키워드: 제미나이, 구글 AI, AI 어댑터 / gemini, google ai, generatecontent
 
 ### `alert` — 주인 경보 — 5xx 몰림 · 기동 실패 · 죽은 작업을 Discord 호환 웹훅(+ 선택적 메일)으로 알린다. 에러 수집(Sentry)의 답. 켜면(skeleton.alert.client-errors.enabled, 기본 꺼짐) 웹 · 앱 기기의 오류도 POST /api/v1/client-errors 로 로그인 없이 받아(한도 · 크기 상한 · 민감값 제거) 구조화 로그로 남기고 몰리면 경보 하나로 접는다.
 
@@ -2340,7 +2386,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 
 - 종류 · 상태: app · stable — 위치 `apps/workbench`
 - 켜는 법: `--with-workbench`
-- 자동으로 따라온다: `admin-access-cloudflare`, `admin-service-caller`, `admin-service-relay`, `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `screening`, `screening-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `inquiry-read`, `job-queue-wake-cloudtasks`, `json`, `moderation`, `moderation-jdbc`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `user-block`, `user-block-jdbc`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
+- 자동으로 따라온다: `admin-access-cloudflare`, `admin-service-caller`, `admin-service-relay`, `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `ai`, `ai-anthropic`, `ai-gemini`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `screening`, `screening-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `inquiry-read`, `job-queue-wake-cloudtasks`, `json`, `moderation`, `moderation-jdbc`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `user-block`, `user-block-jdbc`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
 - HTTP 경로: `/api/v1`, `/api/v1/examples`, `/api/v1/skeleton`, `/api/v1/skeleton/enums`, `/api/v1/skeleton/json`, `/api/v1/skeleton/payments`, `/api/v1/skeleton/polymorphic/contents`
 - 문서: `docs/minimal-composition.md`, `docs/modules/README.md`
 - 짝 프런트(react-skeleton): 항목 `app-workbench` · 조각 `--with-workbench`

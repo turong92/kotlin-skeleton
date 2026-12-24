@@ -80,6 +80,8 @@ dependencies {
     implementation(project(":modules:review-jdbc"))   // + review (api) — 리뷰 · 평점(별점 · 본문 · 도움돼요 · 구매 인증). 대상 종류는 앱이 적어야 쓸 수 있다 — 실제 흐름은 apps/sample
     implementation(project(":modules:search-jdbc"))   // + search (api) — DB 전문 검색(한국어 2글자 조각), 밀어 넣기 포트 `SearchIndexer`. 밀어 넣는 쪽(노트 · 상품 색인)은 실제 흐름을 조립하는 앱 몫
     implementation(project(":modules:captcha-turnstile"))
+    implementation(project(":modules:ai-gemini"))     // + ai (api) — 키가 없어 꺼져 있다
+    implementation(project(":modules:ai-anthropic"))
     implementation(project(":modules:board"))
     implementation(project(":modules:board-jdbc"))
     implementation(project(":modules:account-jdbc"))        // + account — 클래스패스에 있어 설정 스니펫이 바인딩된다. 자동설정은 application.yml 에서 꺼 둔다 (아래 참고)

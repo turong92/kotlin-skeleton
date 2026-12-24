@@ -135,6 +135,9 @@ modules/                # grouped by area; a module's store / provider clients s
   board                 # optional board: posts, nested comments, reaction types set by config (no schema change), moderation — storage in board-jdbc (list both)
   `- board-jdbc         # PostgreSQL / MySQL storage for board
   captcha-turnstile     # optional Cloudflare Turnstile token verification
+  ai                    # optional: ask an AI for one JSON answer (instructions + text/images + schema) — needs an adapter below
+  |- ai-gemini          # Gemini API adapter (off without a key)
+  `- ai-anthropic       # Anthropic (Claude) adapter (off without a key)
 ```
 
 Use modules as capability choices:

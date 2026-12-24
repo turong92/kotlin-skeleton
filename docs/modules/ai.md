@@ -1,0 +1,78 @@
+# ai
+
+앱이 «지시 + 글(+그림) + JSON 스키마»를 주면 JSON 객체 하나나 이름 붙은 실패를 돌려주는 `AiClient`.
+실제로 보내는 것은 어댑터([ai-gemini](ai-gemini.md) · [ai-anthropic](ai-anthropic.md))이고, 없으면 늘 「꺼짐」이다.
+채팅 · 스트리밍 · 도구 호출 · 임베딩 · 그림 만들기는 없다.
+
+```kotlin
+val result = ai.answer(
+    AiRequest(
+        purpose = "inquiry-reply",                         // 사용량을 나눠 보는 고정 이름
+        system = "문의에 답할 초안을 쓴다. …",                 // 앱이 쓴 지시만
+        parts = listOf(AiPart.Text(inquiry.body)),          // 사용자가 쓴 글 · 그림만
+        schema = mapOf(
+            "type" to "object",
+            "properties" to mapOf("reply" to mapOf("type" to "string")),
+            "required" to listOf("reply"),
+            "additionalProperties" to false,
+        ),
+        maxOutputTokens = 1500,
+    ),
+)
+when (result) {
+    is AiResult.Success -> result.json.path("reply").asString("")   // 길이 · 범위 · id 는 앱이 다시 검사한다
+    is AiResult.Failure -> result.kind                              // retryable 이면 다시 해 볼 만하다
+}
+```
+
+## 실패
+
+| 종류 | 뜻 | 다시 해 볼 만한가 |
+|---|---|---|
+| `DISABLED` | 어댑터가 없다 · 둘인데 고르지 않았다 · 키가 비었다. 보내지 않았다 | 아니오 |
+| `TIMEOUT` | 시간 상한을 넘겼다. **공급자는 이미 청구했을 수 있다** | 예 |
+| `NETWORK` | 연결 못 함 · 답 도중 끊김 | 예 |
+| `HTTP_STATUS` | 200 대가 아닌 상태(`status` 에 코드) | 408 · 409 · 429 · 5xx 만 |
+| `REFUSED` | 공급자가 내용 때문에 답하지 않았다 | 아니오 |
+| `TRUNCATED` | 답 길이 상한에서 끊겼다. 상한에는 모델이 생각에 쓴 토큰도 들어간다 | 아니오 — 상한을 올린다 |
+| `BAD_SHAPE` | JSON 객체가 아니다 | 예 |
+| `TOO_LARGE` | 응답 크기 상한을 넘었다 | 아니오 |
+| `INTERNAL` | 우리 쪽 코드가 깨졌다 | 아니오 |
+
+429 는 잠깐의 속도 제한일 수도, 지출 상한일 수도 있다. 뒤의 것이면 다시 불러도 계속 실패하니 횟수를 정해 두고 다시 부른다.
+
+## 지킬 것
+
+- **DB 트랜잭션 밖에서 부른다.** 답이 올 때까지 부른 스레드를 붙잡으므로, 안에서 부르면 DB 연결도 그동안 붙잡힌다. 읽기 → 커밋 → 부르기 → 새 트랜잭션에서 쓰기.
+- **자동 재시도는 없다.** 부를 때마다 돈이 든다. 다시 부를지는 `retryable` 을 보고 앱이 정한다.
+- **사용자가 쓴 글은 `parts` 에만** 넣는다. `system` 에 이어 붙이면 그 글이 지시로 먹힌다. 나눠 넣어도 완전히 막히지는 않으니, 답으로 권한 · 돈 · 삭제를 바로 움직이지 않는다.
+- **개인정보 가리기는 앱 몫이다.** 이 모듈은 받은 글을 그대로 보낸다. 필요 없는 이름 · 메일 · 전화번호는 넣기 전에 뺀다. 스키마에는 절대 넣지 않는다 — 공급자가 저장해 두고 다시 쓴다.
+- 프롬프트 · 답 · 키 · 공급자 오류 본문은 로그와 예외에 남지 않는다(DEBUG 에서도). 앱도 `result.json` 을 찍지 않는다. 예외는 하나 — 앱이 reactor-netty 의 wiretap 을 켜면 오간 내용이 그대로 찍힌다.
+- 스키마는 공급자마다 받는 범위가 다르다. 모든 객체에 `additionalProperties: false` 와 `required` 를 적고, 길이 · 숫자 범위는 스키마 말고 앱에서 검사하면 둘 다에서 돈다.
+
+## 사용량
+
+`AiUsageListener` 빈을 내면 보낸 호출마다(실패도, `DISABLED` 는 빼고) 용도 · 공급자 · 모델 · 토큰 · 실패 종류 · 걸린 시간을 받는다. 여럿이면 모두 불린다.
+부른 스레드에서 답을 돌려주기 전에 불리므로 짧게 끝낸다. 던져도 답은 그대로 돌아가고 예외 종류만 로그에 남는다.
+`TIMEOUT` · `NETWORK` 는 토큰을 알 수 없어 0 이다. 저장 · 하루 상한은 이 모듈에 없다.
+
+## 처리방침에 넣을 것
+
+어댑터를 켜면 사용자의 글(과 그림)이 외부 AI 회사로 간다. 켜기 전에 처리방침에 적는다: 보내는 회사(Google LLC 또는 Anthropic, PBC) · 보내는 항목(예: 문의 내용과 첨부 그림) · 목적(예: 답변 초안 만들기) · 시점과 방법(기능을 쓸 때 네트워크로 전송) · 옮겨지는 나라 · 그 회사의 보관 기간과 문의처 · 거부하는 방법과 거부하면 못 쓰는 기능. 서버가 나라 밖에 있으므로 **처리 위탁과 함께 국외 이전**에 해당한다. 나라 · 보관 기간 · 학습에 쓰는지는 계약한 요금제의 약관에서 확인해 적는다(무료 요금제는 조건이 다를 수 있다). 별도 동의가 필요한지는 법률 검토로 정한다.
+
+프로젝트 여럿([multi-project](../multi-project.md)): 공급자 · 키 · 모델은 앱 전체 하나다. 프로젝트마다 달라야 하면 앱이 `AiClient` 빈을 낸다.
+
+| 항목 | 내용 |
+|---|---|
+| 의존성 한 줄 | `implementation(project(":modules:ai"))` |
+| 함께 오는 모듈 | `platform` |
+| 컴파일 전용 | 없음 |
+| 설정 접두사 | `skeleton.ai` — [docs/config/modules/ai.yml](../config/modules/ai.yml) |
+| 기본 동작 | 조건부. 어댑터 모듈이 있고 그 키가 있어야 보낸다. 어댑터가 둘이면 `provider` 로 고른다(안 고르면 꺼짐 + 기동 때 경고, 고른 쪽 키가 비면 다른 쪽으로 넘기지 않고 꺼짐). |
+| 부팅에 필요한 것 | 없음 |
+| 교체 지점 | `AiClient`, `AiProvider`, `AiUsageListener` |
+| 마이그레이션 | 없음 |
+| 프론트 짝 | 없음 |
+| 테스트 | `modules/ai/src/test` |
+
+[모듈 색인](README.md) · [최소 구성 가이드](../minimal-composition.md)

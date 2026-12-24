@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ai · ai-gemini · ai-anthropic — AI 에게 JSON 답 하나 받기 (2026-12-25)
+
+- 새 모듈 셋(스타터에 없음). `AiClient.answer(지시 + 글 · 그림 + JSON 스키마)` 가 JSON 객체나 이름 붙은 실패(`TIMEOUT` · `HTTP_STATUS` · `REFUSED` · `TRUNCATED` · `BAD_SHAPE` …)와 다시 해 볼 만한지를 돌려준다. 예외를 던지지 않는다.
+- 어댑터가 없거나 키가 비면 `DISABLED` 이고 서버는 뜬다. 둘 다 넣으면 `skeleton.ai.provider` 로 고른다. 모델 기본값은 없다 — 키만 있고 모델이 비면 기동 실패.
+- 스스로 다시 부르지 않고, 끊긴 연결에서도 다시 보내지 않는다. 프롬프트 · 답 · 키 · 공급자 오류 본문은 로그와 예외에 남지 않는다.
+- `AiUsageListener` 로 호출마다 용도 · 모델 · 토큰을 받는다. 저장과 하루 상한은 아직 없다.
+- 켜기 전에 처리방침에 외부 AI 전송 · 국외 이전을 적는다([ai](docs/modules/ai.md)).
+
 ### board — 신고로 가린 글 · 차단한 사람의 글을 뺀다 (2026-12-25)
 
 - `moderation` · `user-block` 을 함께 쓰면 스스로 이어진다. 둘 다 없거나 꺼져 있으면 응답도 쿼리도 전과 같다. 새 마이그레이션 없음.

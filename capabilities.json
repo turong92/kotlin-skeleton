@@ -485,6 +485,107 @@
       }
     },
     {
+      "id": "ai",
+      "kind": "module",
+      "module": "ai",
+      "path": "modules/ai",
+      "status": "experimental",
+      "summary": "AI 에게 JSON 답 하나 받기 — 지시 + 글(+그림) + JSON 스키마를 주면 JSON 객체나 이름 붙은 실패를 돌려준다(AiClient). 사용량 훅(AiUsageListener). 어댑터나 키가 없으면 꺼짐.",
+      "starter": false,
+      "newProjectFlag": "--modules ai",
+      "autoIncludes": [],
+      "needs": {
+        "requires": [],
+        "oneOf": [["ai-gemini", "ai-anthropic"]],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.ai"],
+        "snippet": "docs/config/modules/ai.yml"
+      },
+      "basePaths": [],
+      "secrets": [],
+      "docs": ["docs/modules/ai.md"],
+      "frontend": null,
+      "notFor": [
+        "채팅 · 스트리밍 · 도구 호출 · 임베딩 · 그림 만들기는 없다",
+        "사용량 저장 · 하루 상한은 없다 — 훅만 준다",
+        "개인정보를 가려 주지 않는다 — 앱이 넣기 전에 뺀다"
+      ],
+      "keywords": {
+        "ko": ["AI", "인공지능", "글 만들기", "요약", "번역", "답변 초안", "구조화 답"],
+        "en": ["ai", "llm", "structured output", "json schema", "text generation"]
+      }
+    },
+    {
+      "id": "ai-anthropic",
+      "kind": "module",
+      "module": "ai-anthropic",
+      "path": "modules/ai-anthropic",
+      "status": "experimental",
+      "summary": "AI 부르기(ai)의 Anthropic(Claude) 어댑터 — Messages API 구조화 출력. 키가 비면 꺼짐, 모델은 앱이 고른다.",
+      "starter": false,
+      "newProjectFlag": "--modules ai-anthropic",
+      "autoIncludes": ["ai"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.ai-anthropic"],
+        "snippet": "docs/config/modules/ai-anthropic.yml"
+      },
+      "basePaths": [],
+      "secrets": [
+        {
+          "env": ["<P>_AI_ANTHROPIC_API_KEY", "<P>_AI_ANTHROPIC_MODEL"],
+          "whenMissing": "키가 비면 AI 답이 늘 DISABLED — 서버는 뜬다. 키만 있고 모델이 비면 기동 실패"
+        }
+      ],
+      "docs": ["docs/modules/ai-anthropic.md"],
+      "frontend": null,
+      "notFor": ["온도를 보내지 않는다 — 이 API 가 거절한다", "자동 재시도 · 예비 키로 넘기기는 없다"],
+      "keywords": {
+        "ko": ["클로드", "앤트로픽", "AI 어댑터"],
+        "en": ["anthropic", "claude", "messages api"]
+      }
+    },
+    {
+      "id": "ai-gemini",
+      "kind": "module",
+      "module": "ai-gemini",
+      "path": "modules/ai-gemini",
+      "status": "experimental",
+      "summary": "AI 부르기(ai)의 Gemini API 어댑터 — generateContent 를 API 키로 부른다. 키가 비면 꺼짐, 모델은 앱이 고른다.",
+      "starter": false,
+      "newProjectFlag": "--modules ai-gemini",
+      "autoIncludes": ["ai"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.ai-gemini"],
+        "snippet": "docs/config/modules/ai-gemini.yml"
+      },
+      "basePaths": [],
+      "secrets": [
+        {
+          "env": ["<P>_AI_GEMINI_API_KEY", "<P>_AI_GEMINI_MODEL"],
+          "whenMissing": "키가 비면 AI 답이 늘 DISABLED — 서버는 뜬다. 키만 있고 모델이 비면 기동 실패"
+        }
+      ],
+      "docs": ["docs/modules/ai-gemini.md"],
+      "frontend": null,
+      "notFor": ["Vertex AI(서비스 계정 인증)는 아니다 — API 키만", "자동 재시도는 없다"],
+      "keywords": {
+        "ko": ["제미나이", "구글 AI", "AI 어댑터"],
+        "en": ["gemini", "google ai", "generatecontent"]
+      }
+    },
+    {
       "id": "alert",
       "kind": "module",
       "module": "alert",
@@ -5458,6 +5559,9 @@
         "ads-admob",
         "ads-web-rewarded",
         "ads-web-rewarded-jdbc",
+        "ai",
+        "ai-anthropic",
+        "ai-gemini",
         "alert-jdbc",
         "api-key",
         "api-key-jdbc",
@@ -6320,6 +6424,14 @@
       "modules": ["campaign", "reward", "coupon", "point"],
       "flag": "--modules campaign,campaign-jdbc,reward,reward-jdbc,coupon,coupon-jdbc,point,point-jdbc",
       "byHand": "보상 모듈은 서로를 모르고 각자 단독으로 돈다(쿠폰만 · 포인트만 · 이벤트 + 일꾼만). 운영 경로는 꺼져 있다(skeleton.<module>.admin.enabled). 결제 할인은 payment-jdbc 와 같이 있으면 coupon 이 할인 수단으로 서고, 친구초대의 초대자 보상을 첫 결제에 걸려면 앱의 결제 리스너 끝에서 Referrals.qualify(계정)를 부른다. 이벤트 설정(어떤 보상을 줄지)은 운영 화면 또는 Campaigns 서비스로 넣는다 - 씨앗 예: apps/sample 의 RewardsSeed."
+    },
+    {
+      "frontend": null,
+      "oneOf": [],
+      "need": "AI 로 글 만들기 · 번역 · 분류 · 추출 (JSON 답 하나)",
+      "modules": ["ai", "ai-gemini"],
+      "flag": "--modules ai-gemini",
+      "byHand": "지시문 · JSON 스키마 · 답 값 검사는 앱이 쓴다. Claude 를 쓰면 ai-gemini 대신 ai-anthropic. API 키와 모델 이름(환경변수), 처리방침의 외부 AI 전송 · 국외 이전 문단(docs/modules/ai.md)."
     },
     {
       "frontend": {
