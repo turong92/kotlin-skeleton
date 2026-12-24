@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### board — 신고로 가린 글 · 차단한 사람의 글을 뺀다 (2026-12-25)
+
+- `moderation` · `user-block` 을 함께 쓰면 스스로 이어진다. 둘 다 없거나 꺼져 있으면 응답도 쿼리도 전과 같다. 새 마이그레이션 없음.
+- 신고 · 차단의 `kind` 는 `board.post` · `board.comment`. 공개(PUBLISHED)된 것만 가리킬 수 있다.
+- 신고 처리가 가리면 HIDDEN 이 되고(`ModeratedBy.REPORTS`), 풀리면 **신고 처리가 가린 것만** 되살아난다. 운영자가 게시판에서 직접 가린 것 · 글쓴이가 지운 것은 그대로다. 신고로 가린 글은 신고 관리 경로에서 푼다.
+- 차단한 사람의 글은 목록 · 전체 수에서 빠지고 상세는 404. 댓글은 자리만 남는다(`status` PUBLISHED 인데 `body` · `authorName` 이 null). 그 댓글에는 답글 · 반응을 달 수 없고 알림도 오지 않는다. 자기 글 목록과 운영자에게는 거르지 않는다.
+- 자기 저장소를 쓰는 앱: `PostQuery.excludedAuthors` 를 쿼리에 반영해야 차단이 목록에 먹는다. `hideByReport` · `restoreFromReport` 는 기본 구현이 있다.
+
 ### moderation — 사용자 신고 경로 (2026-12-25)
 
 - `skeleton.moderation.reports.enabled`(기본 꺼짐): 로그인한 사람이 `POST /api/v1/reports` 로 신고한다. 받으면 언제나 204 — 재신고 · 숨김 여부 · 신고 수를 알려 주지 않는다. 자기 글은 `400 MODERATION.SELF_REPORT`.
@@ -15,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 사용자 차단 모듈 추가 — user-block · user-block-jdbc (2026-12-25)
 
-- 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(`/api/v1/blocks`, 기본 꺼짐). 차단은 공개 작성자 id 에 걸리고 계정 id 는 응답에 나가지 않는다. 탈퇴하면 양쪽 줄을 지운다. 글을 거르는 읽기 포트 `BlockedAuthors`. `board` 와는 아직 연결되지 않았다.
+- 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(`/api/v1/blocks`, 기본 꺼짐). 차단은 공개 작성자 id 에 걸리고 계정 id 는 응답에 나가지 않는다. 탈퇴하면 양쪽 줄을 지운다. 글을 거르는 읽기 포트 `BlockedAuthors`.
 - 새 표 `user_blocks`(두 방언 `V20261224191342__user_blocks`).
 
 ### inquiry — 운영자의 답을 메일로 (2026-12-25)

@@ -49,7 +49,7 @@ class CommentService(
         }
         val parent = parentId?.let { access.comment(post, it) }
         if (parent != null && !pendingVisibility(caller, board, post).sees(parent)) throw BoardException(BoardErrorCode.COMMENT_NOT_FOUND, "Comment not found: ${parent.id}")   // 못 보는 대기 · 거절 댓글은 없는 것과 같다
-        if (parent != null && parent.status != CommentStatus.PUBLISHED) {
+        if (parent != null && (parent.status != CommentStatus.PUBLISHED || BoardAuthors.key(parent.authorRef, parent.authorId) in access.blockedBy(caller))) {
             throw BoardException(BoardErrorCode.POST_NOT_COMMENTABLE, "Comment ${parent.id} does not take replies")
         }
         val depth = (parent?.depth ?: -1) + 1
@@ -98,12 +98,17 @@ class CommentService(
         val repliesOf = descendants.groupBy { it.rootId }
         val revs = if (caller == null || !revisionsOn(board, post)) emptyMap() else revisions.find(RevisionTarget.COMMENT, (roots.values + descendants).map { it.id })
         val files = attachmentsOf((roots.values + descendants).map { it.id })
-        fun view(c: Comment, replies: List<CommentView>) =
-            view(
-                caller, c, publicIds.getValue(c.id), card(c, names[publicIds.getValue(c.id)]), visibleBody(c), states.getValue(c.id), descendantCount(c.id, childrenOf), replies,
-                revs[c.id]?.takeIf { pending.all || caller?.accountId == c.authorId }, files[c.id].orEmpty(), pending,
+        val blocked = access.blockedBy(caller)
+        fun view(c: Comment, replies: List<CommentView>): CommentView {
+            // 차단한 사람의 댓글은 답글이 매달릴 자리만 남긴다 — 이름 · 본문 · 첨부 · 고친 판은 비운다
+            val shown = BoardAuthors.key(c.authorRef, c.authorId) !in blocked
+            return view(
+                caller, c, publicIds.getValue(c.id), if (shown) card(c, names[publicIds.getValue(c.id)]) else null, if (shown) visibleBody(c) else null,
+                states.getValue(c.id), descendantCount(c.id, childrenOf), replies,
+                revs[c.id]?.takeIf { shown && (pending.all || caller?.accountId == c.authorId) }, if (shown) files[c.id].orEmpty() else emptyList(), pending,
                 post.status == PostStatus.PUBLISHED,
             )
+        }
         val threads = roots.values.map { root ->
             view(root, repliesOf[root.id].orEmpty().map { view(it, emptyList()) })
         }
@@ -362,6 +367,7 @@ class CommentService(
         val recipient = post.authorId
         if (!board.settings.ownerModeratesComments || recipient == comment.authorId || BoardAuthors.isGuest(recipient)) return
         try {
+            if (access.hasBlocked(recipient, comment)) return
             val publicId = publicId(comment, authorRules.active)
             notifier.commentPending(BoardCommentNotice(recipient, post, comment, comment.parentId?.let { comments.find(it) }, publicId, card(comment, authors.one(board.code, publicId))?.name, revision = true, revisionBody = revisionText))
         } catch (e: Exception) {
@@ -452,6 +458,7 @@ class CommentService(
         val recipient = parent?.authorId ?: post.authorId
         if (recipient == comment.authorId || BoardAuthors.isGuest(recipient)) return
         try {
+            if (access.hasBlocked(recipient, comment)) return   // 차단한 사람이 단 댓글은 알리지 않는다
             notifier.commentCreated(BoardCommentNotice(recipient, post, comment, parent, publicAuthorId, authorName))
         } catch (e: Exception) {
             log.warn("board comment notification failed (comment {}): {}", comment.id, e.toString())
@@ -463,7 +470,8 @@ class CommentService(
         val recipient = post.authorId
         if (!board.settings.ownerModeratesComments || recipient == comment.authorId || BoardAuthors.isGuest(recipient)) return
         try {
-            notifier.commentPending(BoardCommentNotice(recipient, post, comment, parent, publicAuthorId, authorName))
+            if (access.hasBlocked(recipient, comment)) return
+            notifier.commentPending(BoardCommentNotice(recipient, post, comment, parent,publicAuthorId, authorName))
         } catch (e: Exception) {
             log.warn("board pending-comment notification failed (comment {}): {}", comment.id, e.toString())
         }

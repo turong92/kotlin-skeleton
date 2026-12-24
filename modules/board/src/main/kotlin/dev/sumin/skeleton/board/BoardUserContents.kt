@@ -1,0 +1,39 @@
+package dev.sumin.skeleton.board
+
+import dev.sumin.skeleton.common.content.UserContent
+import dev.sumin.skeleton.common.content.UserContentSource
+
+/** 신고 · 차단이 가리키는 게시판 글의 종류 이름 */
+const val BOARD_POST_KIND = "board.post"
+const val BOARD_COMMENT_KIND = "board.comment"
+
+/** 신고(`moderation`) · 차단(`user-block`)이 글 · 댓글을 찾는 고리. 공개된 것만 가리킬 수 있고, 보는 사람이 그 작성자를 차단했는지는 보지 않는다(차단한 뒤에도 신고할 수 있다) */
+class BoardUserContents(
+    private val posts: PostRepository,
+    private val comments: CommentRepository,
+    private val policy: BoardPolicy,
+    private val authorRules: BoardAuthorRules,
+) : UserContentSource {
+    override val kinds: Set<String> = setOf(BOARD_POST_KIND, BOARD_COMMENT_KIND)
+
+    override fun find(viewerAccountId: String, kind: String, id: String): UserContent? {
+        val rowId = id.toLongOrNull() ?: return null
+        if (kind == BOARD_POST_KIND) {
+            val post = publicPost(viewerAccountId, rowId) ?: return null
+            return content(post.authorRef, post.authorId, BoardAuthors.POST_ROW, post.id, post.title + "\n" + post.body)
+        }
+        val comment = comments.find(rowId)?.takeIf { it.status == CommentStatus.PUBLISHED } ?: return null
+        publicPost(viewerAccountId, comment.postId) ?: return null
+        return content(comment.authorRef, comment.authorId, BoardAuthors.COMMENT_ROW, comment.id, comment.body)
+    }
+
+    private fun publicPost(viewerAccountId: String, id: Long): Post? =
+        posts.find(id)?.takeIf { it.status == PostStatus.PUBLISHED && policy.canViewPost(BoardCaller(viewerAccountId), it) }
+
+    /** 비회원 · 지워진 계정은 주인도 작성자도 없다. 아직 프로필로 옮기지 않은 행은 공개 id 가 없으니 차단할 수 없다(계정 id 를 내보내지 않는다) */
+    private fun content(authorRef: String?, authorId: String, rowKind: Char, rowId: Long, text: String): UserContent {
+        if (BoardAuthors.isGuest(authorId) || BoardAuthors.isDeleted(authorId)) return UserContent(null, null, text)
+        val publicId = BoardAuthors.publicId(authorRef, authorId, rowKind, rowId, authorRules.active)
+        return UserContent(authorId, publicId.takeUnless { BoardAuthors.isPending(it) }, text)
+    }
+}

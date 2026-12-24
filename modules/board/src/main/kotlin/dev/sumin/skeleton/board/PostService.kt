@@ -107,6 +107,7 @@ class PostService(
                 statuses = statuses,
                 authorId = authorId,
                 excerptLength = properties.excerptLength,
+                excludedAuthors = if (request.mine) emptySet() else access.blockedBy(caller),
             ),
         )
         return PageResult(summaryViews(caller, boardCode, page.values), page.totalElements)

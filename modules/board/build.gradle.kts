@@ -7,6 +7,9 @@ dependencies {
     // captcha-turnstile: 비회원 쓰기의 캡차 (skeleton.board.guest.captcha=REQUIRED) — BoardCaptchaAutoConfiguration 이 클래스패스에 있을 때만 잇는다
     compileOnly(project(":modules:alert"))   // 공개 영역 조정이 계속 실패하면 주인에게 알린다 (BoardAlertAutoConfiguration 이 클래스패스에 있을 때만)
     compileOnly(project(":modules:captcha-turnstile"))
+    // moderation: 신고로 가려진 글 · 댓글을 가리고 되살린다 (moderation/BoardModerationAutoConfiguration). user-block: 차단한 사람의 글 · 댓글을 뺀다 (userblock/BoardUserBlockAutoConfiguration)
+    compileOnly(project(":modules:moderation"))
+    compileOnly(project(":modules:user-block"))
     compileOnly("org.springframework.security:spring-security-core")   // 호출자(Authentication) — 없으면 엔드포인트를 등록하지 않는다
 
     implementation("org.springframework:spring-tx")   // 커밋 뒤에 이벤트 내보내기 (TransactionSynchronization) — DB 드라이버는 필요 없다
@@ -25,6 +28,8 @@ dependencies {
     testImplementation(project(":modules:notification"))   // 알림 훅 시험 (compileOnly 와 같은 모듈 — storage-s3 의 crypto 와 같다)
     testImplementation(project(":modules:idempotency"))
     testImplementation(project(":modules:captcha-turnstile"))
+    testImplementation(project(":modules:moderation"))
+    testImplementation(project(":modules:user-block"))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.security:spring-security-core")
     testImplementation("org.assertj:assertj-core")

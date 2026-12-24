@@ -176,6 +176,20 @@ class JdbcPostRepository(
         return if (updated == 0) null else find(id)
     }
 
+    /** 잠근 뒤 확인한다 — 글쓴이의 삭제나 운영자의 가리기와 겹쳐도 그 결정을 덮지 않는다. 신고 쪽 트랜잭션 안이면 거기에 얹힌다 */
+    override fun hideByReport(id: Long, now: Instant): Post? =
+        updateIf(id, PostChange(status = PostStatus.HIDDEN, moderatedBy = ModeratedBy.REPORTS), now) { status, _ -> status == PostStatus.PUBLISHED.name }
+
+    override fun restoreFromReport(id: Long, now: Instant): Post? =
+        updateIf(id, PostChange(status = PostStatus.PUBLISHED, moderatedBy = ModeratedBy.REPORTS), now) { status, by ->
+            status == PostStatus.HIDDEN.name && by == ModeratedBy.REPORTS.name
+        }
+
+    private fun updateIf(id: Long, change: PostChange, now: Instant, allowed: (String, String?) -> Boolean): Post? = tx.execute {
+        val ok = jdbc.query("select status, moderated_by from board_posts where id = :id for update", mapOf("id" to id)) { rs, _ -> allowed(rs.getString(1), rs.getString(2)) }
+        if (ok.firstOrNull() == true) update(id, change, now) else null
+    }
+
     override fun guestSecretHash(id: Long): String? =
         jdbc.queryForList("select guest_secret_hash from board_posts where id = :id", mapOf("id" to id), String::class.java).firstOrNull()
 
@@ -188,6 +202,10 @@ class JdbcPostRepository(
         val where = buildString {
             append("p.board_code = :board and p.status in (:statuses)")
             query.authorId?.let { append(" and p.author_id = :author"); params.addValue("author", it) }
+            if (query.excludedAuthors.isNotEmpty()) {
+                append(" and coalesce(p.author_ref, p.author_id) not in (:excluded)")
+                params.addValue("excluded", query.excludedAuthors)
+            }
             query.search?.let {
                 append(" and (lower(p.title) like :q escape '!' or lower(p.body) like :q escape '!')")
                 params.addValue("q", "%" + escapeLike(it.lowercase()) + "%")
@@ -362,6 +380,25 @@ class JdbcCommentRepository(
             Unit
         } ?: return null
         return find(id)
+    }
+
+    /** [JdbcPostRepository.hideByReport] 와 같다 — 잠근 뒤 확인. 글 주인이 가린 댓글은 상태를 두고 운영자의 것으로만 바꾼다 */
+    override fun hideByReport(id: Long, now: Instant): Comment? = tx.execute {
+        val (status, by) = lockState(id) ?: return@execute null
+        if (status == CommentStatus.HIDDEN.name && by == ModeratedBy.OWNER.name) setStatus(id, CommentStatus.HIDDEN, now, ModeratedBy.MODERATOR)
+        if (status == CommentStatus.PUBLISHED.name) setStatus(id, CommentStatus.HIDDEN, now, ModeratedBy.REPORTS) else null
+    }
+
+    override fun restoreFromReport(id: Long, now: Instant): Comment? = tx.execute {
+        val (status, by) = lockState(id) ?: return@execute null
+        if (status == CommentStatus.HIDDEN.name && by == ModeratedBy.REPORTS.name) setStatus(id, CommentStatus.PUBLISHED, now, ModeratedBy.REPORTS) else null
+    }
+
+    /** 글 → 댓글 순서로 잠그고 댓글의 상태와 바꾼 쪽을 읽는다 */
+    private fun lockState(id: Long): Pair<String, String?>? {
+        val postId = jdbc.queryForList("select post_id from board_comments where id = :id", mapOf("id" to id), Long::class.java).firstOrNull() ?: return null
+        jdbc.queryForList("select id from board_posts where id = :post for update", mapOf("post" to postId), Long::class.java)
+        return jdbc.query("select status, moderated_by from board_comments where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.getString(1) to rs.getString(2) }.firstOrNull()
     }
 
     override fun rootPage(query: CommentRootQuery): PageResult<Comment> {

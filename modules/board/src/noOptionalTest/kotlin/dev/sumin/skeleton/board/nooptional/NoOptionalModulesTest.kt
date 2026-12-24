@@ -95,6 +95,8 @@ class NoOptionalModulesTest {
     fun `the optional modules are really absent from the classpath`() {
         assertFailsWith<ClassNotFoundException> { Class.forName("dev.sumin.skeleton.notification.NotificationPublisher") }
         assertFailsWith<ClassNotFoundException> { Class.forName("dev.sumin.skeleton.idempotency.IdempotentOperation") }
+        assertFailsWith<ClassNotFoundException> { Class.forName("dev.sumin.skeleton.moderation.ModerationListener") }
+        assertFailsWith<ClassNotFoundException> { Class.forName("dev.sumin.skeleton.userblock.BlockedAuthors") }
     }
 
     @Test

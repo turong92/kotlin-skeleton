@@ -1645,7 +1645,7 @@
       "summary": "게시판 — 글 · 중첩 댓글(대댓글) · 설정으로 늘리는 반응(좋아요 · 공감 …) · 운영자 숨김/고정 · 댓글 알림 · 작성자 닉네임(authorName · authorTag, AuthorDirectory 로 요청당 한 번 조회), HTTP /api/v1/boards 까지.",
       "starter": false,
       "newProjectFlag": "--modules board,board-jdbc",
-      "autoIncludes": ["notification"],
+      "autoIncludes": ["moderation", "notification", "user-block"],
       "needs": {
         "requires": ["board-jdbc"],
         "oneOf": [],
@@ -1682,7 +1682,7 @@
       "summary": "게시판 저장소 — PostgreSQL · MySQL 로 board 의 저장 포트 네 개를 구현한다(boards · board_* 테이블 · 원자적 카운터).",
       "starter": false,
       "newProjectFlag": "--modules board-jdbc",
-      "autoIncludes": ["board", "notification"],
+      "autoIncludes": ["board", "moderation", "notification", "user-block"],
       "needs": {
         "requires": [],
         "oneOf": [],
@@ -5346,6 +5346,7 @@
         "inquiry-jdbc",
         "inquiry-read",
         "json",
+        "moderation",
         "notification",
         "notification-broadcast",
         "notification-broadcast-jdbc",
@@ -5381,6 +5382,7 @@
         "storage-image-imageio",
         "storage-image-jdbc",
         "storage-s3",
+        "user-block",
         "video",
         "video-jdbc",
         "waiting-room",

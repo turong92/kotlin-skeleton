@@ -4,3 +4,5 @@ dev.sumin.skeleton.board.notification.BoardNotificationAutoConfiguration
 dev.sumin.skeleton.board.web.BoardWebAutoConfiguration
 dev.sumin.skeleton.board.erasure.BoardErasureAutoConfiguration
 dev.sumin.skeleton.board.alert.BoardAlertAutoConfiguration
+dev.sumin.skeleton.board.moderation.BoardModerationAutoConfiguration
+dev.sumin.skeleton.board.userblock.BoardUserBlockAutoConfiguration

@@ -1,0 +1,55 @@
+package dev.sumin.skeleton.board
+
+import dev.sumin.skeleton.common.author.AuthorIdentities
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+/** 신고 · 차단이 가리킬 수 있는 것 - 보는 사람에게 공개된 글 · 댓글만 */
+class BoardUserContentsTest {
+    private val h = ServiceHarness()
+
+    private val present = AuthorIdentities { _, _, _ -> true }
+
+    private fun contents(identities: AuthorIdentities? = null) = BoardUserContents(h.posts, h.comments, h.policy, BoardAuthorRules { identities })
+
+    private fun insert(author: String, ref: String? = null, status: PostStatus = PostStatus.PUBLISHED) =
+        h.posts.insert(NewPost("general", author, "title", "body", status, emptyList(), T0, authorRef = ref)).id
+
+    @Test
+    fun `a public post and comment give their owner, public author id and a copy of the text`() {
+        val post = insert("acc_a", "prf_a")
+        val comment = h.commentService.create(other, "general", post, null, "hello").comment.id
+        val found = assertNotNull(contents(present).find("acc_viewer", BOARD_POST_KIND, "$post"))
+        assertEquals("acc_a", found.ownerAccountId)
+        assertEquals("prf_a", found.authorId)
+        assertEquals("title\nbody", found.snapshot)
+        assertEquals("hello", contents().find("acc_viewer", BOARD_COMMENT_KIND, "$comment")?.snapshot)
+        assertEquals("acc_other", contents().find("acc_viewer", BOARD_COMMENT_KIND, "$comment")?.authorId)
+    }
+
+    @Test
+    fun `what the viewer cannot see, is not public, or does not exist is not found - even for its author`() {
+        val draft = insert("acc_a", status = PostStatus.DRAFT)
+        val hidden = insert("acc_a")
+        val comment = h.commentService.create(other, "general", hidden, null, "hello").comment.id
+        h.posts.update(hidden, PostChange(status = PostStatus.HIDDEN), T0)
+        val open = insert("acc_a")
+        val gone = h.commentService.create(other, "general", open, null, "bye").comment.id
+        h.comments.setStatus(gone, CommentStatus.DELETED, T0)
+
+        listOf("$draft", "$hidden", "999999", "abc", "").forEach { assertNull(contents().find("acc_a", BOARD_POST_KIND, it), it) }
+        listOf("$comment", "$gone", "abc").forEach { assertNull(contents().find("acc_a", BOARD_COMMENT_KIND, it), it) }
+    }
+
+    @Test
+    fun `guests and erased accounts have no one to block, and an unclaimed row does not reveal its account id`() {
+        listOf("guest:01J", "deleted:abc").forEach {
+            val found = assertNotNull(contents().find("acc_viewer", BOARD_POST_KIND, "${insert(it)}"))
+            assertNull(found.ownerAccountId)
+            assertNull(found.authorId)
+        }
+        assertNull(assertNotNull(contents(present).find("acc_viewer", BOARD_POST_KIND, "${insert("acc_a")}")).authorId)
+    }
+}

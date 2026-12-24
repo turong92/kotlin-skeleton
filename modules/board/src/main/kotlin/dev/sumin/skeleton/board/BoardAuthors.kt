@@ -34,7 +34,10 @@ object BoardAuthors {
 
     fun isPending(publicId: String?): Boolean = publicId != null && publicId.startsWith(PENDING_PREFIX)
 
-    /** [identitiesPresent] = [AuthorIdentities] 빈이 있는가. [rowKind] 는 [POST_ROW] · [COMMENT_ROW] */
+    /** 차단을 비교하는 작성자 키 — [publicId] 에서 아직 넘겨받지 않은 행만 다르다(`pending:` 은 차단할 수 없으니 어긋나지 않는다). 저장소의 `coalesce(author_ref, author_id)` 와 같다 */
+    fun key(authorRef: String?, authorId: String): String = authorRef ?: authorId
+
+    /** [identitiesPresent] =[AuthorIdentities] 빈이 있는가. [rowKind] 는 [POST_ROW] · [COMMENT_ROW] */
     fun publicId(authorRef: String?, authorId: String, rowKind: Char, rowId: Long, identitiesPresent: Boolean): String = when {
         isGuest(authorId) -> authorId
         authorRef != null -> authorRef

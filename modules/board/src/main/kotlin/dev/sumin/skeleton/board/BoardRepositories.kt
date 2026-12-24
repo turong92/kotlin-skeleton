@@ -35,6 +35,15 @@ interface PostRepository {
 
     fun update(id: Long, change: PostChange, now: Instant): Post?
 
+    /** 신고 처리가 가린다 — 공개된 글일 때만 [ModeratedBy.REPORTS] 로 남기고 바뀐 글을 준다(아니면 null). 기본 구현은 확인과 쓰기가 한 덩어리가 아니다 — `board-jdbc` 는 행을 잠그고 확인한다 */
+    fun hideByReport(id: Long, now: Instant): Post? =
+        find(id)?.takeIf { it.status == PostStatus.PUBLISHED }?.let { update(id, PostChange(status = PostStatus.HIDDEN, moderatedBy = ModeratedBy.REPORTS), now) }
+
+    /** 신고 처리가 되살린다 — **신고 처리가 가린 글만**. 운영자가 가린 글 · 지운 글은 그대로 두고 null */
+    fun restoreFromReport(id: Long, now: Instant): Post? =
+        find(id)?.takeIf { it.status == PostStatus.HIDDEN && it.moderatedBy == ModeratedBy.REPORTS }
+            ?.let { update(id, PostChange(status = PostStatus.PUBLISHED, moderatedBy = ModeratedBy.REPORTS), now) }
+
     fun incrementViews(id: Long)
 
     fun page(query: PostQuery): PageResult<PostListItem>
@@ -62,6 +71,21 @@ interface CommentRepository {
      * 기본 구현은 [setStatus] 로 이어진다 (열이 없는 자기 저장소는 값을 남기지 못한다 — 글 주인 관리는 설정을 저장하는 `board-jdbc` 에서만 켜진다).
      */
     fun setStatus(id: Long, status: CommentStatus, now: Instant, moderatedBy: ModeratedBy?): Comment? = setStatus(id, status, now)
+
+    /**
+     * [PostRepository.hideByReport] 와 같다. 글 주인이 이미 가린 댓글이면 상태는 그대로 두고 운영자의 것([ModeratedBy.MODERATOR])으로 바꾼다 —
+     * 신고로 가려야 할 댓글을 글 주인이 다시 열지 못하게. 이때도 null (상태가 바뀌지 않았다)
+     */
+    fun hideByReport(id: Long, now: Instant): Comment? {
+        val comment = find(id) ?: return null
+        if (comment.status == CommentStatus.HIDDEN && comment.moderatedBy == ModeratedBy.OWNER) setStatus(id, CommentStatus.HIDDEN, now, ModeratedBy.MODERATOR)
+        return if (comment.status == CommentStatus.PUBLISHED) setStatus(id, CommentStatus.HIDDEN, now, ModeratedBy.REPORTS) else null
+    }
+
+    /** [PostRepository.restoreFromReport] 와 같다 */
+    fun restoreFromReport(id: Long, now: Instant): Comment? =
+        find(id)?.takeIf { it.status == CommentStatus.HIDDEN && it.moderatedBy == ModeratedBy.REPORTS }
+            ?.let { setStatus(id, CommentStatus.PUBLISHED, now, ModeratedBy.REPORTS) }
 
     /** 승인 대기 댓글 한 페이지 — 한 글의 PENDING 만, 오래된 순 평평하게 (관리자용). 기본 구현은 비어 있다 */
     fun pendingPage(postId: Long, page: Int, size: Int): PageResult<Comment> = PageResult(emptyList(), 0)

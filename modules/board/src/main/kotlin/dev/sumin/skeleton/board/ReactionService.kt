@@ -36,7 +36,8 @@ class ReactionService(
         val code = support.requireType(type)
         val post = access.post(caller, boardCode, postId)
         val comment = visibleComment(caller, boardCode, post, commentId)
-        open(caller, post.status == PostStatus.PUBLISHED && comment.status == CommentStatus.PUBLISHED)
+        val blocked = BoardAuthors.key(comment.authorRef, comment.authorId) in access.blockedBy(caller)
+        open(caller, post.status == PostStatus.PUBLISHED && comment.status == CommentStatus.PUBLISHED && !blocked)
         if (!reactions.react(ReactionTarget.COMMENT, comment.id, caller.accountId, code, properties.reaction.mode, time.now())) {
             throw BoardException(BoardErrorCode.COMMENT_NOT_FOUND, "Comment not found: $commentId")
         }

@@ -23,8 +23,8 @@ enum class ApprovalMode { OFF, GUESTS, ALL }
 /** 승인 규칙이 걸린 대상 */
 enum class ApprovalTarget { POST, COMMENT }
 
-/** 마지막으로 상태를 바꾼 쪽 — 글 주인이 운영자가 가린 댓글을 되살리지 못하게 한다 */
-enum class ModeratedBy { OWNER, MODERATOR }
+/** 마지막으로 상태를 바꾼 쪽 — 글 주인이 운영자가 가린 댓글을 되살리지 못하게 하고, 신고 처리([REPORTS])가 자기가 가린 것만 되살리게 한다 */
+enum class ModeratedBy { OWNER, MODERATOR, REPORTS }
 
 /** 고친 판의 대상 종류 */
 enum class RevisionTarget { POST, COMMENT }
@@ -214,6 +214,8 @@ data class PostQuery(
     val statuses: Set<PostStatus> = setOf(PostStatus.PUBLISHED),
     val authorId: String? = null,
     val excerptLength: Int = 140,
+    /** 이 작성자들([BoardAuthors.key])의 글은 목록에도 전체 수에도 없다 — 보는 사람이 차단한 사람들 */
+    val excludedAuthors: Set<String> = emptySet(),
 )
 
 /**

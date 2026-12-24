@@ -30,6 +30,8 @@ class ServiceHarness(
     uploads: BoardUploads = BoardUploads.NONE,
     /** 댓글 저장소를 감싼다 — 저장소가 author_ref 를 남기지 않는 경우 같은 것을 흉내 낸다 */
     wrapComments: (CommentRepository) -> CommentRepository = { it },
+    /** 차단 — 기본은 아무도 차단하지 않았다 */
+    blocks: BoardBlocks = BoardBlocks.NONE,
 ) {
     val store = FakeStore()
     private val boards = FakeBoardRepository(store)
@@ -39,7 +41,7 @@ class ServiceHarness(
     val revisionRepo: BoardRevisionRepository = wrapRevisions(FakeRevisionRepository(store))
     private val time = TimeProvider.fixed(T0)
     private val rules = BoardContentRules(props)
-    private val access = BoardAccess(boards, posts, comments, policy)
+    private val access = BoardAccess(boards, posts, comments, policy, blocks)
     private val support = ReactionSupport(reactionRepo, props)
     private val authors = AuthorNames { directory }
     private val authorRules = BoardAuthorRules { identities }

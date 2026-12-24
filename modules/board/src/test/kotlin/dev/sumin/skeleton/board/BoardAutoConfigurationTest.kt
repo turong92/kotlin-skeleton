@@ -93,6 +93,29 @@ class BoardAutoConfigurationTest {
     }
 
     @Test
+    fun `reports and blocks connect by themselves, and blocks only when that module is on`() {
+        val store = java.lang.reflect.Proxy.newProxyInstance(
+            javaClass.classLoader, arrayOf(dev.sumin.skeleton.userblock.UserBlockStore::class.java),
+        ) { _, _, _ -> setOf("prf_blocked") } as dev.sumin.skeleton.userblock.UserBlockStore
+        val full = ApplicationContextRunner().withConfiguration(
+            AutoConfigurations.of(
+                BoardAutoConfiguration::class.java,
+                dev.sumin.skeleton.board.moderation.BoardModerationAutoConfiguration::class.java,
+                dev.sumin.skeleton.board.userblock.BoardUserBlockAutoConfiguration::class.java,
+                dev.sumin.skeleton.userblock.UserBlockAutoConfiguration::class.java,
+            ),
+        ).withUserConfiguration(FakeRepositories::class.java).withBean(dev.sumin.skeleton.userblock.UserBlockStore::class.java, { store })
+
+        full.run { ctx ->
+            assertEquals(1, ctx.getBeansOfType(dev.sumin.skeleton.moderation.ModerationListener::class.java).size)
+            assertEquals(emptySet(), ctx.getBean(BoardAccess::class.java).blockedBy(BoardCaller("acc_x")))
+        }
+        full.withPropertyValues("skeleton.user-block.enabled=true").run { ctx ->
+            assertEquals(setOf("prf_blocked"), ctx.getBean(BoardAccess::class.java).blockedBy(BoardCaller("acc_x")))
+        }
+    }
+
+    @Test
     fun `seed boards are created at startup`() {
         runner.withUserConfiguration(FakeRepositories::class.java)
             .withPropertyValues("skeleton.board.seed-boards[0].code=general", "skeleton.board.seed-boards[0].name=General")

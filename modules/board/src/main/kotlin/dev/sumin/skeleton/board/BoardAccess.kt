@@ -6,6 +6,7 @@ class BoardAccess(
     private val posts: PostRepository,
     private val comments: CommentRepository,
     private val policy: BoardPolicy,
+    private val blocks: BoardBlocks = BoardBlocks.NONE,
 ) {
     fun board(code: String): Board = boards.find(code) ?: throw BoardException(BoardErrorCode.NOT_FOUND, "Board not found: $code")
 
@@ -15,8 +16,19 @@ class BoardAccess(
         if (post == null || post.boardCode != code || !policy.canViewPost(caller, post)) {
             throw BoardException(BoardErrorCode.POST_NOT_FOUND, "Post not found: $postId")
         }
+        // 자기 글에는 차단을 조회하지 않는다 (자기를 차단할 수 없다)
+        if (caller?.accountId != post.authorId && BoardAuthors.key(post.authorRef, post.authorId) in blockedBy(caller)) {
+            throw BoardException(BoardErrorCode.POST_NOT_FOUND, "Post not found: $postId")
+        }
         return post
     }
+
+    /** 이 호출자가 차단한 작성자 키([BoardAuthors.key]) — 부를 때마다 조회하니 한 요청에서 한 번만 부른다. 로그인하지 않았거나 운영자면 비어 있다(운영자는 전부 봐야 한다) */
+    fun blockedBy(caller: BoardCaller?): Set<String> =
+        if (caller == null || policy.canModerate(caller)) emptySet() else blocks.of(caller.accountId)
+
+    /** [accountId] 가 이 댓글의 작성자를 차단했나 — 알림을 보내기 전에 본다 */
+    fun hasBlocked(accountId: String, comment: Comment): Boolean = BoardAuthors.key(comment.authorRef, comment.authorId) in blocks.of(accountId)
 
     /** 비회원 글의 비밀 해시 — 비회원 글이 아니면 null */
     fun guestSecretHash(post: Post): String? = if (BoardAuthors.isGuest(post.authorId)) posts.guestSecretHash(post.id) else null

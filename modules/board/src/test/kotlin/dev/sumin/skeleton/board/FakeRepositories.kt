@@ -76,6 +76,7 @@ class FakePostRepository(private val s: FakeStore) : PostRepository {
         fun typeCount(p: Post) = s.reactions.count { it.target == ReactionTarget.POST && it.targetId == p.id && it.type == query.reactionType }.toLong()
         val filtered = s.posts.values.filter {
             it.boardCode == query.boardCode && it.status in query.statuses && (query.authorId == null || it.authorId == query.authorId) &&
+                BoardAuthors.key(it.authorRef, it.authorId) !in query.excludedAuthors &&
                 (query.search == null || it.title.contains(query.search, true) || it.body.contains(query.search, true))
         }
         val key: Comparator<Post> = when {
