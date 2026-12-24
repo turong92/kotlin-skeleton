@@ -6,6 +6,7 @@ import dev.sumin.skeleton.appcontrol.AppControlProperties
 import dev.sumin.skeleton.appcontrol.AppControlStore
 import dev.sumin.skeleton.common.authz.OperatorAuditLog
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors

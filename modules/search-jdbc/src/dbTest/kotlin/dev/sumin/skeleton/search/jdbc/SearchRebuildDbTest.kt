@@ -3,6 +3,7 @@ package dev.sumin.skeleton.search.jdbc
 import dev.sumin.skeleton.common.search.SearchDocument
 import dev.sumin.skeleton.common.search.SearchSource
 import dev.sumin.skeleton.common.search.SearchSourcePage
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.search.SearchEngine
 import dev.sumin.skeleton.search.SearchRebuilds
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect

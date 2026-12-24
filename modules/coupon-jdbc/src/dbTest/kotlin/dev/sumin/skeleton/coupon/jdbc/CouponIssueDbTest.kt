@@ -20,6 +20,7 @@ import dev.sumin.skeleton.coupon.CouponStageInput
 import dev.sumin.skeleton.coupon.CouponStore
 import dev.sumin.skeleton.coupon.CouponTab
 import dev.sumin.skeleton.coupon.CouponWallet
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors

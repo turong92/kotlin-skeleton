@@ -4,6 +4,7 @@ import dev.sumin.skeleton.payment.OrderDiscount
 import dev.sumin.skeleton.payment.OrderDiscountStatus
 import dev.sumin.skeleton.payment.PaymentSettlement
 import dev.sumin.skeleton.payment.testing.PaymentTestOrders
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import kotlin.test.BeforeTest
 import kotlin.test.Test

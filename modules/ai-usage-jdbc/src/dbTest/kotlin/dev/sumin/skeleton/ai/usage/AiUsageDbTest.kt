@@ -10,6 +10,7 @@ import dev.sumin.skeleton.ai.AiResult
 import dev.sumin.skeleton.ai.AiTokens
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.sql.Connection
 import java.sql.SQLException
 import java.time.Duration

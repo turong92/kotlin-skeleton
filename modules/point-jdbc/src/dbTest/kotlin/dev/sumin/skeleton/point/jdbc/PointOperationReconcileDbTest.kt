@@ -4,6 +4,7 @@ import dev.sumin.skeleton.jobqueue.jdbc.Job
 import dev.sumin.skeleton.jobqueue.jdbc.JobQueue
 import dev.sumin.skeleton.jobqueue.jdbc.JobStatus
 import dev.sumin.skeleton.jobqueue.jdbc.PermanentJobFailureException
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import dev.sumin.skeleton.point.PointOperationKind
 import dev.sumin.skeleton.point.PointOperationScheduler
 import dev.sumin.skeleton.point.PointOperationStatus

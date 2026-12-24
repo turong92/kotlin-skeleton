@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.notification.jdbc
 
 import dev.sumin.skeleton.common.erasure.ErasureRequest
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### DB 시험 도우미 — 모듈마다 베끼던 것을 방언 모듈 한 벌로 (2026-12-25)
+
+- `-jdbc` 모듈 39개가 `postgresTest` · `mysqlTest` 에 따로 들고 있던 `DbTestcontainers` · `DbTestDatabase` 78개 파일이 `db-postgresql` · `db-mysql` 의 `src/testFixtures` 한 벌씩이 된다. 제품 코드와 시험 내용은 그대로다.
+- 트리거를 만드는 모듈(`legal-jdbc` · `audit-jdbc`)은 시험 MySQL 옵션을 `skeleton.test.mysql-options` 로 준다. `TestContainerRulesTest` 가 모듈에 베껴 온 도우미를 막는다.
+- **모듈을 복사해 쓰는 앱**이 같이 받을 것: ① `db-postgresql` · `db-mysql` 중 쓰는 쪽의 `src/testFixtures` 와 `build.gradle.kts` ② 루트 `build.gradle.kts` 의 `implementation(testFixtures(project(dialectModule)))` 한 줄. 이 둘이 없으면 새로 받은 `-jdbc` 모듈의 DB 시험이 컴파일되지 않는다. ③ 옛 도우미가 남은 모듈은 그대로 돌지만, `platform` 의 새 `TestContainerRulesTest` 를 받으면 그 파일을 지우고 import 를 더해야 한다.
+
 ### 주기 청소 — 한 프로젝트의 실패가 다음 프로젝트를 건너뛰지 않는다 (2026-12-25)
 
 - 프로젝트 모드(`skeleton.projects`)에서 계정 삭제 정리 · 세션 정리 · 업로드 정리(회원 · 비회원) · 게시판 공개 첨부 맞추기가 한 프로젝트에서 실패하면 뒤 프로젝트를 건너뛰던 것을 고쳤다. 실패는 프로젝트 이름과 함께 경고로 남는다. 계정 · 세션 · 게시판은 끝까지 돈 뒤 첫 실패를 다시 던져 깨우기 응답이 전처럼 실패를 알리고, 업로드 정리의 `run()` 은 프로젝트 모드에서 던지지 않고 지운 수만 돌려준다.

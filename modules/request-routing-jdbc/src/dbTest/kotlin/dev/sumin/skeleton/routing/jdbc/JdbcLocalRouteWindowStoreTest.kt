@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.routing.jdbc
 
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.routing.LocalRouteWindowStore
 import java.time.Duration
 import java.time.Instant

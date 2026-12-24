@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  * 컨테이너가 하나씩 뜨고, 컨텍스트 캐시가 JVM 이 끝날 때까지 그 컨텍스트를 붙들어 컨테이너가 쌓인다 (찍은 프로젝트에서 postgres:18 32 개 · 스왑 95%).
  * 정본은 "JVM 하나에 컨테이너 하나(static) + 컨텍스트마다 새 데이터베이스 + `JdbcConnectionDetails` 빈" 이다 — apps/api 의 TestcontainersConfiguration.
  *
- * 앱 · 모듈의 모든 테스트 소스 세트(src/test · dbTest · postgresTest · mysqlTest …)를 텍스트로 훑는다.
+ * 앱 · 모듈의 모든 테스트 소스 세트(src/test · testFixtures · dbTest · postgresTest · mysqlTest …)를 텍스트로 훑는다.
  */
 class TestContainerRulesTest {
     private val repoRoot: Path =
@@ -40,8 +40,19 @@ class TestContainerRulesTest {
     }
 
     @Test
+    fun `the DB test helpers live only in the dialect modules' testFixtures`() {
+        val declaration = Regex("""(?m)^(object|class) (SharedPostgres|SharedMySql|DbTestDatabase|DbTestcontainers)\b""")
+        val dbSuite = Regex("^modules/[^/]+/src/(dbTest|postgresTest|mysqlTest)/")   // src/test 는 빼 둔다: persistence-jooq 는 방언 모듈에 기대지 않고 실행 속성으로 방언을 골라 자기 것을 갖는다
+        val copies = testSources(repoRoot).map { repoRoot.relativize(it).toString() to it.readText() }
+            .filter { (name, source) -> dbSuite.containsMatchIn(name) && declaration.containsMatchIn(source) }
+            .map { it.first }
+        assertEquals(emptyList(), copies, "DB 시험 도우미를 모듈에 베끼지 않는다 — `import …persistence.testing.DbTestcontainers`(또는 DbTestDatabase)로 db-postgresql · db-mysql 의 testFixtures 것을 쓴다 (docs/testing.md)")
+    }
+
+    @Test
     fun `the scan reaches every test source set of the apps and modules`() {
         val names = testSources(repoRoot).map { repoRoot.relativize(it).toString() }
+        assertTrue(names.any { Regex("modules/db-(postgresql|mysql)/src/testFixtures/.*/DbTestcontainers\\.kt").matches(it) }, "the shared DB test helpers")
         assertTrue(names.any { it.startsWith("apps/api/src/test/") && it.endsWith("TestcontainersConfiguration.kt") }, "apps/api test sources")
         assertTrue(names.any { it.startsWith("modules/") && "/src/test/" in it }, "module src/test")
     }
@@ -53,7 +64,7 @@ class TestContainerRulesTest {
                     val src = project.resolve("src")
                     if (!Files.isDirectory(src)) emptyList()
                     else Files.list(src).use { sets -> sets.toList() }
-                        .filter { it.name == "test" || it.name.endsWith("Test") }
+                        .filter { it.name == "test" || it.name == "testFixtures" || it.name.endsWith("Test") }
                         .flatMap { set -> Files.walk(set).use { walk -> walk.filter { it.name.endsWith(".kt") && it.name != "TestContainerRulesTest.kt" }.toList() } }   // 이 파일은 금지된 모양을 문자열로 담는다
                 }
             }

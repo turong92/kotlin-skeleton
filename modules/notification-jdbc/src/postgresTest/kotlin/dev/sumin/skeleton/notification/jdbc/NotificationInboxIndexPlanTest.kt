@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.notification.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import kotlin.test.assertContains
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Test

@@ -2,6 +2,7 @@ package dev.sumin.skeleton.workspace.jdbc
 
 import dev.sumin.skeleton.common.account.AccountFacts
 import dev.sumin.skeleton.common.audience.AudienceSource
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.workspace.WorkspaceMember
 import dev.sumin.skeleton.workspace.WorkspaceRole
 import dev.sumin.skeleton.workspace.WorkspaceService

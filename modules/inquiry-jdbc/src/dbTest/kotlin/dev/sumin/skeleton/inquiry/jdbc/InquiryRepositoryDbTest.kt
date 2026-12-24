@@ -7,6 +7,7 @@ import dev.sumin.skeleton.inquiry.InquiryReply
 import dev.sumin.skeleton.inquiry.InquiryRepository
 import dev.sumin.skeleton.inquiry.InquiryStatus
 import dev.sumin.skeleton.inquiry.NewInquiry
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariDataSource
 import dev.sumin.skeleton.authorprofile.AuthorProfile
 import dev.sumin.skeleton.authorprofile.AuthorProfileIds
 import dev.sumin.skeleton.authorprofile.AuthorProfileStatus
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.sql.Connection

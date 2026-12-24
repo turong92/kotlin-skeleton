@@ -8,6 +8,7 @@ import dev.sumin.skeleton.campaign.CampaignStore
 import dev.sumin.skeleton.campaign.CampaignZone
 import dev.sumin.skeleton.campaign.Campaigns
 import dev.sumin.skeleton.common.reward.RewardIssuer
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch

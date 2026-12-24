@@ -9,6 +9,7 @@ import dev.sumin.skeleton.jobqueue.jdbc.JdbcJobRepository
 import dev.sumin.skeleton.jobqueue.jdbc.JobHandler
 import dev.sumin.skeleton.jobqueue.jdbc.JobQueueProperties
 import dev.sumin.skeleton.jobqueue.jdbc.JobQueueWorker
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.reward.RewardErrorCode
 import dev.sumin.skeleton.reward.RewardException
 import dev.sumin.skeleton.reward.RewardGrantService

@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.jobqueue.jdbc
 
+import dev.sumin.skeleton.persistence.testing.SharedPostgres
 import kotlin.test.assertContains
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Test

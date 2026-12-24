@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.video.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.video.VideoWakeRuns
 import java.time.Instant
 import kotlin.test.BeforeTest

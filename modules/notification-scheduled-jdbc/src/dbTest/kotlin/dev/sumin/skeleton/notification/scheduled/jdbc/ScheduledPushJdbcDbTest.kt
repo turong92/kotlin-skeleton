@@ -6,6 +6,7 @@ import dev.sumin.skeleton.notification.scheduled.ScheduledPush
 import dev.sumin.skeleton.notification.scheduled.ScheduledPushStatus
 import dev.sumin.skeleton.notification.scheduled.ScheduledPushStore
 import dev.sumin.skeleton.notification.scheduled.SkipReason
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.Executors

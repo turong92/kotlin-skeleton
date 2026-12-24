@@ -38,7 +38,7 @@ tasks.test {
     })
     // TestContainerRulesTest · TestServerRulesTest 는 모든 앱 · 모듈의 시험 소스 세트를 훑는다
     inputs.files(fileTree(rootDir) {
-        include("modules/*/src/test/**/*.kt", "modules/*/src/*Test/**/*.kt", "apps/*/src/test/**/*.kt", "apps/*/src/*Test/**/*.kt")
+        include("modules/*/src/test/**/*.kt", "modules/*/src/testFixtures/**/*.kt", "modules/*/src/*Test/**/*.kt", "apps/*/src/test/**/*.kt", "apps/*/src/*Test/**/*.kt")
         exclude("**/build/**")
     })
     // CapabilitiesCatalogTest 는 형제 레포가 옆에 있으면 그 카탈로그와도 맞춘다

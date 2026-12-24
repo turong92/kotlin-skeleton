@@ -6,6 +6,7 @@ import dev.sumin.skeleton.jobqueue.jdbc.Job
 import dev.sumin.skeleton.jobqueue.jdbc.JobQueue
 import dev.sumin.skeleton.jobqueue.jdbc.JobStatus
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Duration
 import java.time.Instant
 import javax.sql.DataSource

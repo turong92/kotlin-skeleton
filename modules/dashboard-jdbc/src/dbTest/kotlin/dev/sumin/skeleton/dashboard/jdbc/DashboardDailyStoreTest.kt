@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariDataSource
 import dev.sumin.skeleton.common.erasure.ErasureRequest
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.dashboard.DashboardDailyRow
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.BeforeTest

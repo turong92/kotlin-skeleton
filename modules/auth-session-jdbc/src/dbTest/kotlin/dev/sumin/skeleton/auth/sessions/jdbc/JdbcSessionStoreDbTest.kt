@@ -7,6 +7,7 @@ import dev.sumin.skeleton.auth.sessions.SessionRecord
 import dev.sumin.skeleton.auth.sessions.SessionService
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch

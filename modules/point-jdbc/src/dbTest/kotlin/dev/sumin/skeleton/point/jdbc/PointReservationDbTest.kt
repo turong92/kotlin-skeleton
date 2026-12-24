@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.point.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import dev.sumin.skeleton.point.PointCancelExceededException
 import dev.sumin.skeleton.point.PointEntryKind
 import dev.sumin.skeleton.point.PointInsufficientException

@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.review.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.review.ReviewErrorCode
 import dev.sumin.skeleton.review.ReviewException
 import dev.sumin.skeleton.review.ReviewInput

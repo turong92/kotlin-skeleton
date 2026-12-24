@@ -4,6 +4,7 @@ import dev.sumin.skeleton.board.ReactionMode
 import dev.sumin.skeleton.board.ReactionTarget.COMMENT
 import dev.sumin.skeleton.board.ReactionTarget.POST
 import dev.sumin.skeleton.board.jdbc.BoardDb.T0
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

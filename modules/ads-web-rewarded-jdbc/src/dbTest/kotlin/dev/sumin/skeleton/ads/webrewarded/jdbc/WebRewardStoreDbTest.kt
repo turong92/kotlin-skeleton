@@ -11,6 +11,7 @@ import dev.sumin.skeleton.common.reward.RewardGrantView
 import dev.sumin.skeleton.common.reward.RewardIssuer
 import dev.sumin.skeleton.common.reward.RewardLabel
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale

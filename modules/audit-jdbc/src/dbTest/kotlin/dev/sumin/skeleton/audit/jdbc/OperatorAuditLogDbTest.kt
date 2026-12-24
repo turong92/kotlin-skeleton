@@ -5,6 +5,7 @@ import dev.sumin.skeleton.common.authz.OperatorAuditLog
 import dev.sumin.skeleton.common.authz.OperatorResult
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit

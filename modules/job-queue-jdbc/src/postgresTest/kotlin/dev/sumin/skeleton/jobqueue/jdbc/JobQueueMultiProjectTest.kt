@@ -6,6 +6,7 @@ import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.persistence.jdbc.ProjectRoutingDataSource
 import dev.sumin.skeleton.persistence.postgresql.PostgresSqlDialect
+import dev.sumin.skeleton.persistence.testing.SharedPostgres
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList

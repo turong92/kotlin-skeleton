@@ -22,6 +22,7 @@ import dev.sumin.skeleton.legal.LedgerPin
 import dev.sumin.skeleton.legal.ManifestVersion
 import dev.sumin.skeleton.legal.NewConsentEvent
 import dev.sumin.skeleton.legal.Subject
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch

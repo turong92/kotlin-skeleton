@@ -6,6 +6,7 @@ import dev.sumin.skeleton.board.NewComment
 import dev.sumin.skeleton.board.NewPost
 import dev.sumin.skeleton.board.Post
 import dev.sumin.skeleton.board.PostStatus
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.sql.Connection

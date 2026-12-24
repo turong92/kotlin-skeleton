@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.jobqueue.jdbc
 
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

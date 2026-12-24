@@ -2,6 +2,7 @@ package dev.sumin.skeleton.point.jdbc
 
 import com.zaxxer.hikari.HikariDataSource
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import dev.sumin.skeleton.point.PointCursor
 import dev.sumin.skeleton.point.PointEntryKind
 import dev.sumin.skeleton.point.PointCancelExceededException

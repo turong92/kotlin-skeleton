@@ -20,6 +20,7 @@ import dev.sumin.skeleton.notification.broadcast.BroadcastStep
 import dev.sumin.skeleton.notification.broadcast.BroadcastStepRunner
 import dev.sumin.skeleton.notification.broadcast.BroadcastStore
 import dev.sumin.skeleton.notification.broadcast.Broadcasts
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch

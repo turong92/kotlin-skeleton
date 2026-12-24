@@ -15,6 +15,7 @@ import dev.sumin.skeleton.account.events.AccountEventType
 import dev.sumin.skeleton.account.token.TokenPurposes
 import dev.sumin.skeleton.account.token.TokenRow
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch

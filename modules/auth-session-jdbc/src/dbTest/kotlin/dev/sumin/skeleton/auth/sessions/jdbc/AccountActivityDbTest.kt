@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.dashboard.DashboardAmount
 import dev.sumin.skeleton.common.dashboard.DashboardCohortMember
 import dev.sumin.skeleton.common.dashboard.DashboardInterval
 import dev.sumin.skeleton.common.dashboard.DashboardRange
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId

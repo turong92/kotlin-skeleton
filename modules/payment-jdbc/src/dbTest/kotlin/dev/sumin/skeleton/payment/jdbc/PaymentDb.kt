@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.payment.jdbc
 
 import com.zaxxer.hikari.HikariDataSource
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors

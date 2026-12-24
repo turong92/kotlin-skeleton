@@ -4,6 +4,7 @@ import dev.sumin.skeleton.idempotency.IdempotencyRequest
 import dev.sumin.skeleton.idempotency.IdempotencyReservation
 import dev.sumin.skeleton.idempotency.IdempotencyStore
 import dev.sumin.skeleton.idempotency.StoredIdempotencyResponse
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CountDownLatch

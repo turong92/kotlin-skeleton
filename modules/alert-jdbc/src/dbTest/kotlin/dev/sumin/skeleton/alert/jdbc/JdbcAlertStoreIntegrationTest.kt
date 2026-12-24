@@ -6,6 +6,7 @@ import dev.sumin.skeleton.alert.AlertStore
 import dev.sumin.skeleton.alert.BuiltInAlertKind
 import dev.sumin.skeleton.alert.OwnerAlerts
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch

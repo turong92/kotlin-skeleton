@@ -2,6 +2,7 @@ package dev.sumin.skeleton.apikey.jdbc
 
 import dev.sumin.skeleton.apikey.ApiKey
 import dev.sumin.skeleton.apikey.ApiKeyStore
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CountDownLatch

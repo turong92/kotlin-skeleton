@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.jobqueue.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals

@@ -9,6 +9,7 @@ import dev.sumin.skeleton.board.RevisionTarget
 import dev.sumin.skeleton.board.jdbc.BoardDb.T0
 import dev.sumin.skeleton.board.RevisionSubmit
 import dev.sumin.skeleton.board.RevisionWrite
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

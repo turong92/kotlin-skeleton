@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.notification.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.account.jdbc
 
 import com.zaxxer.hikari.HikariDataSource
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import org.flywaydb.core.Flyway
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceTransactionManager

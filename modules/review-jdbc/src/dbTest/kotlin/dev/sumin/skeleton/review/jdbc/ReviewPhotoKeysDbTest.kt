@@ -2,6 +2,7 @@ package dev.sumin.skeleton.review.jdbc
 
 import dev.sumin.skeleton.common.author.AuthorDirectory
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.review.ReviewPolicy
 import dev.sumin.skeleton.review.ReviewProperties
 import dev.sumin.skeleton.review.ReviewReader

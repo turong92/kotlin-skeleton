@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.payment.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.sql.DatabaseMetaData
 import kotlin.test.BeforeTest
 import kotlin.test.Test

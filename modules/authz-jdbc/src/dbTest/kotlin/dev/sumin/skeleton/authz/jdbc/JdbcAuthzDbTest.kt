@@ -16,6 +16,7 @@ import dev.sumin.skeleton.common.authz.TokenOperatorAccess
 import dev.sumin.skeleton.common.authz.YmlRolePermissionSource
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

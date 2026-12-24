@@ -4,6 +4,7 @@ import dev.sumin.skeleton.board.NewComment
 import dev.sumin.skeleton.board.Revision
 import dev.sumin.skeleton.board.RevisionTarget
 import dev.sumin.skeleton.board.jdbc.BoardDb.T0
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

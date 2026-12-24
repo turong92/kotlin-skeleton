@@ -31,6 +31,7 @@ import dev.sumin.skeleton.payment.testing.MutableTime
 import dev.sumin.skeleton.payment.testing.RecordingOrderListener
 import dev.sumin.skeleton.payment.testing.RecordingReviewNotifier
 import dev.sumin.skeleton.payment.testing.ScriptedGateway
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.transaction.support.TransactionTemplate
 

@@ -2,6 +2,7 @@ package dev.sumin.skeleton.waitingroom.jdbc
 
 import com.zaxxer.hikari.HikariDataSource
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import dev.sumin.skeleton.waitingroom.NewWaitingRoom
 import dev.sumin.skeleton.waitingroom.WaitingRoom
 import dev.sumin.skeleton.waitingroom.WaitingRoomStore

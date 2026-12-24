@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.auth.mfa.jdbc
 
 import dev.sumin.skeleton.auth.mfa.MfaStore
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CountDownLatch

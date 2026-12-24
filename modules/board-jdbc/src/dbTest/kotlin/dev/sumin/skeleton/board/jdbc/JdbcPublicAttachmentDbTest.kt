@@ -16,6 +16,7 @@ import dev.sumin.skeleton.board.RevisionTarget
 import dev.sumin.skeleton.board.jdbc.BoardDb.T0
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.common.upload.PublicUploads
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test

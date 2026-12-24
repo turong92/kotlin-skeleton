@@ -8,6 +8,7 @@ import dev.sumin.skeleton.campaign.ReferralFlag
 import dev.sumin.skeleton.campaign.ReferralPosition
 import dev.sumin.skeleton.campaign.ReferralService
 import dev.sumin.skeleton.campaign.ReferralStatus
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch

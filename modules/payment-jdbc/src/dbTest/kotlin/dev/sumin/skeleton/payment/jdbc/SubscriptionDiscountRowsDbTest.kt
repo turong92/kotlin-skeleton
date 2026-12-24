@@ -5,6 +5,7 @@ import dev.sumin.skeleton.common.discount.DiscountStageType
 import dev.sumin.skeleton.payment.SubscriptionDiscount
 import dev.sumin.skeleton.payment.SubscriptionDiscountStatus
 import dev.sumin.skeleton.payment.testing.PaymentTestOrders
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

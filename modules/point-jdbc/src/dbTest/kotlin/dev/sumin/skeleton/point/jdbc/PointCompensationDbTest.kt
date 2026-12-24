@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.point.jdbc
 
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import dev.sumin.skeleton.point.PointCompensation
 import dev.sumin.skeleton.point.PointOperationKind
 import dev.sumin.skeleton.point.PointOperationStatus

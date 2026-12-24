@@ -310,6 +310,7 @@ for m in payment payment-jdbc payment-toss; do
 done
 check "dbTestModules 에 payment-jdbc 가 들어간다 (src/dbTest 가 있는 모듈 전부)" has_line '":modules:payment-jdbc"' "$PJ/build.gradle.kts"
 check "payment 의 testFixtures(저장소 계약 시험 · 가짜 결제사)가 새 패키지 이름으로 찍힌다 — payment-jdbc 시험이 쓴다" bash -c "test -f '$PJ/modules/payment/src/testFixtures/kotlin/com/acme/shop/payment/testing/PaymentLedgerStoreContract.kt' && grep -q 'testFixtures(project(\":modules:payment\"))' '$PJ/modules/payment-jdbc/build.gradle.kts'"
+check "DB 시험 도우미(db-postgresql 의 testFixtures)가 새 패키지 이름으로 찍히고 루트 build.gradle.kts 가 끼운다 — 모든 -jdbc 모듈의 시험이 쓴다" bash -c "grep -q '^package com.acme.shop.persistence.testing' '$PJ/modules/db-postgresql/src/testFixtures/kotlin/com/acme/shop/persistence/testing/DbTestcontainers.kt' && grep -q 'testFixtures(project(dialectModule))' '$PJ/build.gradle.kts'"
 check "payment-jdbc 의 마이그레이션(두 벤더 중 방언 모듈이 고른 쪽 포함)이 있고 잠금에 올라 있다" bash -c "test -f '$PJ'/modules/payment-jdbc/src/main/resources/db/migration/postgresql/V*__payment_ledger.sql && grep -q 'modules/payment-jdbc/src/main/resources/db/migration/postgresql/V.*__payment_ledger.sql' '$PJ/migrations.lock'"
 check "자동설정 이름이 새 패키지로 바뀌어도 payment 의 afterName 과 맞는다 (payment 쪽 문자열과 payment-jdbc 클래스가 같이 찍힌다)" bash -c "grep -q 'com.acme.shop.payment.jdbc.PaymentJdbcAutoConfiguration' '$PJ/modules/payment/src/main/kotlin/com/acme/shop/payment/PaymentLedgerAutoConfiguration.kt' && grep -q 'com.acme.shop.payment.jdbc.PaymentJdbcAutoConfiguration' '$PJ/modules/payment-jdbc/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports'"
 check "카탈로그에 payment-jdbc 항목이 남고 생성물이 맞다" bash -c "grep -q '\"path\": \"modules/payment-jdbc\"' '$PJ/capabilities.json' && cd '$PJ' && perl scripts/build-capabilities.pl --check"
@@ -336,7 +337,7 @@ check "토스 없는 결제 조합의 안내 문서에 토스 구역 밖 머리�
 check "토스 없는 결제 조합의 카탈로그 생성물이 맞다" bash -c "cd '$PS' && perl scripts/build-capabilities.pl --check"
 PM="$TMP/pm"
 expect_exit 0 "MySQL 로도 결제 장부 조합을 찍는다" stamp "$PM" --db mysql --modules payment,payment-jdbc,payment-toss
-check "MySQL 로 찍으면 mysqlTest 묶음만 남고(postgresTest 소스는 지워진다) MySQL 판 마이그레이션이 잠금에 올라 있다" bash -c "test -d '$PM/modules/payment-jdbc/src/mysqlTest' && test ! -d '$PM/modules/payment-jdbc/src/postgresTest' && grep -q 'modules/payment-jdbc/src/main/resources/db/migration/mysql/V.*__payment_ledger.sql' '$PM/migrations.lock'"
+check "MySQL 로 찍으면 mysqlTest 묶음과 그 도우미(db-mysql 의 testFixtures)만 남고 MySQL 판 마이그레이션이 잠금에 올라 있다" bash -c "grep -q '\"mysqlTest\" to' '$PM/build.gradle.kts' && ! grep -q '\"postgresTest\" to' '$PM/build.gradle.kts' && test -d '$PM/modules/db-mysql/src/testFixtures' && test ! -e '$PM/modules/db-postgresql' && grep -q 'modules/payment-jdbc/src/main/resources/db/migration/mysql/V.*__payment_ledger.sql' '$PM/migrations.lock'"
 
 echo "== 8d. --modules authz,authz-jdbc (운영자 역할 관리 — authz 는 저장소를 모르고 authz-jdbc 가 포트와 표를 가진다. account 에 기대지 않는다)"
 AZ="$TMP/az"

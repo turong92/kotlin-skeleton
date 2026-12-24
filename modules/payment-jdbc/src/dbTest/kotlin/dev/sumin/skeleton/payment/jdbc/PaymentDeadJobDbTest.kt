@@ -18,6 +18,7 @@ import dev.sumin.skeleton.payment.PaymentTaskRunner
 import dev.sumin.skeleton.payment.PaymentTaskTypes
 import dev.sumin.skeleton.payment.testing.ScriptedGateway.ConfirmScript
 import dev.sumin.skeleton.payment.testing.ScriptedGateway.RefundScript
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import kotlin.test.BeforeTest
 import kotlin.test.Test

@@ -14,7 +14,7 @@ MySQL 방언이다. 드라이버 · Flyway MySQL 지원 · `SqlDialect` · Data 
 | 교체 지점 | `JdbcCustomConversions` |
 | 마이그레이션 | 없음 |
 | 프론트 짝 | 없음 |
-| 테스트 | `modules/db-mysql/src/test` |
+| 테스트 | `modules/db-mysql/src/test` · 모든 `-jdbc` 모듈의 `mysqlTest` 가 쓰는 도우미 `modules/db-mysql/src/testFixtures` ([테스트](../testing.md)) |
 
 자세히: [스키마 관리](../schema-management.md)
 

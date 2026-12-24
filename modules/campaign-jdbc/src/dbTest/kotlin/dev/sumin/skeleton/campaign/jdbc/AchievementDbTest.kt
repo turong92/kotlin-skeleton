@@ -4,6 +4,7 @@ import dev.sumin.skeleton.campaign.CampaignInput
 import dev.sumin.skeleton.campaign.CampaignSignals
 import dev.sumin.skeleton.campaign.CampaignStore
 import dev.sumin.skeleton.campaign.Campaigns
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors

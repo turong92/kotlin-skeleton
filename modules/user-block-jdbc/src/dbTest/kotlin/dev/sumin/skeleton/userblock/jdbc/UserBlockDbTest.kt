@@ -9,6 +9,7 @@ import dev.sumin.skeleton.common.content.UserContent
 import dev.sumin.skeleton.common.content.UserContentSource
 import dev.sumin.skeleton.common.erasure.AccountErasureListener
 import dev.sumin.skeleton.common.erasure.ErasureRequest
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.userblock.BlockedAuthors
 import dev.sumin.skeleton.userblock.UserBlocks
 import java.util.UUID

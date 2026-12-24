@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.moderation.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.sql.Timestamp
 import java.time.Instant
 import kotlin.test.Test

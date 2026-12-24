@@ -29,6 +29,7 @@ import dev.sumin.skeleton.coupon.CouponStageInput
 import dev.sumin.skeleton.coupon.CouponStatus
 import dev.sumin.skeleton.coupon.CouponStore
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset

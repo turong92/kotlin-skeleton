@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.erasure.ErasureRequest
 import dev.sumin.skeleton.json.JacksonJsonCodec
 import dev.sumin.skeleton.notification.NotificationEvent
 import dev.sumin.skeleton.notification.NotificationInboxQuery
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals

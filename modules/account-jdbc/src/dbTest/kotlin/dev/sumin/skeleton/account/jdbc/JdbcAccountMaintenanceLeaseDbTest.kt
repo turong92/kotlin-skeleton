@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.account.jdbc
 
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch

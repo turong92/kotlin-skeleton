@@ -2,6 +2,7 @@ package dev.sumin.skeleton.storage.image.jdbc
 
 import dev.sumin.skeleton.common.upload.UploadImageState
 import dev.sumin.skeleton.common.upload.UploadImages
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.storage.*
 import dev.sumin.skeleton.storage.image.*
 import java.io.ByteArrayInputStream

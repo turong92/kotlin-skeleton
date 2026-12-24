@@ -11,6 +11,7 @@ import dev.sumin.skeleton.booking.NewBookingPool
 import dev.sumin.skeleton.booking.NewSeat
 import dev.sumin.skeleton.booking.SeatChange
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList

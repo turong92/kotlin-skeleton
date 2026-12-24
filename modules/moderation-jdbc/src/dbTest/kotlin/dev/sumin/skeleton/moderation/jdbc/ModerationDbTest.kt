@@ -8,6 +8,7 @@ import dev.sumin.skeleton.moderation.HiddenBy
 import dev.sumin.skeleton.moderation.Moderation
 import dev.sumin.skeleton.moderation.ModerationStatus
 import dev.sumin.skeleton.moderation.ModerationVisibility
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals

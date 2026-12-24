@@ -11,6 +11,7 @@ import dev.sumin.skeleton.payment.PaymentTaskPermanentException
 import dev.sumin.skeleton.payment.PaymentTaskRun
 import dev.sumin.skeleton.payment.PaymentTaskRunner
 import dev.sumin.skeleton.payment.testing.PaymentTestOrders
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.BeforeTest

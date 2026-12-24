@@ -16,3 +16,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+// 마이그레이션이 트리거를 만든다 — binlog 가 켜진 MySQL 에서는 이 변수나 SUPER 가 필요하다 (docs/modules/legal-jdbc.md). 시험 서버에 켜는 옵션 (docs/testing.md)
+tasks.withType<Test>().matching { it.name == "mysqlTest" }.configureEach {
+    systemProperty("skeleton.test.mysql-options", "--log-bin-trust-function-creators=1")
+}

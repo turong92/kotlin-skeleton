@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.screening.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.screening.Screening
 import dev.sumin.skeleton.screening.ScreeningStore
 import dev.sumin.skeleton.screening.ScreeningTerm

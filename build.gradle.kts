@@ -110,6 +110,7 @@ configure(subprojects.filter { it.path in dbTestModules }) {
             dependencies {
                 implementation(project())
                 implementation(project(dialectModule))
+                implementation(testFixtures(project(dialectModule)))   // DbTestcontainers · DbTestDatabase — 모든 모듈이 한 벌을 쓴다 (docs/testing.md)
                 implementation(containerArtifact)
             }
         }

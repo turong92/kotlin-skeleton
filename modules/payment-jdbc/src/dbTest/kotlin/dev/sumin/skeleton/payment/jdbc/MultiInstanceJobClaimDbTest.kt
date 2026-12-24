@@ -5,6 +5,7 @@ import dev.sumin.skeleton.jobqueue.jdbc.JobHandler
 import dev.sumin.skeleton.jobqueue.jdbc.JobQueueProperties
 import dev.sumin.skeleton.payment.PaymentTask
 import dev.sumin.skeleton.payment.PaymentTaskTypes
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger

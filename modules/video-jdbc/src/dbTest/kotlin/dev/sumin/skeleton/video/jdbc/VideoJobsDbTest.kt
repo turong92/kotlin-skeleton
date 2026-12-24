@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.video.jdbc
 
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import dev.sumin.skeleton.video.ExpiredFailure
 import dev.sumin.skeleton.video.LeaseEnd
 import dev.sumin.skeleton.video.NewVideo

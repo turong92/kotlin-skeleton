@@ -14,6 +14,7 @@ import dev.sumin.skeleton.badge.BadgeStore
 import dev.sumin.skeleton.common.erasure.ErasureRequest
 import dev.sumin.skeleton.common.reward.RewardGrantView
 import dev.sumin.skeleton.common.reward.RewardIssuer
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors

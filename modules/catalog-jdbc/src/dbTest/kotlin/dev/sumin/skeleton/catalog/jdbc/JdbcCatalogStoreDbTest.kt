@@ -12,6 +12,7 @@ import dev.sumin.skeleton.catalog.ProductInput
 import dev.sumin.skeleton.catalog.ProductPatch
 import dev.sumin.skeleton.catalog.ProductTextInput
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.persistence.testing.DbTestcontainers
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit

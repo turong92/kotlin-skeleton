@@ -54,6 +54,7 @@ import dev.sumin.skeleton.payment.testing.MutableTime
 import dev.sumin.skeleton.payment.testing.RecordingOrderListener
 import dev.sumin.skeleton.payment.testing.RecordingReviewNotifier
 import dev.sumin.skeleton.payment.testing.ScriptedGateway
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
