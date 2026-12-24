@@ -115,6 +115,27 @@ class BoardAutoConfigurationTest {
         }
     }
 
+    /** 인스턴스 0대 배포에는 1분마다 도는 타이머가 없다 — 요청 뒤에 못 맞춘 사진(공개로 남은 것)을 깨우기가 치워야 한다 */
+    @Test
+    fun `the wake hook works through the public attachment queue and tries the full pass`() {
+        val calls = mutableListOf<String>()
+        fun <T> fake(type: Class<T>, answer: (String) -> Any?): T =
+            type.cast(java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(type)) { _, method, _ -> answer(method.name) })
+        val repository = fake(BoardPublicAttachmentRepository::class.java) { name ->
+            calls += name
+            if (name == "tryStartRun") false else emptyList<Any>()
+        }
+        val uploads = fake(dev.sumin.skeleton.common.upload.PublicUploads::class.java) { name -> if (name == "enabled") true else null }
+        runner.withUserConfiguration(FakeRepositories::class.java)
+            .withBean(BoardPublicAttachmentRepository::class.java, { repository })
+            .withBean(dev.sumin.skeleton.common.upload.PublicUploads::class.java, { uploads })
+            .run { ctx ->
+                val task = ctx.getBeansOfType(dev.sumin.skeleton.common.wake.OnRequestTask::class.java).values.single { it.name == "board-public-attachments" }
+                task.run()
+                assertEquals(listOf("claimQueued", "claimPurges", "tryStartRun"), calls)
+            }
+    }
+
     @Test
     fun `seed boards are created at startup`() {
         runner.withUserConfiguration(FakeRepositories::class.java)

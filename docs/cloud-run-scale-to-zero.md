@@ -51,7 +51,7 @@ skeleton:
 
 환경변수로는 `<PREFIX>_JOB_QUEUE_MODE=on-request` · `<PREFIX>_JOB_QUEUE_WAKE_SECRET=…` (배포 선언의 `secrets:` 에 이름을 적는다). **`mode` · `wake.secret` 은 실행 때 읽는다** — 깨우기 주소는 모드와 상관없이 이미지에 들어 있고(폴링 모드에서는 404), 같은 네이티브 이미지를 환경변수로 폴링 ↔ 요청 구동으로 바꿀 수 있다. (일반 `@ConditionalOnProperty` 와 달리 AOT 에 굳지 않게 만들었다 — [native-image](native-image.md#켜기끄기는-빌드-때-굳는다-aot).) 환경변수의 `ON_REQUEST` · 설정의 `on-request` 둘 다 받는다.
 
-깨우기 한 번이 하는 일: ① 주기 작업을 깨운다 — `OnRequestTask` 빈(계정 삭제 정리 `account-purge` · 세션 정리 `auth-session-purge`)을 한 번씩 부른다(큐에 넣거나 한 묶음 지운다) ② 밀린 일감을 판마다 한 묶음씩(`batch-size`) 처리하고, 처리한 것이 있고 시간이 남았으면 다음 판 — 비면 끝낸다.
+깨우기 한 번이 하는 일: ① 주기 작업을 깨운다 — `OnRequestTask` 빈(계정 삭제 정리 `account-purge` · 세션 정리 `auth-session-purge` · 게시판 사진 공개 영역 `board-public-attachments` 등)을 한 번씩 부른다(큐에 넣거나 한 묶음 지운다) ② 밀린 일감을 판마다 한 묶음씩(`batch-size`) 처리하고, 처리한 것이 있고 시간이 남았으면 다음 판 — 비면 끝낸다.
 프로젝트 N개 모드([multi-project](multi-project.md))면 판마다 프로젝트를 모두 돈다. 응답은 `{ tasks:[{name,ok}], processed, rounds, timedOut, elapsedMillis }`. `timedOut:true` 면 한도로 멈춘 것이다(남은 일감은 다음 호출이 이어받는다).
 
 - **인증**: 공유 비밀값 헤더(상수 시간 비교). 틀리거나 없으면 401, 서버에 비밀값이 비어 있으면 404 이고 어느 쪽도 일감에 손대지 않는다. **보호 환경(stage · prod)에서 비밀값이 없거나 약하면(24자 미만 · 서로 다른 글자 8개 미만) 기동 실패**한다.
@@ -61,6 +61,7 @@ skeleton:
 - **재시도 대기 중인 일감**(백오프)은 때가 안 되면 집지 않는다 — 다음 호출이 그때 집는다. 그래서 스케줄 간격이 곧 **일감 지연의 상한**이다.
 - 핸들러는 지금처럼 **멱등**이어야 한다(깨우기가 겹쳐 불려도 `SKIP LOCKED` 가 나눠 주지만, 시간 한도로 끊긴 호출 · 인스턴스 종료 뒤 재시도가 있다).
 - 새 주기 작업을 더하려면 `OnRequestTask` 빈을 등록한다 (`dev.sumin.skeleton.common.wake`). 이미 큐로 도는 작업은 필요 없다.
+- **게시판 사진을 공개 영역에 둔다면**(`skeleton.storage.web.public.enabled`) 깨우는 간격이 「가린 글의 사진이 공개로 남는 시간」의 상한이다. 신고로 가린 글의 사진은 응답 뒤에 지우는데, 그때 CPU 가 없어 끊기면 다음 깨우기가 큐를 보고 지운다. 하루 한 번은 같은 깨우기 안에서 전체 대조도 돈다 — 사진이 많으면 그 한 번이 길다.
 
 ### Cloud Scheduler 설정 예
 

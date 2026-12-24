@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 글쓴이 · 글 주인의 상태 변경이 그 사이 내려진 가리기 · 삭제를 덮지 못한다. **자기 저장소를 쓰는 앱**: `PostChange.unlessModerated` 면 HIDDEN · DELETED 인 글에 쓰지 않고 null, `setStatus(…, ModeratedBy.OWNER)` 는 `postOwnerMayModerate` 가 아니면 null 을 준다.
 - 신고 · 차단 대상 id 는 응답에 나간 표기 그대로만 받는다(`"012"` · `"+12"` 는 404).
 - 바깥 트랜잭션 안에서 쓴 글 · 댓글(신고 처리가 가린 것 포함)의 공개 첨부 정리는 커밋 뒤 요청 스레드 밖에서 돈다 — 저장소를 기다리는 동안 DB 연결을 붙잡지 않는다. 끊기면 매분 도는 큐가 맞춘다.
+- 요청 구동 배포(인스턴스 0대)의 깨우기가 공개 첨부 큐를 맞춘다(`OnRequestTask` `board-public-attachments`) — 전에는 타이머가 없으면 끊긴 정리가 이어지지 않아 가린 글의 사진이 공개로 남았다. 글을 가리다 끊기면 댓글 사진까지 다시 맞춘다(전에는 하루 한 번의 전체 대조까지 남았다).
 
 ### moderation — 사용자 신고 경로 (2026-12-25)
 

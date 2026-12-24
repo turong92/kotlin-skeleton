@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 1. 이벤트([reconcile]) - 커밋 뒤 곧바로(부른 쪽의 트랜잭션 안에서 썼으면 요청 스레드 밖에서 - [afterWrite]). 실패하면 항목을 큐에 적는다(쓰기가 같은 트랜잭션에서 이미 적어 둔 줄이 남는다).
  * 2. 매 [TICK] [processQueue] - 큐에 적힌 항목만 다시 맞춘다 (바뀐 것만 본다 - 전체를 훑지 않는다). 계속 실패하면 시도 횟수를 세어 간격을 늘리고(지수, 최대 1시간)
  *    [alertAfterAttempts] 회부터 [BoardPublicSyncAlerts] 로 알린다. 객체 삭제(공개 쪽 보장)는 이와 상관없이 먼저 끝난다.
+ *    타이머가 돌지 않는 요청 구동 배포에서는 깨우기가 같은 일을 부른다(`boardPublicAttachmentTask`) - 간격은 깨우는 간격이다.
  * 3. 드문 [fullPass] (기본 하루 한 번, 한 인스턴스만) - 공개 조건에서 빠진 줄 · 모자란 복사 · **줄이 가리키지 않는 공개 객체**를 맞춘다.
  *    복사 · 지우기가 겹치거나 시간 초과로 줄과 객체가 어긋난 것을 잡는 그물이다.
  * 복사 전에 「복사했을 수 있다」를 먼저 적고, 복사 뒤 공개 조건을 **다시 읽어** 그 사이 빠졌으면 곧바로 지운다.

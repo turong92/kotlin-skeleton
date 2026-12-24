@@ -12,6 +12,8 @@ import dev.sumin.skeleton.common.upload.PrivateUploadAccess
 import dev.sumin.skeleton.common.upload.PublicUploads
 import dev.sumin.skeleton.common.upload.UploadImages
 import dev.sumin.skeleton.common.upload.UploadKeyHolder
+import dev.sumin.skeleton.common.wake.OnRequestTask
+import dev.sumin.skeleton.common.wake.SimpleOnRequestTask
 import java.time.Duration
 import java.time.Instant
 import org.slf4j.LoggerFactory
@@ -178,7 +180,8 @@ class BoardAutoConfiguration {
 
     /**
      * 1분마다 실패한 항목만 다시 맞추고(표에 적힌 것 - 전체를 훑지 않는다), 한 시간마다 전체 대조를 시도한다(마지막 실행이 `full-pass-interval`(기본 하루)보다 오래됐을 때 DB 의 원자적
-     * 비교-교체로 **한 인스턴스만** 돈다). `scheduler` 모듈의 `skeletonTaskScheduler` 가 있어야 돈다(없으면 이벤트로만 맞춘다). 단일 실행 장치는 scheduler 모듈의 락 매니저가 아니라 DB 한 줄이다.
+     * 비교-교체로 **한 인스턴스만** 돈다). `scheduler` 모듈의 `skeletonTaskScheduler` 가 있어야 돈다(없으면 이벤트와 깨우기([boardPublicAttachmentTask])로만 맞춘다).
+     * 단일 실행 장치는 scheduler 모듈의 락 매니저가 아니라 DB 한 줄이다.
      */
     @Bean
     @ConditionalOnBean(BoardPublicAttachments::class)
@@ -192,7 +195,7 @@ class BoardAutoConfiguration {
         val scheduler = schedulers.getIfAvailable()
         if (publicUploads.getIfAvailable() != null) {
             if (scheduler == null) {
-                log.warn("storage public uploads are on but there is no skeletonTaskScheduler bean (add the scheduler module) - public copies are only kept in step by board events")
+                log.warn("storage public uploads are on but there is no skeletonTaskScheduler bean (add the scheduler module) - public copies are only kept in step by board events and by the wake call of the request-driven mode")
             } else {
                 scheduler.scheduleWithFixedDelay(
                     { try { attachments.processQueue() } catch (e: Exception) { log.warn("board public attachment queue failed: {}", e.toString()) } },
@@ -207,6 +210,19 @@ class BoardAutoConfiguration {
             }
         }
     }
+
+    /**
+     * 요청 구동 모드(인스턴스 0대 배포)의 깨우기가 부른다 — 거기서는 위의 타이머가 돌지 않고, 응답 뒤로 미룬 맞추기도 CPU 가 없어 끊길 수 있다.
+     * 전체 대조도 부르지만 `full-pass-interval`(기본 하루)이 지났을 때만 돈다 — 보통의 깨우기에는 작은 쿼리 몇 개뿐이다. 공개 영역이 꺼져 있으면 아무것도 하지 않는다.
+     */
+    @Bean
+    @ConditionalOnBean(BoardPublicAttachments::class)
+    @ConditionalOnMissingBean(name = ["boardPublicAttachmentTask"])
+    fun boardPublicAttachmentTask(attachments: BoardPublicAttachments): OnRequestTask =
+        SimpleOnRequestTask("board-public-attachments") {
+            attachments.processQueue()
+            attachments.fullPass()
+        }
 
     @Bean
     @ConditionalOnMissingBean
