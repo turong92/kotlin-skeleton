@@ -1,0 +1,186 @@
+package dev.sumin.skeleton.ai
+
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import org.assertj.core.api.Assertions.assertThat
+import org.slf4j.LoggerFactory
+import org.springframework.boot.autoconfigure.AutoConfigurations
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import tools.jackson.module.kotlin.jacksonObjectMapper
+
+class AiClientTest {
+    private val runner = ApplicationContextRunner().withConfiguration(AutoConfigurations.of(AiAutoConfiguration::class.java))
+
+    private val request = AiRequest(
+        purpose = "inquiry-reply",
+        system = "지시문-비밀",
+        parts = listOf(AiPart.Text("손님-글"), AiPart.Image("image/png", byteArrayOf(1, 2, 3))),
+        schema = mapOf("type" to "object"),
+        maxOutputTokens = 100,
+    )
+
+    private class FakeProvider(
+        override val id: String,
+        override val configured: Boolean = true,
+        private val result: () -> AiResult,
+    ) : AiProvider {
+        var calls = 0
+        override fun answer(request: AiRequest): AiResult {
+            calls++
+            return result()
+        }
+    }
+
+    private fun success(model: String) =
+        AiResult.Success(jacksonObjectMapper().createObjectNode().put("a", "답-비밀"), model, AiTokens(11, 7))
+
+    private fun ApplicationContextRunner.with(vararg providers: FakeProvider) =
+        providers.fold(this) { r, p -> r.withBean(p.id, AiProvider::class.java, { p }) }
+
+    private fun assertDisabled(result: AiResult) {
+        val failure = assertIs<AiResult.Failure>(result)
+        assertEquals(AiFailureKind.DISABLED, failure.kind)
+        assertFalse(failure.retryable)
+    }
+
+    @Test
+    fun `without an adapter the app starts and every call answers disabled`() {
+        runner.run { context ->
+            assertThat(context).hasNotFailed()
+            val client = context.getBean(AiClient::class.java)
+            assertFalse(client.available)
+            assertDisabled(client.answer(request))
+        }
+    }
+
+    @Test
+    fun `the only adapter is used without choosing it`() {
+        val gemini = FakeProvider("gemini") { success("g-1") }
+        runner.with(gemini).run { context ->
+            val client = context.getBean(AiClient::class.java)
+            assertTrue(client.available)
+            assertEquals("g-1", assertIs<AiResult.Success>(client.answer(request)).model)
+        }
+    }
+
+    @Test
+    fun `with two adapters the setting chooses - the other one is never called`() {
+        val gemini = FakeProvider("gemini") { success("g-1") }
+        val anthropic = FakeProvider("anthropic") { success("c-1") }
+        runner.with(gemini, anthropic).withPropertyValues("skeleton.ai.provider=anthropic").run { context ->
+            assertEquals("c-1", assertIs<AiResult.Success>(context.getBean(AiClient::class.java).answer(request)).model)
+            assertEquals(0, gemini.calls)
+        }
+    }
+
+    @Test
+    fun `with two adapters and no choice nothing is sent anywhere`() {
+        val gemini = FakeProvider("gemini") { success("g-1") }
+        val anthropic = FakeProvider("anthropic") { success("c-1") }
+        runner.with(gemini, anthropic).run { context ->
+            assertThat(context).hasNotFailed()
+            assertDisabled(context.getBean(AiClient::class.java).answer(request))
+            assertEquals(0, gemini.calls + anthropic.calls)
+        }
+    }
+
+    @Test
+    fun `the chosen adapter without a key is disabled - it does not fall over to the other company`() {
+        val gemini = FakeProvider("gemini", configured = false) { success("g-1") }
+        val anthropic = FakeProvider("anthropic") { success("c-1") }
+        runner.with(gemini, anthropic).withPropertyValues("skeleton.ai.provider=gemini").run { context ->
+            assertDisabled(context.getBean(AiClient::class.java).answer(request))
+            assertEquals(0, gemini.calls + anthropic.calls)
+        }
+    }
+
+    @Test
+    fun `choosing an adapter that is not there stops the start and names what is there`() {
+        runner.with(FakeProvider("gemini") { success("g-1") }).withPropertyValues("skeleton.ai.provider=gemni").run { context ->
+            assertThat(context).hasFailed()
+            assertThat(context.startupFailure).rootCause().hasMessageContaining("skeleton.ai.provider").hasMessageContaining("gemini")
+        }
+    }
+
+    @Test
+    fun `the hook hears successes and failures with tokens but not disabled calls`() {
+        val calls = mutableListOf<AiCall>()
+        val failure = AiResult.Failure(AiFailureKind.TRUNCATED, model = "g-1", tokens = AiTokens(5, 100))
+        val results = ArrayDeque(listOf(success("g-1"), failure))
+        val listener = AiUsageListener { calls += it }
+        runner.with(FakeProvider("gemini") { results.removeFirst() }).withBean(AiUsageListener::class.java, { listener }).run { context ->
+            val client = context.getBean(AiClient::class.java)
+            client.answer(request)
+            client.answer(request)
+        }
+        assertEquals(listOf("inquiry-reply", "inquiry-reply"), calls.map { it.purpose })
+        assertEquals(listOf("gemini", "gemini"), calls.map { it.provider })
+        assertEquals(listOf(null, AiFailureKind.TRUNCATED), calls.map { it.failure })
+        assertEquals(listOf(AiTokens(11, 7), AiTokens(5, 100)), calls.map { it.tokens })
+
+        calls.clear()
+        runner.withBean(AiUsageListener::class.java, { listener }).run { it.getBean(AiClient::class.java).answer(request) }
+        assertEquals(emptyList(), calls)
+    }
+
+    @Test
+    fun `a throwing hook does not lose the answer and the next hook still hears it`() {
+        var heard = 0
+        val logs = capturingLogs {
+            runner.with(FakeProvider("gemini") { success("g-1") })
+                .withBean("bad", AiUsageListener::class.java, { AiUsageListener { error("훅-속사정") } })
+                .withBean("good", AiUsageListener::class.java, { AiUsageListener { heard++ } })
+                .run { context -> assertIs<AiResult.Success>(context.getBean(AiClient::class.java).answer(request)) }
+        }
+        assertEquals(1, heard)
+        assertTrue(logs.any { it.contains("IllegalStateException") }, logs.toString())
+        assertTrue(logs.none { it.contains("훅-속사정") }, logs.toString())
+    }
+
+    @Test
+    fun `an adapter that throws becomes a named failure and its message is not logged`() {
+        val logs = capturingLogs {
+            runner.with(FakeProvider("gemini") { error("손님-글 을 처리하다 깨짐") }).run { context ->
+                val failure = assertIs<AiResult.Failure>(context.getBean(AiClient::class.java).answer(request))
+                assertEquals(AiFailureKind.INTERNAL, failure.kind)
+            }
+        }
+        assertTrue(logs.none { it.contains("손님-글") }, logs.toString())
+    }
+
+    @Test
+    fun `printing a request or an answer shows sizes - not the words`() {
+        val printed = "$request ${request.parts} ${success("g-1")}"
+        for (secret in listOf("지시문-비밀", "손님-글", "답-비밀")) assertFalse(printed.contains(secret), printed)
+        assertTrue(printed.contains("inquiry-reply"), printed)
+    }
+
+    @Test
+    fun `only failures that may pass next time are retryable`() {
+        fun http(status: Int) = AiResult.Failure(AiFailureKind.HTTP_STATUS, status = status).retryable
+        assertEquals(listOf(true, true, true, true), listOf(408, 429, 500, 529).map(::http))
+        assertEquals(listOf(false, false, false, false), listOf(400, 401, 403, 404).map(::http))
+        val retryable = AiFailureKind.entries.filter { AiResult.Failure(it).retryable }
+        assertEquals(listOf(AiFailureKind.TIMEOUT, AiFailureKind.NETWORK, AiFailureKind.BAD_SHAPE), retryable)
+        assertNull(AiResult.Failure(AiFailureKind.TIMEOUT).status)
+    }
+
+    private fun capturingLogs(block: () -> Unit): List<String> {
+        val root = LoggerFactory.getLogger("dev.sumin.skeleton.ai") as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        root.addAppender(appender)
+        try {
+            block()
+        } finally {
+            root.detachAppender(appender)
+        }
+        return appender.list.map { "${it.formattedMessage} ${it.throwableProxy?.message.orEmpty()}" }
+    }
+}
