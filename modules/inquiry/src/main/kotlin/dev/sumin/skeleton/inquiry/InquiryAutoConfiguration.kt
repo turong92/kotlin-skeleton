@@ -33,6 +33,9 @@ import org.springframework.context.annotation.Bean
  *     retention:          # 비워 두면 지우지 않는다. 예: 365d - 처리 완료 뒤 이만큼 지난 문의를 매일 지운다(0 이하면 기동 실패)
  *     admin:
  *       enabled: false    # true 면 운영자 경로(목록 · 처리 표시) - 권한 inquiry.read · inquiry.handle
+ *     reply-mail:
+ *       enabled: false    # true 면 운영자가 답할 때 문의한 사람에게 메일(notification-mail · job-queue-jdbc 가 있을 때만)
+ *       default-locale: en
  * ```
  */
 @ConfigurationProperties("skeleton.inquiry")
@@ -44,6 +47,7 @@ data class InquiryProperties(
     val admin: Admin = Admin(),
     /** 처리 완료(DONE) 문의를 처리 시각부터 이만큼 보관한 뒤 매일 지운다. **기본 null = 지우지 않는다**(앱이 켠다). 켰는데 0 이하면 기동 실패 */
     val retention: Duration? = null,
+    val replyMail: ReplyMail = ReplyMail(),
 ) {
     init {
         require(perClient >= 1 && perAccount >= 1) { "skeleton.inquiry.per-client / per-account must be at least 1" }
@@ -55,13 +59,24 @@ data class InquiryProperties(
         /** 운영자 경로 `GET /api/v1/admin/inquiries` · `PUT …/{id}/status` - 모듈 기본은 꺼짐(404) */
         val enabled: Boolean = false,
     )
+
+    data class ReplyMail(
+        /** 운영자가 답하면 답장 이메일로 보낸다 — `notification-mail` · `job-queue-jdbc` 가 있을 때만 선다([dev.sumin.skeleton.inquiry.mail.InquiryReplyMailAutoConfiguration]) */
+        val enabled: Boolean = false,
+        /** 문의의 언어가 ko · en 이 아닐 때의 문구 */
+        val defaultLocale: String = "en",
+    )
 }
 
-/** 계정이 지워질 때 문의의 계정 연결만 끊는다 — 본문 · 답장 이메일은 남는다. 멱등 */
-class InquiryErasureListener(private val repository: InquiryRepository) : AccountErasureListener {
+/**
+ * 계정이 지워질 때 문의의 계정 연결만 끊는다 — 본문 · 답장 이메일은 남는다. 멱등.
+ * [forgetReplyEmail] 이면 답장 이메일도 비운다(답장 메일을 켠 앱 — 탈퇴한 사람에게 보내지 않게). 연결을 끊기 **전에** 비워야 그 계정의 문의를 찾을 수 있다.
+ */
+class InquiryErasureListener(private val repository: InquiryRepository, private val forgetReplyEmail: Boolean = false) : AccountErasureListener {
     override val name: String = "inquiry"
 
     override fun erase(request: ErasureRequest) {
+        if (forgetReplyEmail) repository.forgetReplyEmail(request.accountId)
         repository.detachAccount(request.accountId)
     }
 }

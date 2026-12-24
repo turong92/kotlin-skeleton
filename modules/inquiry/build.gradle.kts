@@ -5,6 +5,9 @@ dependencies {
     // spring-security-core: 호출자(Authentication) — 없으면 엔드포인트를 등록하지 않는다
     compileOnly(project(":modules:captcha-turnstile"))
     compileOnly(project(":modules:alert"))
+    // notification-mail · job-queue-jdbc: 답장 메일 (InquiryReplyMailAutoConfiguration 이 켰고 MailSender · JobQueue 빈이 다 있을 때만 잇는다)
+    compileOnly(project(":modules:notification-mail"))
+    compileOnly(project(":modules:job-queue-jdbc"))
     // scheduler: 보관 기한 지난 문의 지우기의 @SkeletonScheduled 표시만 쓴다 — 없으면 표시가 무시되고 요청 구동 모드(OnRequestTask)가 부른다
     compileOnly(project(":modules:scheduler"))
     compileOnly("org.springframework.security:spring-security-core")
@@ -22,6 +25,8 @@ dependencies {
     // 시험용 — compileOnly 와 같은 모듈 (board 와 같다). 일반 test 는 선택 통합을 얹고, noOptionalTest 가 없는 쪽을 증명한다
     testImplementation(project(":modules:captcha-turnstile"))
     testImplementation(project(":modules:alert"))
+    testImplementation(project(":modules:notification-mail"))
+    testImplementation(project(":modules:job-queue-jdbc"))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.security:spring-security-core")
     testImplementation("tools.jackson.module:jackson-module-kotlin")

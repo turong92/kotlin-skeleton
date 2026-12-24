@@ -123,6 +123,17 @@ class InquiryRepositoryDbTest {
     }
 
     @Test
+    fun `forgetting the reply address clears only that account's rows and keeps the text`() {
+        val acc = "acc_forget_${System.nanoTime()}"
+        val mine = repository.create(new("주소 비우기 시험 문의입니다", acc))
+        val other = repository.create(new("다른 사람의 문의입니다", "$acc-other"))
+        assertEquals(1, repository.forgetReplyEmail(acc))
+        assertEquals(0, repository.forgetReplyEmail(acc))
+        assertEquals(mine.copy(replyEmail = null), repository.find(mine.id))
+        assertEquals("a@b.co", repository.find(other.id)!!.replyEmail)
+    }
+
+    @Test
     fun `detaching an account keeps the row and is idempotent`() {
         val acc = "acc_detach_${System.nanoTime()}"
         val saved = repository.create(new("계정 끊기 시험 문의입니다", acc))

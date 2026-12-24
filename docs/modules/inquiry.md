@@ -28,6 +28,9 @@
 
 권한은 기본 역할이 없어 전권(`ADMIN`)만 가진다 — 역할 관리에서 나눠 준다. 처리 표시는 `OperatorAuditLog` 에 `inquiry.status.changed`(대상 = 문의 번호, 상태만), 답은 `inquiry.replied`(본문 없음)를 남긴다.
 **답이 문의한 사람에게 가는 길**은 앱이 정한다 — `InquiryReplyListener`(여럿 가능)를 빈으로 두면 답을 저장한 뒤 불린다(메일 · 알림함). **던지면 답 쓰기가 실패해 그대로 올라간다** — `InquiryAdminService.reply`(저장 · 상태 변경 · 리스너)는 `TransactionOperations` 빈이 있으면 한 트랜잭션이고(없으면 트랜잭션 없이 돈다), 운영자 경로는 감사 기록(`inquiry.replied`)까지 한 트랜잭션으로 묶는다. 그래서 리스너나 감사가 던지면 답까지 되돌아가 운영자가 다시 보낼 수 있다(리스너가 없으면 답은 기록만 된다). 저장소 포트에 `reply(id, reply)` 가 늘었다(직접 구현한 `InquiryRepository` 는 이 메서드를 더한다 — 이미 답이 있으면 null).
+**답장 메일** `skeleton.inquiry.reply-mail.enabled=true`(기본 꺼짐) — `notification-mail`(켠 상태)과 `job-queue-jdbc` 가 있으면 답을 문의한 사람의 답장 이메일로 보낸다(`InquiryReplyMailAutoConfiguration`). 하나라도 없으면 통째로 빠져 답은 저장만 된다(기동은 된다 — 켠 뒤 한 통 보내 확인한다).
+답 저장과 같은 트랜잭션에서 작업 `inquiry-reply-mail` 을 넣는다: 답이 되돌아가면 나가지 않고, 답이 남으면 서버가 죽어도 나중에 나간다(실패는 작업 큐가 다시 시도한다). 같은 트랜잭션이 되려면 저장소가 `inquiry-jdbc` 여야 한다. 작업에는 문의 번호만 싣고 보낼 때 다시 읽으므로, 보관 기한으로 지워졌거나 탈퇴해 답장 주소가 비워진 문의는 보내지 않는다. 멱등 키는 문의 번호 + 답 시각이다 — 메일 서버가 받은 직후 완료를 적기 전에 죽으면 한 번 더 나갈 수 있고, 그때 `Message-ID` 가 같다.
+켠 앱에서는 **탈퇴 때 답장 이메일도 비운다**(`InquiryErasureListener(forgetReplyEmail = true)`; 끈 앱은 전처럼 남긴다. 켜기 전에 이미 탈퇴한 계정의 문의는 연결이 끊겨 있어 가려낼 수 없다). 문구는 ko · en 내장이고(문의의 `lang`, 그 밖은 `default-locale`) `InquiryReplyMails` 빈으로 바꾼다 — html 은 값을 이스케이프하고, 제목에 사용자 글을 넣지 않는다. 이미 `InquiryReplyListener` 로 메일을 보내던 앱은 켜면 두 통이 나가니 하나만 둔다. 저장소 포트에 `forgetReplyEmail(accountId)` 가 늘었다(직접 구현한 `InquiryRepository` 는 이 메서드를 더한다).
 **읽기 포트** `InquiryAdminReader`(`page(InquiryFilter(status, kind, replied), page, size)` · `get(id)`) — 다른 프로세스(통합 어드민)가 앱 DB 를 **직접 읽을** 때 쓰는 select 전용 포트다. `inquiry-read` 가 JDBC 구현을 자동으로 등록한다(`@ConditionalOnMissingBean`). 최신순, `size` 최대 200, 거름 조건에 맞는 전체 수를 같이 준다. 쓰기(답 · 처리 표시)는 읽기 포트가 아니라 앱 api(위 경로)를 거친다.
 이 모듈이 주는 운영 쪽은 목록 · 처리 표시 · 답까지다 — 운영 화면은 앱이 만든다(`InquiryAdminService` 빈을 써도 된다).
 
@@ -35,15 +38,15 @@
 |---|---|
 | 의존성 한 줄 | `implementation(project(":modules:inquiry"))` |
 | 함께 오는 모듈 | `inquiry-read`, `platform` |
-| 컴파일 전용 | `alert`, `captcha-turnstile`, `scheduler` |
+| 컴파일 전용 | `alert`, `captcha-turnstile`, `job-queue-jdbc`, `notification-mail`, `scheduler` |
 | 설정 접두사 | `skeleton.inquiry` — [docs/config/modules/inquiry.yml](../config/modules/inquiry.yml) |
 | 기본 동작 | 켜짐. 저장은 인메모리, 사람 확인은 항상 통과, 서블릿 앱이면 `POST /api/v1/inquiries` 도 켜진다. 운영자 경로는 꺼짐(404). |
 | 부팅에 필요한 것 | `TimeProvider` 빈(platform). 운영에는 `inquiry-jdbc`(저장)와 사람 확인이 필요하다. |
-| 교체 지점 | `InquiryRepository`, `InquiryHumanCheck`(사람 확인), `InquiryListener`(접수 뒤 — 여럿 가능), `InquiryReplyListener`(답 뒤 — 여럿 가능), `InquiryAdminReader`, `InquiryController`, `InquiryAdminController`, `inquiryPermissionDeclaration`, `inquiryOwnerAlert` |
+| 교체 지점 | `InquiryRepository`, `InquiryHumanCheck`(사람 확인), `InquiryListener`(접수 뒤 — 여럿 가능), `InquiryReplyListener`(답 뒤 — 여럿 가능), `InquiryAdminReader`, `InquiryController`, `InquiryAdminController`, `inquiryPermissionDeclaration`, `inquiryOwnerAlert`, `InquiryReplyMails`(답장 메일 문구), `inquiryReplyMailListener`, `inquiryReplyMailJobHandler`, `inquiryErasureListener` |
 | 마이그레이션 | 없음 (`inquiry-jdbc` 가 가진다) |
 | 프론트 짝 | `@skeleton/inquiry` |
 | 테스트 | `modules/inquiry/src/test` |
 
-계정이 지워질 때 문의의 계정 연결만 끊는 고리(`InquiryErasureListener` — 본문 · 답장 이메일은 남는다)가 함께 등록된다(`AccountErasureListener`). 본문에 개인정보가 들어올 수 있으니 보관 기간은 앱이 정한다(이 모듈은 지우지 않는다).
+계정이 지워질 때 문의의 계정 연결만 끊는 고리(`InquiryErasureListener` — 본문 · 답장 이메일은 남는다. 답장 메일을 켜면 답장 이메일은 비운다)가 함께 등록된다(`AccountErasureListener`). 본문에 개인정보가 들어올 수 있으니 보관 기간은 앱이 정한다(이 모듈은 지우지 않는다).
 
 [모듈 색인](README.md) · [최소 구성 가이드](../minimal-composition.md)

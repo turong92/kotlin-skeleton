@@ -66,6 +66,9 @@ class JdbcInquiryRepository(
     override fun detachAccount(accountId: String): Int =
         jdbc.update("update inquiries set account_id = null where account_id = :a", mapOf("a" to accountId))
 
+    override fun forgetReplyEmail(accountId: String): Int =
+        jdbc.update("update inquiries set reply_email = null where account_id = :a and reply_email is not null", mapOf("a" to accountId))
+
     override fun deleteHandledBefore(cutoff: Instant): Int =
         jdbc.update(
             "delete from inquiries where status = :done and handled_at < :cutoff",

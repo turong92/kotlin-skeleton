@@ -46,6 +46,9 @@ interface InquiryRepository {
     /** 계정 연결만 끊는다(본문 · 이메일은 남는다). 멱등 */
     fun detachAccount(accountId: String): Int
 
+    /** 그 계정이 보낸 문의의 답장 이메일을 비운다(본문은 남는다) — 연결을 끊기([detachAccount]) 전에 부른다. 멱등 */
+    fun forgetReplyEmail(accountId: String): Int
+
     /** 처리 완료(DONE)이고 처리 시각이 [cutoff] 보다 이른 문의를 지우고 건수를 돌려준다. 미처리(NEW)는 건드리지 않는다. 멱등 */
     fun deleteHandledBefore(cutoff: Instant): Int
 }

@@ -45,4 +45,10 @@ class InMemoryInquiryRepository : InquiryRepository {
         rows.replaceAll { _, row -> if (row.accountId == accountId) row.copy(accountId = null).also { count++ } else row }
         return count
     }
+
+    override fun forgetReplyEmail(accountId: String): Int {
+        var count = 0
+        rows.replaceAll { _, row -> if (row.accountId == accountId && row.replyEmail != null) row.copy(replyEmail = null).also { count++ } else row }
+        return count
+    }
 }

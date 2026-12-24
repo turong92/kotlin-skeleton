@@ -1183,7 +1183,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 - 짝 프런트(react-skeleton): 항목 `inquiry` · 패키지 `@skeleton/inquiry` · 조각 `--packages inquiry`
 - 쓰지 않는 경우:
   - 저장소 없이 두면 메모리에 남아 다시 켜면 사라진다 — inquiry-jdbc 를 같이 고른다
-  - 답장 메일을 보내지 않는다 — 운영자가 목록에서 답장 이메일을 보고 직접 보낸다
+  - 답장 메일은 기본으로 나가지 않는다 — `skeleton.inquiry.reply-mail.enabled=true` 와 notification-mail · job-queue-jdbc 를 같이 고른다
   - 티켓 · 대화 · 첨부가 있는 고객 지원 도구가 아니다 — 한 번 받는 한 줄 폼이다
   - 사람 확인은 기본이 통과다 — 공개 서비스는 captcha-turnstile 을 붙이거나 InquiryHumanCheck 빈을 둔다
   - 운영자 경로는 `skeleton.inquiry.admin.enabled=true` 로 켠다 — 기본은 꺼짐(404)

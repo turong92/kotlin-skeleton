@@ -337,7 +337,7 @@ APP=sample scripts/dev.sh    # 백엔드(+프론트 WEB_DIR)만 같은 방식으
 | `POST /api/v1/inquiries {kind, body, replyEmail?, context?, lang?, captchaToken?}` | 로그인 없이 202. 로그인(액세스 토큰)해서 보내면 계정이 붙는다 |
 | `GET /api/v1/admin/inquiries?status&limit` · `PUT …/{id}/status {status}` | 운영 화면의 최신순 목록(계정 id 없음) · 처리함 표시(`inquiry.read` · `inquiry.handle`, 기본 역할 없이 ADMIN 전권만) |
 
-시험: `inquiry/InquiryJourneyIntegrationTest`(익명 202 · 로그인 계정 연결 · 400 위반 · 운영자만 목록 · 처리 표시).
+시험: `inquiry/InquiryJourneyIntegrationTest`(익명 202 · 로그인 계정 연결 · 400 위반 · 운영자만 목록 · 처리 표시) · `inquiry/InquiryReplyMailIntegrationTest`(답장 메일을 켠 상태 — 답하면 작업 큐를 거쳐 한 통, 답이 되돌아가면 0통. 견본 앱의 기본은 꺼짐).
 ## 2단계 인증 (`/api/v1/auth/mfa`)
 두 줄(`auth-mfa` · `auth-mfa-jdbc`)과 `application.yml` 의 `skeleton.auth-mfa` 가 전부다(코드 한 줄 없이 모듈이 로그인의 모든 길에 두 번째 단계를 꽂는다 - `docs/modules/auth-mfa.md`).
 이 앱의 선택: 인증 앱에 보이는 이름 `Notes` · **운영자는 필수**(`required-for: OPERATORS` - 운영 권한이 하나라도 있는 계정, 예 ADMIN. 혜택형 권한 `payment.exempt` 도 센다 - 좁히려면 `MfaPolicy` 빈을 갈아 끼운다) · 운영자 해제 켬(권한 `mfa.reset` 은 기본 역할 없이 ADMIN 전권만).

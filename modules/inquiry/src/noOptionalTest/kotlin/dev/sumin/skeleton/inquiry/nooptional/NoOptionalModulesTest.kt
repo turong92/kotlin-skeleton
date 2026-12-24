@@ -4,9 +4,11 @@ import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.inquiry.InquiryAutoConfiguration
 import dev.sumin.skeleton.inquiry.InquiryHumanCheck
 import dev.sumin.skeleton.inquiry.InquiryListener
+import dev.sumin.skeleton.inquiry.InquiryReplyListener
 import dev.sumin.skeleton.inquiry.InquiryService
 import dev.sumin.skeleton.inquiry.alert.InquiryAlertAutoConfiguration
 import dev.sumin.skeleton.inquiry.captcha.InquiryTurnstileAutoConfiguration
+import dev.sumin.skeleton.inquiry.mail.InquiryReplyMailAutoConfiguration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -27,6 +29,20 @@ class NoOptionalModulesTest {
                 ctx.getBean(InquiryService::class.java)
                 assertTrue(ctx.getBean(InquiryHumanCheck::class.java).passes(null, null))
                 assertTrue(ctx.getBeansOfType(InquiryListener::class.java).isEmpty())
+            }
+    }
+
+    @Test
+    fun `reply mail turned on without notification-mail and job-queue-jdbc on the classpath stays out`() {
+        assertTrue(runCatching { Class.forName("dev.sumin.skeleton.notification.mail.MailSender") }.isFailure)
+        assertTrue(runCatching { Class.forName("dev.sumin.skeleton.jobqueue.jdbc.JobQueue") }.isFailure)
+        ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(InquiryAutoConfiguration::class.java, InquiryReplyMailAutoConfiguration::class.java))
+            .withBean(TimeProvider::class.java, { TimeProvider.systemUtc() })
+            .withPropertyValues("skeleton.inquiry.reply-mail.enabled=true")
+            .run { ctx ->
+                assertEquals(null, ctx.startupFailure)
+                assertTrue(ctx.getBeansOfType(InquiryReplyListener::class.java).isEmpty())
             }
     }
 }

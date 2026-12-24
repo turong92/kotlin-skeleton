@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### inquiry — 운영자의 답을 메일로 (2026-12-25)
+
+- `skeleton.inquiry.reply-mail.enabled`(기본 꺼짐): `notification-mail` · `job-queue-jdbc` 가 있으면 답을 문의한 사람의 답장 이메일로 보낸다. 작업을 답 저장과 같은 트랜잭션에서 넣고, 보낼 때 문의를 다시 읽는다. 문구는 ko · en 내장, `InquiryReplyMails` 빈으로 바꾼다. 켠 앱은 탈퇴 때 답장 이메일도 비운다. 새 마이그레이션 없음.
+- **직접 구현한 `InquiryRepository` 는 `forgetReplyEmail(accountId)` 를 더해야 한다.** 이미 `InquiryReplyListener` 로 메일을 보내던 앱은 둘 중 하나만 쓴다(둘 다면 두 통).
+
+### notification-mail — 멱등 키, 실패 로그의 주소 가리기 (2026-12-25)
+
+- `MailMessage.idempotencyKey`(기본 null): 같은 키는 같은 `Message-ID` 로 나간다. 안 주면 전과 같다.
+- 발송 실패 로그의 오류 문장에서 이메일 주소를 가린다(메일 서버의 거절 문장에 받는 주소가 그대로 실렸다). `MailSendResult.detail` 은 그대로.
+
 ### review · review-jdbc — 사진 키 한 번에 읽기 (2026-12-25)
 
 - `ReviewStore.photoKeysOf`(기본 구현 있음): 내 리뷰 줄의 사진 저장 키를 사진마다가 아니라 목록 한 쪽에 한 문장으로 읽는다. 응답은 그대로. 직접 만든 `ReviewStore` 는 고칠 것 없다.

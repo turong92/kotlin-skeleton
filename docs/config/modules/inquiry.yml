@@ -6,5 +6,8 @@ skeleton:
     per-account: 10      # 로그인한 호출: 계정마다 window 동안 문의 수
     window: 1h
     # retention: 365d    # 적지 않으면(기본) 지우지 않는다. 예: 365d - 처리 완료(DONE) 뒤 이만큼 지난 문의를 매일 지운다(미처리는 남김). 0 이하면 기동 실패. scheduler 모듈이나 요청 구동 모드(skeleton.job-queue.mode=on-request)가 없으면 기동 실패
+    reply-mail:
+      enabled: false     # true 면 운영자가 답할 때 문의한 사람의 답장 이메일로 보낸다. notification-mail(켜고 spring.mail.host · from) · job-queue-jdbc 가 있을 때만 — 없으면 답은 저장만 된다
+      default-locale: en # 문의의 언어가 ko · en 이 아닐 때의 문구 (ko 또는 en)
     admin:
-      enabled: false     # true 면 운영자 경로(GET /api/v1/admin/inquiries · PUT …/{id}/status). 모듈 기본은 꺼짐(404). 권한 inquiry.read · inquiry.handle
+      enabled: false    # true 면 운영자 경로(GET /api/v1/admin/inquiries · PUT …/{id}/status). 모듈 기본은 꺼짐(404). 권한 inquiry.read · inquiry.handle
