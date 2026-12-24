@@ -53,6 +53,7 @@ import dev.sumin.skeleton.account.authz.AccountPermissions
 import dev.sumin.skeleton.account.authz.AccountRoleHolders
 import dev.sumin.skeleton.common.deploy.DeployContext
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.wake.runEach
 import dev.sumin.skeleton.common.web.ClientIps
 import dev.sumin.skeleton.common.web.InMemoryFixedWindowRateLimitStore
 import dev.sumin.skeleton.common.web.RateLimitStore
@@ -437,8 +438,12 @@ class AccountAutoConfiguration {
     /** 주기마다 직접 지운다 — `job-queue-jdbc` 가 있으면 [AccountPurgeJobAutoConfiguration] 이 잡 넣기로 바꾼다 */
     @Bean
     @ConditionalOnMissingBean(AccountPurgeDispatch::class)
-    fun accountPurgeDispatch(purge: AccountPurgeService, projects: ObjectProvider<ProjectRegistry>): AccountPurgeDispatch =
-        projects.getIfAvailable()?.let { r -> AccountPurgeDispatch { r.forEachProject { purge.purgeDue() } } } ?: AccountPurgeDispatch { purge.purgeDue() }
+    fun accountPurgeDispatch(purge: AccountPurgeService, projects: ObjectProvider<ProjectRegistry>): AccountPurgeDispatch {
+        val log = org.slf4j.LoggerFactory.getLogger(AccountPurgeService::class.java)
+        return AccountPurgeDispatch {
+            projects.getIfAvailable().runEach({ project, e -> log.warn("account purge failed for project '{}': {}", project.id, e.javaClass.simpleName) }) { purge.purgeDue() }?.let { throw it }
+        }
+    }
 
     @Bean
     @ConditionalOnMissingBean

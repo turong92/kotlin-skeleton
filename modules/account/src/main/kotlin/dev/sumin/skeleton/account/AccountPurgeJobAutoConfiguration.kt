@@ -4,6 +4,7 @@ import dev.sumin.skeleton.jobqueue.jdbc.Job
 import dev.sumin.skeleton.jobqueue.jdbc.JobHandler
 import dev.sumin.skeleton.jobqueue.jdbc.JobQueue
 import dev.sumin.skeleton.common.project.ProjectRegistry
+import dev.sumin.skeleton.common.wake.runEach
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
@@ -34,11 +35,8 @@ class AccountPurgeJobAutoConfiguration {
         val ttl = properties.deletion.purgeInterval.multipliedBy(8).dividedBy(10).coerceAtLeast(java.time.Duration.ofSeconds(1))
         val enqueue = { if (lease.tryAcquire(MaintenanceLeases.PURGE_DISPATCH, ttl) != null) queue.enqueue(AccountPurgeJobHandler.TYPE, "{}") }
         // 프로젝트 모드: 임대 · 잡 큐가 프로젝트의 스키마에 있으므로 프로젝트마다 그 문맥에서 — 한 프로젝트의 오류가 다음 프로젝트를 건너뛰게 하지 않는다
-        val registry = projects.getIfAvailable() ?: return AccountPurgeDispatch { enqueue() }
         return AccountPurgeDispatch {
-            registry.forEachProject {
-                try { enqueue() } catch (e: Exception) { log.warn("account purge dispatch failed for project '{}': {}", it.id, e.javaClass.simpleName) }
-            }
+            projects.getIfAvailable().runEach({ project, e -> log.warn("account purge dispatch failed for project '{}': {}", project.id, e.javaClass.simpleName) }) { enqueue() }
         }
     }
 

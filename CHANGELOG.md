@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 주기 청소 — 한 프로젝트의 실패가 다음 프로젝트를 건너뛰지 않는다 (2026-12-25)
+
+- 프로젝트 모드(`skeleton.projects`)에서 계정 삭제 정리 · 세션 정리 · 업로드 정리(회원 · 비회원) · 게시판 공개 첨부 맞추기가 한 프로젝트에서 실패하면 뒤 프로젝트를 건너뛰던 것을 고쳤다. 실패는 프로젝트 이름과 함께 경고로 남는다. 계정 · 세션 · 게시판은 끝까지 돈 뒤 첫 실패를 다시 던져 깨우기 응답이 전처럼 실패를 알리고, 업로드 정리의 `run()` 은 프로젝트 모드에서 던지지 않고 지운 수만 돌려준다.
+- 타이머 등록이 platform 의 `TaskScheduler.repeat` · `ProjectRegistry?.runEach` 로 모인다. 간격 · 첫 실행 · 설정 이름은 그대로다.
+
 ### 목록 커서 — 같은 변환을 platform 하나로 (2026-12-25)
 
 - `payment` · `point` 가 따로 들고 있던 「시각 · id」 커서 변환이 platform 의 `TimeIdCursor` 하나가 된다. 커서 글자 · 틀린 커서의 `400` 은 그대로라 이미 나간 커서도 계속 읽힌다.

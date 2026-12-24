@@ -2,16 +2,21 @@ package dev.sumin.skeleton.auth.sessions
 
 import dev.sumin.skeleton.common.erasure.AccountErasureListener
 import dev.sumin.skeleton.common.erasure.ErasureRequest
+import dev.sumin.skeleton.common.project.ProjectContext
+import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.wake.OnRequestTask
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.mock.env.MockEnvironment
 
 /** I7 — 끝난 세션은 주기로 청소되고, 지워진 계정의 세션(IP · UA)은 지워진다 */
 class SessionMaintenanceTest {
@@ -66,5 +71,29 @@ class SessionMaintenanceTest {
             .withConfiguration(AutoConfigurations.of(AuthSessionAutoConfiguration::class.java))
             .withPropertyValues("skeleton.auth-session.purge.interval=0s")
             .run { ctx -> assertTrue(ctx.getBeansOfType(SessionPurgeScheduler::class.java).values.all { !it.running }, "interval 0 switches the schedule off") }
+    }
+
+    private class FailingStore : SessionStore by InMemorySessionStore() {
+        val asked = mutableListOf<String>()
+        override fun purge(before: Instant): Int {
+            asked += ProjectContext.current().id
+            error("the database of this project is down")
+        }
+    }
+
+    @Test
+    fun `one failing project does not skip the purge of the next, and the wake call still hears of it`() {
+        val store = FailingStore()
+        val env = MockEnvironment()
+            .withProperty("skeleton.projects.a.hosts[0]", "a.test").withProperty("skeleton.projects.a.schema", "pa")
+            .withProperty("skeleton.projects.b.hosts[0]", "b.test").withProperty("skeleton.projects.b.schema", "pb")
+        ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(AuthSessionAutoConfiguration::class.java))
+            .withBean(SessionStore::class.java, { store })
+            .withBean(ProjectRegistry::class.java, { ProjectRegistry.from(env) })
+            .run { ctx ->
+                assertFailsWith<IllegalStateException> { ctx.getBean("authSessionPurgeOnRequestTask", OnRequestTask::class.java).run() }
+                assertEquals(setOf("a", "b"), store.asked.toSet())
+            }
     }
 }

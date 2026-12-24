@@ -87,4 +87,21 @@ class StorageMemberCleanupTest {
         assertEquals(listOf(orphan), storage.deleted, "the key that got attached in the meantime is not deleted")
         assertEquals(listOf(orphan), images.forgotten)
     }
+
+    @Test
+    fun `one project whose storage fails does not skip the cleanup of the next`() {
+        val env = org.springframework.mock.env.MockEnvironment()
+            .withProperty("skeleton.projects.a.hosts[0]", "a.test").withProperty("skeleton.projects.a.schema", "pa")
+            .withProperty("skeleton.projects.b.hosts[0]", "b.test").withProperty("skeleton.projects.b.schema", "pb")
+        val asked = mutableListOf<String>()
+        val storage = object : PresignedStorage by FakePresignedStorage() {
+            override fun list(request: ListObjectsRequest): ListedObjects {
+                asked += dev.sumin.skeleton.common.project.ProjectContext.current().id
+                error("the bucket of this project is unreachable")
+            }
+        }
+        val projects = dev.sumin.skeleton.common.project.ProjectRegistry.from(env)
+        assertEquals(0, StorageMemberCleanup(storage, scheme, { UploadedKeyUsage { emptySet() } }, TimeProvider.fixed(now), projects).run())
+        assertEquals(setOf("a", "b"), asked.toSet())
+    }
 }

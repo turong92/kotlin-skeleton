@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.common.upload.UploadImages
 import dev.sumin.skeleton.common.upload.UploadedKeyUsage
+import dev.sumin.skeleton.common.wake.runEach
 import org.slf4j.LoggerFactory
 
 /**
@@ -29,7 +30,7 @@ class StorageGuestCleanup(
             return 0
         }
         var deleted = 0
-        if (projects == null) deleted += cleanOne(inUse) else projects.forEachProject { deleted += cleanOne(inUse) }
+        projects.runEach({ project, e -> log.warn("storage guest cleanup failed for project '{}': {}", project.id, e.toString()) }) { deleted += cleanOne(inUse) }
         return deleted
     }
 

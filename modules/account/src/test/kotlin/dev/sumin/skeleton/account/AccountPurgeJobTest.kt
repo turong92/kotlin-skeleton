@@ -84,4 +84,34 @@ class AccountPurgeJobTest {
                 assertEquals(setOf("a", "b"), (ctx.getBean(JobQueue::class.java) as ProjectRecordingQueue).enqueued.toSet())
             }
     }
+
+    /** 정리는 임대부터 잡는다 - 모든 프로젝트에서 실패하는 임대로 어느 프로젝트까지 갔는지 본다 */
+    class FailingLease : AccountMaintenanceLease {
+        val asked = mutableListOf<String>()
+        override fun tryAcquire(name: String, ttl: java.time.Duration): String? {
+            asked += dev.sumin.skeleton.common.project.ProjectContext.current().id
+            error("the database of this project is down")
+        }
+        override fun release(name: String, owner: String) = Unit
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    class FailingProjects {
+        @Bean fun lease(): AccountMaintenanceLease = FailingLease()
+        @Bean fun projectUnawareFeaturesCheck(): org.springframework.beans.factory.SmartInitializingSingleton = org.springframework.beans.factory.SmartInitializingSingleton { }
+    }
+
+    @Test
+    fun `without a job queue one failing project does not skip the purge of the next, and the caller still hears of it`() {
+        runner.withConfiguration(AutoConfigurations.of(dev.sumin.skeleton.common.project.ProjectAutoConfiguration::class.java))
+            .withUserConfiguration(FailingProjects::class.java)
+            .withPropertyValues(
+                "skeleton.projects.a.hosts[0]=a.test", "skeleton.projects.a.schema=pa", "skeleton.projects.a.config.account.mail.link-base-url=https://a.test",
+                "skeleton.projects.b.hosts[0]=b.test", "skeleton.projects.b.schema=pb", "skeleton.projects.b.config.account.mail.link-base-url=https://b.test",
+            ).run { ctx ->
+                assertEquals(null, ctx.startupFailure)
+                kotlin.test.assertFailsWith<IllegalStateException> { ctx.getBean(AccountPurgeDispatch::class.java).dispatch() }
+                assertEquals(setOf("a", "b"), (ctx.getBean(AccountMaintenanceLease::class.java) as FailingLease).asked.toSet())
+            }
+    }
 }

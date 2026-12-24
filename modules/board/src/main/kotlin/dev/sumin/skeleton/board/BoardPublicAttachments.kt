@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.project.ProjectContext
 import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.common.upload.PublicUploads
+import dev.sumin.skeleton.common.wake.runEach
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import org.slf4j.LoggerFactory
@@ -159,7 +160,7 @@ class BoardPublicAttachments(
     }
 
     private fun eachProject(block: () -> Unit) {
-        if (projects == null) block() else projects.forEachProject { block() }
+        projects.runEach({ project, e -> log.warn("public attachment work failed for project '{}': {}", project.id, e.toString()) }, block)?.let { throw it }
     }
 
     private fun fullPassOne(limit: Int): Int {

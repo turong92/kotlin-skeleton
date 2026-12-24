@@ -12,8 +12,10 @@ import dev.sumin.skeleton.auth.sessions.web.SessionController
 import dev.sumin.skeleton.common.erasure.AccountErasureListener
 import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.wake.runEach
 import dev.sumin.skeleton.common.web.ClientIps
 import dev.sumin.skeleton.common.web.PublicEndpointContributor
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -94,7 +96,7 @@ class AuthSessionAutoConfiguration {
     @Bean(initMethod = "start", destroyMethod = "close")
     @ConditionalOnMissingBean(name = ["authSessionPurgeScheduler"])
     fun authSessionPurgeScheduler(properties: AuthSessionProperties, purge: SessionPurge, projects: ObjectProvider<ProjectRegistry>): SessionPurgeScheduler =
-        projects.getIfAvailable()?.let { r -> SessionPurgeScheduler(properties.purge.interval) { r.forEachProject { purge.runOnce() } } } ?: SessionPurgeScheduler(properties.purge.interval, purge)
+        SessionPurgeScheduler(properties.purge.interval) { purgeAll(purge, projects) }
 
     /** 요청 구동 모드(`skeleton.job-queue.mode=on-request`)의 깨우기 주소가 이 정리를 한 번 깨울 수 있게 내놓는다 — 타이머가 없는 0대 배포용 (docs/cloud-run-scale-to-zero.md) */
     @Bean
@@ -102,8 +104,13 @@ class AuthSessionAutoConfiguration {
     fun authSessionPurgeOnRequestTask(properties: AuthSessionProperties, purge: SessionPurge, projects: ObjectProvider<ProjectRegistry>): dev.sumin.skeleton.common.wake.OnRequestTask =
         // 주기를 0 으로 꺼 둔 앱(`purge.interval`)은 깨우기도 이 정리를 돌리지 않는다. 값은 실행 때 읽는다
         dev.sumin.skeleton.common.wake.SimpleOnRequestTask("auth-session-purge") {
-            if (!properties.purge.interval.isZero && !properties.purge.interval.isNegative) projects.getIfAvailable()?.let { r -> r.forEachProject { purge.runOnce() } } ?: purge.runOnce()
+            if (!properties.purge.interval.isZero && !properties.purge.interval.isNegative) purgeAll(purge, projects)
         }
+
+    private fun purgeAll(purge: SessionPurge, projects: ObjectProvider<ProjectRegistry>) {
+        val log = LoggerFactory.getLogger(SessionPurge::class.java)
+        projects.getIfAvailable().runEach({ project, e -> log.warn("session purge failed for project '{}': {}", project.id, e.javaClass.simpleName) }) { purge.runOnce() }?.let { throw it }
+    }
 
     /** 계정 삭제가 끝나면 그 계정의 세션 행을 지운다 */
     @Bean
