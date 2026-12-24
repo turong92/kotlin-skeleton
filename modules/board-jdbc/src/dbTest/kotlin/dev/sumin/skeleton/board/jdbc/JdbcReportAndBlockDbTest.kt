@@ -111,7 +111,8 @@ class JdbcReportAndBlockDbTest {
     @Test
     fun `a draft its author publishes while the hiding report is still committing ends up hidden`() {
         db.jdbc.update("create table if not exists test_report_holds (id bigint primary key)", emptyMap<String, Any>())   // 신고 쪽 상태 표를 흉내 낸다
-        val holds = BoardReportHolds { _, id -> db.scalar("select count(*) from test_report_holds where id = :id", "id" to id) > 0 }
+        val asked = CountDownLatch(1)
+        val holds = BoardReportHolds { _, id -> (db.scalar("select count(*) from test_report_holds where id = :id", "id" to id) > 0).also { asked.countDown() } }
         val access = BoardAccess(db.boards, db.posts, db.comments, DefaultBoardPolicy(), holds = holds)
         val draft = db.newPost(db.newBoard(), status = PostStatus.DRAFT).id
         val reported = CountDownLatch(1)
@@ -121,7 +122,7 @@ class JdbcReportAndBlockDbTest {
                     db.jdbc.update("insert into test_report_holds (id) values (:id)", mapOf("id" to draft))
                     assertNull(db.posts.hideByReport(draft, T0), "a draft is not public, so there is nothing to hide yet")
                     reported.countDown()
-                    Thread.sleep(500)   // 공개 저장이 앞 물음을 지나 글 행의 잠금을 기다리게 한다
+                    assertTrue(asked.await(10, TimeUnit.SECONDS), "the publisher asked before this commits")   // 커밋 전의 답(신고 없음)을 이미 받아 갔다
                 }
             } else {
                 assertTrue(reported.await(10, TimeUnit.SECONDS))
