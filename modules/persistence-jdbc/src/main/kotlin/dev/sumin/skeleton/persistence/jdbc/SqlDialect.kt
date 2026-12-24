@@ -30,4 +30,18 @@ interface SqlDialect {
      * **돌려주는 갱신 행 수로 넣었는지 판정하지 않는다** — MySQL 구현(`on duplicate key update`)은 이미 있는 행에도 1 을 돌려준다 (실측, alert-jdbc).
      */
     fun insertIgnore(table: String, columns: List<String>, conflictColumns: List<String>): String
+
+    /**
+     * [insertIgnore] 를 [rows] 줄 한 문장으로. 충돌 규칙은 같고(충돌한 줄만 빠지고 나머지는 들어간다), 자리는 이름이 아니라 `?` 다 — 줄 × 칼럼 순서로 넣는다.
+     * 줄마다 다른 이름을 붙이면 `NamedParameterJdbcTemplate` 의 SQL 캐시에 큰 문장이 줄 수마다 쌓인다 — `JdbcTemplate` 으로 바로 보낸다.
+     * PostgreSQL 은 한 문장에 매개변수 65535개까지라 부르는 쪽이 나눈다.
+     */
+    fun insertIgnoreRows(table: String, columns: List<String>, conflictColumns: List<String>, rows: Int): String {
+        require(rows >= 1) { "rows must be at least 1" }
+        val single = insertIgnore(table, columns, conflictColumns)
+        val named = "values (${columns.joinToString { ":$it" }})"
+        check(named in single) { "${javaClass.name} must override insertIgnoreRows: its insertIgnore has no '$named'" }
+        val row = columns.joinToString(prefix = "(", postfix = ")") { "?" }
+        return single.replaceFirst(named, "values " + List(rows) { row }.joinToString())
+    }
 }

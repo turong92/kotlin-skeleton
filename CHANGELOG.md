@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### notification-jdbc — 내 알림 목록 색인 (2026-12-25)
+### notification-jdbc — 여러 명 저장을 한 번에, 내 알림 목록 색인 (2026-12-25)
 
+- 묶기 열쇠가 없는 이벤트는 받는 사람 200명씩 넣기 한 문장 · 읽기 한 문장으로 저장한다(전에는 한 명에 두 문장). 돌려주는 값과 순서 · 중복 무시는 그대로. 부르는 쪽 트랜잭션이 없으면 묶음 단위로 커밋된다. 묶기 열쇠가 있는 이벤트는 그대로 한 명씩.
+- persistence-jdbc: `SqlDialect.insertIgnoreRows`(기본 구현 있음) — 여러 줄 `insertIgnore`.
 - 새 마이그레이션 `V20261224165100__notification_inbox_recipient_index`: `notification_inbox (recipient_id, event_created_at, event_id)`. 목록이 그 사람의 줄을 모두 읽어 정렬하지 않는다. 줄이 많은 표는 한가한 때 배포한다.
 
 ### job-queue-jdbc — 정리 간격 분리, `updated_at` 색인 (2026-12-25)

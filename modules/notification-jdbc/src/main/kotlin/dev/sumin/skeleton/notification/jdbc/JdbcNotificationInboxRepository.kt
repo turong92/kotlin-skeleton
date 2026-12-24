@@ -32,18 +32,36 @@ class JdbcNotificationInboxRepository(
     override fun save(
         event: NotificationEvent,
         recipientIds: Set<String>,
-    ): List<NotificationInboxRecord> =
+    ): List<NotificationInboxRecord> {
         // 여러 받는 사람을 늘 같은 순서로 저장한다 - 겹치는 발행끼리 서로 반대 순서로 잠그다 교착하지 않게
-        recipientIds.map { it.trim() }.sorted().mapNotNull { recipientId ->
-            val normalizedRecipientId = recipientId.trim().takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val collapseKey = event.collapseKey
-            if (collapseKey == null) {
-                insertIfAbsent(event, normalizedRecipientId)
-                findOne(normalizedRecipientId, event.id)
-            } else {
-                saveCollapsing(event, normalizedRecipientId, collapseKey)
+        val ordered = recipientIds.map { it.trim() }.filter { it.isNotBlank() }.sorted()
+        val collapseKey = event.collapseKey ?: return saveAll(event, ordered)
+        return ordered.mapNotNull { saveCollapsing(event, it, collapseKey) }
+    }
+
+    /** 묶기 열쇠가 없는 이벤트 - [SAVE_BATCH_SIZE] 명씩 한 문장으로 넣고 한 문장으로 읽는다. [ordered] 순서 그대로 돌려준다 */
+    private fun saveAll(
+        event: NotificationEvent,
+        ordered: List<String>,
+    ): List<NotificationInboxRecord> {
+        val payloadJson = payloadJson(event)
+        val stored = HashMap<String, NotificationInboxRecord>()
+        ordered.distinct().chunked(SAVE_BATCH_SIZE).forEach { recipients ->
+            val now = Instant.now()
+            val values = recipients.flatMap { recipientId ->
+                val row = insertParameters(event, recipientId, payloadJson, now)
+                INSERT_COLUMNS.map { row.getValue(it) }
             }
+            jdbc.jdbcOperations.update(dialect.insertIgnoreRows(TABLE, INSERT_COLUMNS, emptyList(), recipients.size), *values.toTypedArray())
+            jdbc.query(
+                "select * from notification_inbox where recipient_id in (:recipientIds) and event_id = :eventId",
+                MapSqlParameterSource().addValue("recipientIds", recipients).addValue("eventId", event.id),
+            ) { rs, _ -> rs.toRecord() }
+                .forEach { stored[it.recipientId] = it }
         }
+        // 글자가 똑같지 않은 id(MySQL 기본 정렬은 대소문자를 같게 본다)는 DB 의 비교로 다시 찾는다
+        return ordered.mapNotNull { stored[it] ?: findOne(it, event.id) }
+    }
 
     private fun saveCollapsing(
         event: NotificationEvent,
@@ -251,29 +269,34 @@ class JdbcNotificationInboxRepository(
 
     /** 어느 유니크 충돌이든 무시 - 기본 키(같은 이벤트 재발행)와 안 읽은 열쇠 유니크(같은 열쇠를 동시에 넣은 쪽에 짐) 둘 다 */
     private fun insertIfAbsent(event: NotificationEvent, recipientId: String) {
-        val now = Instant.now()
         jdbc.update(
             dialect.insertIgnore(TABLE, INSERT_COLUMNS, emptyList()),
-            MapSqlParameterSource()
-                .addValue("recipient_id", recipientId)
-                .addValue("event_id", event.id)
-                .addValue("topic", event.topic)
-                .addValue("type", event.type)
-                .addValue("severity", event.severity.name)
-                .addValue("title", event.title)
-                .addValue("message", event.message)
-                .addValue("payload_json", jsonCodec.canonicalString(jsonCodec.toDocument(event.payload)))
-                .addValue("recipient_ids_json", jsonCodec.canonicalString(jsonCodec.toDocument(setOf(recipientId))))
-                .addValue("event_created_at", dialect.instantParam(event.createdAt))
-                .addValue("link", event.link)
-                .addValue("collapse_key", event.collapseKey)
-                .addValue("unread_collapse_key", event.collapseKey)
-                .addValue("last_event_id", event.collapseKey?.let { event.id })
-                .addValue("collapsed_count", 1)
-                .addValue("created_at", dialect.instantParam(now))
-                .addValue("updated_at", dialect.instantParam(now)),
+            insertParameters(event, recipientId, payloadJson(event), Instant.now()),
         )
     }
+
+    private fun payloadJson(event: NotificationEvent): String = jsonCodec.canonicalString(jsonCodec.toDocument(event.payload))
+
+    /** [INSERT_COLUMNS] 한 줄의 값 */
+    private fun insertParameters(event: NotificationEvent, recipientId: String, payloadJson: String, now: Instant): MapSqlParameterSource =
+        MapSqlParameterSource()
+            .addValue("recipient_id", recipientId)
+            .addValue("event_id", event.id)
+            .addValue("topic", event.topic)
+            .addValue("type", event.type)
+            .addValue("severity", event.severity.name)
+            .addValue("title", event.title)
+            .addValue("message", event.message)
+            .addValue("payload_json", payloadJson)
+            .addValue("recipient_ids_json", jsonCodec.canonicalString(jsonCodec.toDocument(setOf(recipientId))))
+            .addValue("event_created_at", dialect.instantParam(event.createdAt))
+            .addValue("link", event.link)
+            .addValue("collapse_key", event.collapseKey)
+            .addValue("unread_collapse_key", event.collapseKey)
+            .addValue("last_event_id", event.collapseKey?.let { event.id })
+            .addValue("collapsed_count", 1)
+            .addValue("created_at", dialect.instantParam(now))
+            .addValue("updated_at", dialect.instantParam(now))
 
     private fun findOne(
         recipientId: String,
@@ -349,6 +372,9 @@ class JdbcNotificationInboxRepository(
 
         /** 넣기와 접기 사이에 그 줄이 읽혀 열쇠가 풀리는 경우만 다시 돈다 - 보통 한 번이면 끝난다 */
         const val MAX_COLLAPSE_ATTEMPTS = 3
+
+        /** 한 문장에 넣는 받는 사람 수 - 매개변수 상한(PostgreSQL 65535)과 문장 크기 상한(MySQL max_allowed_packet) 안에 둔다 */
+        const val SAVE_BATCH_SIZE = 200
 
         /** 지우기 한 번에 지우는 줄 수 - 큰 DELETE 가 표를 오래 잠그지 않게 나눈다 */
         const val DELETE_BATCH_SIZE = 1000
