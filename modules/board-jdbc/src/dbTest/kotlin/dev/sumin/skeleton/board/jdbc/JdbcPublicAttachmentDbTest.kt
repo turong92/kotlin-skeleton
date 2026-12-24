@@ -20,6 +20,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -53,8 +54,10 @@ class JdbcPublicAttachmentDbTest {
         override fun purgeEnabled() = purgeOn
         override fun unpublish(privateKey: String) {   // 객체 삭제만 (동기)
             if (failUnpublish) error("S3 delete failed")
+            duringUnpublish?.invoke(privateKey)
             objects -= privateKey
         }
+        var duringUnpublish: ((String) -> Unit)? = null
         override fun purgePublicKey(publicKey: String) {
             if (purgeFails) error("CDN purge failed")
             purged += publicKey
@@ -309,6 +312,39 @@ class JdbcPublicAttachmentDbTest {
         assertEquals(emptySet(), mine(), "the comment's picture leaves with its post - one queue line for the post is enough")
         assertEquals(0L, queueSize(RevisionTarget.POST, post.id))
         assertEquals(0L, queueSize(RevisionTarget.COMMENT, c.id))
+    }
+
+    @Test
+    fun `the process dies while a hidden post's comments are being taken down - the post's line is still there and the next sweep finishes`() {
+        val post = db.newPost(db.newBoard())
+        repeat(2) { comments.insert(NewComment(post.id, null, null, 0, "acc_a", "c", T0, attachments = listOf("${tag}dies-$it.png")))!! }
+        sync.processQueue()
+        assertEquals(setOf("dies-0.png", "dies-1.png"), mine())
+        JdbcPostRepository(db.jdbc, db.tx, DbTestDatabase.dialect, queued).update(post.id, PostChange(status = PostStatus.HIDDEN), T0)
+        var calls = 0
+        uploads.duringUnpublish = { if (++calls == 2) throw InternalError("the process died") }
+        assertFailsWith<InternalError> { sync.reconcilePost(post.id) }
+        uploads.duringUnpublish = null
+        assertEquals(1, mine().size, "one is down, the other was not reached")
+        assertEquals(1L, queueSize(RevisionTarget.POST, post.id), "the comments have no line of their own - the post's line is the only note of what is left")
+        sync.processQueue()
+        assertEquals(emptySet(), mine())
+        assertEquals(0L, queueSize(RevisionTarget.POST, post.id))
+    }
+
+    @Test
+    fun `a hidden post whose comment's picture cannot be deleted is retried at most five minutes apart too`() {
+        val post = db.newPost(db.newBoard())
+        comments.insert(NewComment(post.id, null, null, 0, "acc_a", "c", T0, attachments = listOf("${tag}stuck-under-post.png")))!!
+        sync.processQueue()
+        JdbcPostRepository(db.jdbc, db.tx, DbTestDatabase.dialect, queued).update(post.id, PostChange(status = PostStatus.HIDDEN), now)
+        uploads.failUnpublish = true
+        sync.reconcilePost(post.id)
+        repeat(9) { now = now.plus(Duration.ofMinutes(6)); sync.processQueue() }
+        assertEquals(10L, db.scalar("select coalesce(max(attempts), 0) from board_public_attachment_queue where target_type = 'POST' and target_id = :id", "id" to post.id))
+        uploads.failUnpublish = false
+        now = now.plus(Duration.ofMinutes(6)); sync.processQueue()
+        assertEquals(emptySet(), mine())
     }
 
     @Test
