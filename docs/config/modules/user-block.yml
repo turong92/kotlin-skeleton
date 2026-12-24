@@ -4,3 +4,6 @@ skeleton:
     enabled: false                 # true 면 UserBlocks · BlockedAuthors 와 경로가 선다 (켰는데 user-block-jdbc 가 없으면 기동 실패)
     base-path: /api/v1/blocks
     max-blocks: 500                # 한 사람이 차단할 수 있는 수 (1~1000)
+    rate-limit:                    # 한 계정의 차단 요청 한도 (거절된 시도도 센다). RateLimitStore 빈이 없으면 서버마다 따로 센다
+      capacity: 60
+      window: 1h

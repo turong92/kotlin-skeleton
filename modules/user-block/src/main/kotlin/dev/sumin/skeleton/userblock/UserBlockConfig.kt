@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.userblock
 
 import dev.sumin.skeleton.common.ErrorCode
+import java.time.Duration
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.http.HttpStatus
 
@@ -18,7 +19,14 @@ data class UserBlockProperties(
     val basePath: String = "/api/v1/blocks",
     /** 한 계정이 차단할 수 있는 작성자 수 (1~1000). 목록 쿼리에 이만큼의 id 가 실린다 */
     val maxBlocks: Int = 500,
-)
+    val rateLimit: BlockRateLimit = BlockRateLimit(),
+) {
+    /** 한 계정이 [window] 동안 보낼 수 있는 차단 요청 수 (거절된 시도도 센다) */
+    data class BlockRateLimit(
+        val capacity: Int = 60,
+        val window: Duration = Duration.ofHours(1),
+    )
+}
 
 /** 에러 코드 - `USER_BLOCK.` 로 시작한다 */
 enum class UserBlockErrorCode(

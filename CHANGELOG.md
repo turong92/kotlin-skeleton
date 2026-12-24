@@ -12,13 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 새 모듈 셋(스타터에 없음). `AiClient.answer(지시 + 글 · 그림 + JSON 스키마)` 가 JSON 객체나 이름 붙은 실패(`TIMEOUT` · `HTTP_STATUS` · `REFUSED` · `TRUNCATED` · `BAD_SHAPE` …)와 다시 해 볼 만한지를 돌려준다. 예외를 던지지 않는다.
 - 어댑터가 없거나 키가 비면 `DISABLED` 이고 서버는 뜬다. 둘 다 넣으면 `skeleton.ai.provider` 로 고른다. 모델 기본값은 없다 — 키만 있고 모델이 비면 기동 실패.
 - 스스로 다시 부르지 않고, 끊긴 연결에서도 다시 보내지 않는다. 프롬프트 · 답 · 키 · 공급자 오류 본문은 로그와 예외에 남지 않는다.
-- `AiUsageListener` 로 호출마다 용도 · 모델 · 토큰을 받는다. 저장과 하루 상한은 아직 없다.
+- 용도마다 다른 공급자를 쓰려면 `skeleton.ai.purposes`(공급자: [용도, …]). 시간 상한은 `AiRequest.timeout` 이 어댑터 설정을 이긴다.
+- 보내기 직전에 `AiCallGate` 가 막으면(던져도) `LIMITED` 이고 보내지 않는다. `AiUsageListener` 로 호출마다 용도 · 모델 · 토큰을 받는다. 저장과 하루 상한은 아직 없다.
+- 공급자의 `retry-after` 는 `Failure.retryAfter` 에, `x-should-retry` 는 `retryable` 에 반영한다. 키가 있는데 `base-url` 이 https 가 아니면 기동 실패(localhost 제외).
 - 켜기 전에 처리방침에 외부 AI 전송 · 국외 이전을 적는다([ai](docs/modules/ai.md)).
 
 ### board — 신고로 가린 글 · 차단한 사람의 글을 뺀다 (2026-12-25)
 
 - `moderation` · `user-block` 을 함께 쓰면 스스로 이어진다. 둘 다 없거나 꺼져 있으면 응답도 쿼리도 전과 같다. 새 마이그레이션 없음.
-- 신고 · 차단의 `kind` 는 `board.post` · `board.comment`. 공개(PUBLISHED)된 것만 가리킬 수 있다. 차단은 신고가 쌓여 자동으로 가려진 것도 받는다 — 문턱을 넘긴 신고 바로 뒤의 `POST /blocks` 가 404 가 아니다(`UserContentSource.findToBlock`, 기본은 `find` 와 같다).
+- 신고 · 차단의 `kind` 는 `board.post` · `board.comment`. 공개(PUBLISHED)된 것만 가리킬 수 있다. 차단은 신고가 쌓여 자동으로 가려진 것도 **그것을 신고한 사람에게서만** 받는다(나머지는 404) — 문턱을 넘긴 신고 바로 뒤의 `POST /blocks` 가 404 가 아니다(`UserContentSource.findToBlock`, 기본은 `find` 와 같다).
 - 신고 처리가 가리면 HIDDEN 이 되고(`ModeratedBy.REPORTS`), 풀리면 **신고 처리가 가린 것만** 되살아난다. 운영자가 게시판에서 직접 가린 것 · 글쓴이가 지운 것은 그대로다.
 - **신고로 가린 글은 신고 관리에서 푼다.** 신고 쪽이 아직 숨김인 글 · 댓글을 게시판 운영 경로에서 공개로 되돌리면 `409 BOARD.HIDDEN_BY_REPORTS` — 게시판에서만 풀면 신고 쪽이 숨김으로 남아 새 신고가 쌓여도 다시 가려지지 않기 때문이다. 신고 모듈을 끄면 막지 않는다. 새 포트 `BoardReportHolds`.
 - 차단한 사람의 글은 목록 · 전체 수에서 빠지고 상세는 404. 댓글은 자리만 남는다(`status` PUBLISHED 인데 `body` · `authorName` 이 null). 그 댓글에는 답글 · 반응을 달 수 없고 알림도 오지 않는다. 차단한 사람의 글에 달린 답글도 알리지 않는다. 자기 글 목록과 운영자에게는 거르지 않는다.
@@ -43,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(`/api/v1/blocks`, 기본 꺼짐). 차단은 공개 작성자 id 에 걸리고 계정 id 는 응답에 나가지 않는다. 탈퇴하면 양쪽 줄을 지운다. 글을 거르는 읽기 포트 `BlockedAuthors`.
 - 새 표 `user_blocks`(두 방언 `V20261224191342__user_blocks`).
+- 차단 요청은 한 계정이 한 시간에 60번까지(`skeleton.user-block.rate-limit`, 넘으면 429). 못 찾은 대상도 센다.
 
 ### inquiry — 운영자의 답을 메일로 (2026-12-25)
 

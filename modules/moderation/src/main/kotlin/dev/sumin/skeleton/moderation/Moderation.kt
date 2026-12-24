@@ -103,6 +103,9 @@ class Moderation(
 
     fun find(kind: String, id: String): ModerationTarget? = store.find(kind, id)
 
+    /** [accountId] 가 이 대상을 신고한 적이 있나(처리된 신고 포함). 잠금 읽기라 읽기 전용 트랜잭션 안에서 부르지 않는다(PostgreSQL 이 거절한다) */
+    fun reportedBy(accountId: String, kind: String, id: String): Boolean = store.reportExists(kind, id, accountId)
+
     /** 열린 신고가 있는 대상, 최근 신고 순 */
     fun queue(kind: String? = null, cursor: String? = null, limit: Int? = null): QueuePage {
         val size = clamp(limit)

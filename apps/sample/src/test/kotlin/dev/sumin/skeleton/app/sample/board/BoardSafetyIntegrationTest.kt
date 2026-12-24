@@ -199,15 +199,16 @@ class BoardSafetyIntegrationTest {
         assertTrue("댓글 본문" in comments(reader, mine).body)
     }
 
-    /** 문턱을 넘긴 신고 바로 뒤의 차단 — 대상은 방금 가려졌다. 운영자의 결정 · 지운 것은 없는 것과 같은 답이다 */
+    /** 문턱을 넘긴 신고 바로 뒤의 차단 — 대상은 방금 가려졌다. 신고하지 않은 사람 · 운영자의 결정 · 지운 것은 없는 것과 같은 답이다 */
     @Test
-    fun `the person whose report crossed the threshold can still block the author`() {
-        fun block(kind: String, id: Long) = call("POST", "/api/v1/blocks", moderator, """{"kind":"$kind","id":"$id"}""")
+    fun `those who reported can still block the author of what got hidden, nobody else can tell it exists`() {
+        fun block(kind: String, id: Long, token: String = moderator) = call("POST", "/api/v1/blocks", token, """{"kind":"$kind","id":"$id"}""")
         val post = newPost(author)
         val open = newPost(reader)
         val comment = newComment(author, open)
         listOf(POST to post, COMMENT to comment).forEach { (kind, id) ->
             reportByAll(kind, id)
+            block(kind, id, admin).fails(404, "COMMON.NOT_FOUND")
             call("DELETE", "/api/v1/blocks/" + block(kind, id).ok().read<String>("$.value.id"), moderator).fails(204)
             report(moderator, kind, id).fails(404)   // 가려진 것은 새로 신고할 수 없다 - 전과 같다
         }

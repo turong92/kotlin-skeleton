@@ -31,8 +31,9 @@ interface UserContentSource {
     fun find(viewerAccountId: String, kind: String, id: String): UserContent?
 
     /**
-     * 작성자를 차단하려고 찾는다. [find] 가 주는 것에 더해, **신고가 쌓여 자동으로 가려진 것**도 가려지기 전에 볼 수 있었으면 준다 -
-     * 자기 신고로 방금 가려진 글의 글쓴이를 이어서 차단할 수 있게. 가려진 것을 신고할 수는 없으니 [find] 와 나눈다.
+     * 작성자를 차단하려고 찾는다. [find] 가 주는 것에 더해, **신고가 쌓여 자동으로 가려진 것**도 이 사람이 신고했고 가려지기 전에 볼 수 있었으면 준다 -
+     * 자기 신고로 방금 가려진 글의 글쓴이를 이어서 차단할 수 있게. 신고하지 않은 사람에게는 null(가려졌다는 사실을 알리지 않는다).
+     * 가려진 것을 신고할 수는 없으니 [find] 와 나눈다.
      */
     fun findToBlock(viewerAccountId: String, kind: String, id: String): UserContent? = find(viewerAccountId, kind, id)
 }

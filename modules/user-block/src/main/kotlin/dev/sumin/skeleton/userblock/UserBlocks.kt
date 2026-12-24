@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.userblock
 
 import dev.sumin.skeleton.common.ApplicationException
+import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.author.AuthorCard
 import dev.sumin.skeleton.common.author.AuthorContext
 import dev.sumin.skeleton.common.author.AuthorDirectory
@@ -9,6 +10,7 @@ import dev.sumin.skeleton.common.erasure.AccountErasureListener
 import dev.sumin.skeleton.common.erasure.ErasureRequest
 import dev.sumin.skeleton.common.id.SortableIds
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.web.RateLimitStore
 import org.slf4j.LoggerFactory
 
 /** 차단 한 줄과 지금 이름 - 이름을 모르거나 지워진 작성자면 [author] 의 이름이 없다 */
@@ -23,6 +25,7 @@ class UserBlocks(
     private val store: UserBlockStore,
     private val contents: UserContents,
     private val authors: () -> AuthorDirectory,
+    private val limits: RateLimitStore,
     private val time: TimeProvider,
     private val properties: UserBlockProperties,
 ) {
@@ -30,6 +33,11 @@ class UserBlocks(
 
     /** 멱등이다 - 이미 차단했으면 있던 줄을 돌려준다. 상한은 동시에 몰리면 몇 줄 넘을 수 있다(줄을 세우지 않는다) */
     fun block(blockerId: String, kind: String, id: String): UserBlockView {
+        // 대상을 찾기 전에 센다 — 없는 id 를 훑는 시도도 한도에 걸리게
+        val limit = properties.rateLimit
+        if (!limits.consume("user-block:block:$blockerId", limit.capacity, limit.window.toMillis(), time.now()).allowed) {
+            throw ApplicationException("Too many block requests", PlatformErrorCode.TOO_MANY_REQUESTS)
+        }
         val content = contents.requireToBlock(blockerId, kind, id)
         if (content.ownerAccountId == blockerId) throw ApplicationException("Own account cannot be blocked", UserBlockErrorCode.SELF_BLOCK)
         val account = content.ownerAccountId

@@ -4,6 +4,8 @@ import dev.sumin.skeleton.common.author.AuthorDirectory
 import dev.sumin.skeleton.common.content.UserContentSource
 import dev.sumin.skeleton.common.content.UserContents
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.web.InMemoryFixedWindowRateLimitStore
+import dev.sumin.skeleton.common.web.RateLimitStore
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -29,6 +31,7 @@ class UserBlockAutoConfiguration {
                 "(implementation(project(\":modules:user-block-jdbc\"))) and its migration"
         }
         check(properties.maxBlocks in 1..MAX_BLOCKS) { "skeleton.user-block.max-blocks must be between 1 and $MAX_BLOCKS" }
+        check(properties.rateLimit.capacity >= 1) { "skeleton.user-block.rate-limit.capacity must be at least 1" }
         return BlockedAuthors(present)
     }
 
@@ -39,11 +42,12 @@ class UserBlockAutoConfiguration {
         store: UserBlockStore,
         sources: ObjectProvider<UserContentSource>,
         authors: ObjectProvider<AuthorDirectory>,
+        limits: ObjectProvider<RateLimitStore>,
         time: ObjectProvider<TimeProvider>,
         properties: UserBlockProperties,
     ): UserBlocks = UserBlocks(
         store, UserContents(sources.orderedStream().toList()), { authors.getIfAvailable { AuthorDirectory.NONE } },
-        time.getIfAvailable { TimeProvider.systemUtc() }, properties,
+        limits.getIfAvailable { InMemoryFixedWindowRateLimitStore() }, time.getIfAvailable { TimeProvider.systemUtc() }, properties,
     )
 
     @Bean

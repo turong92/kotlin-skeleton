@@ -78,9 +78,13 @@ class BoardModerationAutoConfiguration {
     @ConditionalOnMissingBean
     fun boardReportHolds(moderation: ObjectProvider<Moderation>): BoardReportHolds =
         object : BoardReportHolds {
-            override fun held(kind: String, id: Long) = target(kind, id)?.status == ModerationStatus.HIDDEN
-            override fun automatic(kind: String, id: Long) = target(kind, id)?.let { it.status == ModerationStatus.HIDDEN && it.hiddenBy == HiddenBy.AUTO } == true
-            private fun target(kind: String, id: Long) = moderation.getIfAvailable()?.find(kind, id.toString())
+            override fun held(kind: String, id: Long) = moderation.getIfAvailable()?.find(kind, id.toString())?.status == ModerationStatus.HIDDEN
+
+            override fun hiddenByReportOf(accountId: String, kind: String, id: Long): Boolean {
+                val reports = moderation.getIfAvailable() ?: return false
+                val target = reports.find(kind, id.toString()) ?: return false
+                return target.status == ModerationStatus.HIDDEN && target.hiddenBy == HiddenBy.AUTO && reports.reportedBy(accountId, kind, id.toString())
+            }
         }
 
     @Bean
