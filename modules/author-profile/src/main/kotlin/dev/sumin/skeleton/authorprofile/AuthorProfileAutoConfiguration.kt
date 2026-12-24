@@ -17,7 +17,11 @@ import dev.sumin.skeleton.common.author.AuthorAdoptionListener
 import dev.sumin.skeleton.common.author.AuthorDirectory
 import dev.sumin.skeleton.common.author.AuthorIdentities
 import dev.sumin.skeleton.common.erasure.AccountErasureListener
+import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.wake.runEach
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.autoconfigure.AutoConfiguration
@@ -98,19 +102,25 @@ class AuthorProfileAutoConfiguration {
         override fun inUse(keys: Collection<String>): Set<String> = repository.avatarKeysInUse(keys)
     }
 
-    /** 기동할 때 옛 글을 첫 프로필로 넘겨받는다 (`skeleton.author-profile.adopt-on-startup`, 기본 켜짐) — 끄면 아무것도 하지 않는다 */
+    /** 기동할 때 옛 글을 첫 프로필로 넘겨받는다 (`skeleton.author-profile.adopt-on-startup`, 기본 켜짐) — 끄면 아무것도 하지 않는다. 프로젝트 모드면 프로젝트마다 돈다 */
     @Bean
     @ConditionalOnMissingBean(name = ["authorProfileAdoptionRunner"])
     fun authorProfileAdoptionRunner(
         listeners: ObjectProvider<AuthorAdoptionListener>,
         service: AuthorProfileService,
         properties: AuthorProfileProperties,
+        projects: ObjectProvider<ProjectRegistry>,
     ): ApplicationRunner = ApplicationRunner {
-        if (properties.adoptOnStartup) AuthorAdoption({ listeners.orderedStream().toList() }, service).run()
+        if (properties.adoptOnStartup) {
+            projects.getIfAvailable().runEach({ project, e -> log.warn("author adoption failed for project '{}': {}", project.id, e.javaClass.simpleName) }) {
+                AuthorAdoption({ listeners.orderedStream().toList() }, service).run()
+            }
+        }
     }
 
     private companion object {
         /** [UploadKeyHolder.module] - `UploadedKeyUsage.answers` 가 같은 이름을 대답한다 */
         const val UPLOAD_KEY_MODULE = "author-profile"
+        val log: Logger = LoggerFactory.getLogger(AuthorAdoption::class.java)
     }
 }

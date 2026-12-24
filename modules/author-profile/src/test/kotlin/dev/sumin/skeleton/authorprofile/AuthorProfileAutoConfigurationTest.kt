@@ -9,6 +9,8 @@ import dev.sumin.skeleton.common.author.AuthorContext
 import dev.sumin.skeleton.common.author.AuthorDirectory
 import dev.sumin.skeleton.common.author.AuthorIdentities
 import dev.sumin.skeleton.common.erasure.AccountErasureListener
+import dev.sumin.skeleton.common.project.ProjectContext
+import dev.sumin.skeleton.common.project.ProjectRegistry
 import java.util.function.Supplier
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,6 +24,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.mock.env.MockEnvironment
 
 class AuthorProfileAutoConfigurationTest {
     @Configuration(proxyBeanMethods = false)
@@ -126,6 +129,31 @@ class AuthorProfileAutoConfigurationTest {
                 ctx.getBean("authorProfileAdoptionRunner", ApplicationRunner::class.java).run(DefaultApplicationArguments())
                 assertEquals(2, off.left)
                 assertFalse(ctx.getBean(AuthorProfileRepository::class.java).findPrimary("acc_1") != null)
+            }
+    }
+
+    @Test
+    fun `with projects the adoption runner looks at each project in its own context`() {
+        val looked = mutableListOf<String>()
+        val listener = object : AuthorAdoptionListener {
+            override val name = "board"
+            override fun pendingAccounts(limit: Int, after: String?): List<String> {
+                looked += ProjectContext.current().id
+                return emptyList()
+            }
+            override fun adopt(accountId: String, authorId: String): Int = 0
+        }
+        val registry = ProjectRegistry.from(
+            MockEnvironment()
+                .withProperty("skeleton.projects.a.hosts[0]", "a.test").withProperty("skeleton.projects.a.schema", "pa")
+                .withProperty("skeleton.projects.b.hosts[0]", "b.test").withProperty("skeleton.projects.b.schema", "pb"),
+        )
+        runner().withUserConfiguration(FakeRepository::class.java)
+            .withBean(AuthorAdoptionListener::class.java, Supplier { listener })
+            .withBean(ProjectRegistry::class.java, Supplier { registry })
+            .run { ctx ->
+                ctx.getBean("authorProfileAdoptionRunner", ApplicationRunner::class.java).run(DefaultApplicationArguments())
+                assertEquals(listOf("a", "b"), looked)
             }
     }
 
