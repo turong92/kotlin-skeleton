@@ -1,2 +1,3 @@
 dev.sumin.skeleton.moderation.ModerationAutoConfiguration
 dev.sumin.skeleton.moderation.web.ModerationAdminAutoConfiguration
+dev.sumin.skeleton.moderation.web.ModerationReportsAutoConfiguration

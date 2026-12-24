@@ -20,6 +20,7 @@ class Moderation(
     private val audit: OperatorAuditLog,
     private val time: TimeProvider,
     private val properties: ModerationProperties,
+    private val listeners: () -> List<ModerationListener> = { emptyList() },
 ) {
     /**
      * 신고 하나. 같은 신고자의 두 번째는 무시한다([ReportOutcome.accepted] false). [counted] 가 false 면 문턱에 세지 않는다(예: 자기 글 신고).
@@ -43,6 +44,7 @@ class Moderation(
                 target = target.copy(status = ModerationStatus.HIDDEN, hiddenBy = HiddenBy.AUTO, updatedAt = now, updatedBy = null)
                 store.saveTarget(target)
                 tasks.changed(kind, id)
+                tell(target)
             } else if (!hadOpenReports || (counted && !hadOpenCountedReports)) {
                 // 세는 신고의 첫 도착에도 낸다 - 세지 않는 신고가 먼저 열려 있어도 앱이 "세는 신고가 생겼다"를 알 수 있게
                 tasks.changed(kind, id)
@@ -137,10 +139,13 @@ class Moderation(
             val after = changed.target.copy(updatedAt = now, updatedBy = actor)
             store.saveTarget(after)
             if (after.status != before.status || after.hiddenBy != before.hiddenBy || changed.reportsClosed) tasks.changed(kind, id)
+            tell(after)   // 상태가 같아도 알린다 - 그 사이 어긋난 쪽이 운영자의 결정에 다시 맞춘다
             audit.record(OperatorAction(actor, action, AUDIT_TARGET_TYPE, "$kind/$id", mapOf("kind" to kind)))
             after
         }
     }
+
+    private fun tell(target: ModerationTarget) = listeners().forEach { it.changed(target) }
 
     /** [reportsClosed]: 열린 신고를 닫았다 - 상태가 안 바뀌어도 앱 효과(미해결 신고가 있으면 가림 등)를 다시 계산해야 한다 */
     private class Change(val target: ModerationTarget, val reportsClosed: Boolean = false)

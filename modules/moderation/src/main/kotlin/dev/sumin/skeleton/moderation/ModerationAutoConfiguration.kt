@@ -32,6 +32,10 @@ class ModerationAutoConfiguration {
         }
         check(properties.autoHideThreshold >= 1) { "skeleton.moderation.auto-hide-threshold must be at least 1" }
         check(properties.queue.defaultLimit in 1..properties.queue.maxLimit) { "skeleton.moderation.queue.default-limit must be between 1 and max-limit" }
+        check(properties.reports.rateLimit.capacity >= 1) { "skeleton.moderation.reports.rate-limit.capacity must be at least 1" }
+        check(properties.reports.reasons.isNotEmpty() && properties.reports.reasons.all { it.isNotBlank() && it.length <= 64 }) {
+            "skeleton.moderation.reports.reasons needs at least one reason, each 1..64 characters"
+        }
         return ModerationSetupCheck
     }
 
@@ -44,7 +48,10 @@ class ModerationAutoConfiguration {
         audit: ObjectProvider<OperatorAuditLog>,
         time: ObjectProvider<TimeProvider>,
         properties: ModerationProperties,
-    ): Moderation = Moderation(store, tasks, audit.getIfAvailable { NoOpOperatorAuditLog() }, time.getIfAvailable { TimeProvider.systemUtc() }, properties)
+        listeners: ObjectProvider<ModerationListener>,
+    ): Moderation = Moderation(store, tasks, audit.getIfAvailable { NoOpOperatorAuditLog() }, time.getIfAvailable { TimeProvider.systemUtc() }, properties) {
+        listeners.orderedStream().toList()
+    }
 
     @Bean
     @ConditionalOnMissingBean

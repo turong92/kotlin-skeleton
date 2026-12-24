@@ -10,3 +10,10 @@ skeleton:
     admin:
       enabled: false               # true 면 /api/v1/admin/moderation 운영자 경로가 열린다 (꺼져 있으면 404). 권한 moderation.read · .manage - 기본 역할 없음(전권만)
       base-path: /api/v1/admin/moderation
+    reports:
+      enabled: false               # true 면 로그인한 사용자의 신고 경로가 열린다 (꺼져 있으면 404). 대상 종류는 UserContentSource 빈이 정한다
+      base-path: /api/v1/reports
+      reasons: [spam, abuse, sexual, violence, privacy, other]   # 받는 사유 코드
+      rate-limit:
+        capacity: 20               # 한 사람이 window 안에 보낼 수 있는 신고
+        window: 1h

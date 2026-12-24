@@ -12,6 +12,11 @@
 | `GET /targets` | read | 대상 목록(`status`, `kind`, `cursor`, `limit`) |
 | `POST /targets/{kind}/{id}/uphold` · `dismiss` · `hide` · `unhide` | manage | 처리 |
 
+**사용자 신고 경로**(`skeleton.moderation.reports.enabled=true` 일 때만 — 꺼져 있으면 404). `POST /api/v1/reports` `{kind, id, reason, note?}` → 받으면 언제나 204. 두 번째 신고인지 · 이미 가려졌는지 · 몇 명이 신고했는지는 알려 주지 않는다. 대상이 있고 이 사람이 볼 수 있는지, 사본에 무엇을 담을지는 종류별 `UserContentSource`(platform `common.content`) 빈이 답한다 — 앱이나 글을 가진 모듈이 꽂고, 하나도 없으면 모든 신고가 400 이다. `note`(500자)는 사본 앞에 `[note] …` 로 붙어 신고가 처리될 때 사본과 함께 비워진다.
+오류: 모르는 종류 · 사유 · 긴 메모 400, 자기 글 `400 MODERATION.SELF_REPORT`, 로그인 안 함 401, 없거나 볼 수 없는 대상 404, 한도 초과 429(한도는 `RateLimitStore` 빈, 없으면 서버 메모리. 틀린 요청도 센다).
+
+**`ModerationListener`**: 대상 상태나 신고가 바뀐 뒤 같은 트랜잭션에서 불린다. 같은 DB 의 글 상태를 함께 바꿀 때 쓴다 — 예외를 던지면 신고 · 처리도 롤백되고, 같은 상태로 여러 번 불릴 수 있다.
+
 | 항목 | 내용 |
 |---|---|
 | 의존성 한 줄 | `implementation(project(":modules:moderation"))` |
@@ -20,7 +25,7 @@
 | 설정 접두사 | `skeleton.moderation` — [docs/config/modules/moderation.yml](../config/modules/moderation.yml) |
 | 기본 동작 | 꺼짐. `skeleton.moderation.enabled=true` 로 켜면 `Moderation` · `ModerationVisibility` 가 선다. 운영자 경로는 `admin.enabled` 도 있어야 열린다. |
 | 부팅에 필요한 것 | 켰을 때: 저장소 `ModerationStore` 와 `ModerationTasks`(`moderation-jdbc` 가 낸다). 없으면 무엇을 얹을지 말하고 기동에 실패한다. |
-| 교체 지점 | `ModerationStore`, `ModerationTasks`, `Moderation`, `ModerationVisibility`, `ModerationAdminController` |
+| 교체 지점 | `ModerationStore`, `ModerationTasks`, `Moderation`, `ModerationVisibility`, `ModerationAdminController`, `ContentReports`, `ReportController` |
 | 마이그레이션 | 없음 (스키마는 `moderation-jdbc`) |
 | 프론트 짝 | `@skeleton/moderation` |
 | 테스트 | `modules/moderation/src/test` |

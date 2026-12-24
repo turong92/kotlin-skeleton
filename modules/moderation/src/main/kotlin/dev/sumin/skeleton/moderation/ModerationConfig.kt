@@ -3,6 +3,7 @@ package dev.sumin.skeleton.moderation
 import dev.sumin.skeleton.common.ErrorCode
 import dev.sumin.skeleton.common.authz.DeclaredPermission
 import dev.sumin.skeleton.common.authz.PermissionDeclaration
+import java.time.Duration
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.http.HttpStatus
 
@@ -25,7 +26,24 @@ data class ModerationProperties(
     val snapshotMaxLength: Int = 2000,
     val queue: Queue = Queue(),
     val admin: Admin = Admin(),
+    val reports: Reports = Reports(),
 ) {
+    /** 로그인한 사람이 신고를 보내는 경로 */
+    data class Reports(
+        /** true 면 `POST {base-path}` 가 열린다 (꺼져 있으면 경로가 없어 404) */
+        val enabled: Boolean = false,
+        val basePath: String = "/api/v1/reports",
+        /** 받는 사유 - 이 밖의 값은 400 */
+        val reasons: List<String> = listOf("spam", "abuse", "sexual", "violence", "privacy", "other"),
+        val rateLimit: ReportRateLimit = ReportRateLimit(),
+    )
+
+    /** 한 계정이 [window] 동안 보낼 수 있는 신고 수 (거절된 시도도 센다) */
+    data class ReportRateLimit(
+        val capacity: Int = 20,
+        val window: Duration = Duration.ofHours(1),
+    )
+
     data class Queue(
         val defaultLimit: Int = 50,
         val maxLimit: Int = 100,
@@ -54,4 +72,7 @@ enum class ModerationErrorCode(
 ) : ErrorCode {
     /** 앱이 되살릴 수 없다고 표시한 대상을 풀려 했다 */
     NOT_RESTORABLE("MODERATION.NOT_RESTORABLE", HttpStatus.CONFLICT, "Target cannot be restored"),
+
+    /** 자기가 쓴 것을 신고했다 */
+    SELF_REPORT("MODERATION.SELF_REPORT", HttpStatus.BAD_REQUEST, "Own content cannot be reported"),
 }
