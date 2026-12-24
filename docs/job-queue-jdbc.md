@@ -22,7 +22,7 @@ skeleton:
 
 Schema: `modules/job-queue-jdbc/src/main/resources/db/migration/<vendor>/V20260910010000__jobs.sql` and
 `V20261005175044__jobs_log_context.sql` (adds `log_context`) and `V20261116160000__jobs_lane.sql` (adds `lane`; in the `schema.sql` mode on MySQL fold these columns into your copy of the `create table` instead — MySQL 8.4 has no `add column if not exists`)
-and `V20261224165000__jobs_updated_index.sql` (indexes on `updated_at` for retention and the admin list; deploy it at a quiet time if the table is large, and fold it in the same way in the `schema.sql` mode on MySQL)
+and `V20261224165000__jobs_updated_index.sql` (index on `status, updated_at` for retention and the admin list filtered by status; deploy it at a quiet time if the table is large, and fold it in the same way in the `schema.sql` mode on MySQL)
 (`postgresql` and `mysql`; Flyway picks the right one through `classpath:db/migration/{vendor}`; copy it into
 `schema.sql` in the no-Flyway mode). The app must assemble exactly one dialect module (`modules:db-postgresql`
 or `modules:db-mysql`) — instants are bound through its `SqlDialect`.

@@ -14,17 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### notification-jdbc — 여러 명 저장을 한 번에, 내 알림 목록 색인 (2026-12-25)
 
 - 묶기 열쇠가 없는 이벤트는 받는 사람 200명씩 넣기 한 문장 · 읽기 한 문장으로 저장한다(전에는 한 명에 두 문장). 돌려주는 값과 순서 · 중복 무시는 그대로. 부르는 쪽 트랜잭션이 없으면 묶음 단위로 커밋된다. 묶기 열쇠가 있는 이벤트는 그대로 한 명씩.
-- persistence-jdbc: `SqlDialect.insertIgnoreRows`(기본 구현 있음) — 여러 줄 `insertIgnore`.
+- persistence-jdbc: `SqlDialect.insertIgnoreRows`(기본 구현 있음) — 여러 줄 `insertIgnore`. 직접 만든 방언의 `insertIgnore` 가 소문자 ` values (` 를 한 번 쓰는 꼴이 아니면 이 함수도 직접 만들어야 한다(아니면 여러 명 알림 저장이 예외로 끝난다).
 - 새 마이그레이션 `V20261224165100__notification_inbox_recipient_index`: `notification_inbox (recipient_id, event_created_at, event_id)`. 목록이 그 사람의 줄을 모두 읽어 정렬하지 않는다. 줄이 많은 표는 한가한 때 배포한다.
 
 ### job-queue-jdbc — 정리 간격 분리, `updated_at` 색인 (2026-12-25)
 
 - `skeleton.job-queue.maintenance-interval`(기본 30초): 지난 잠금 복구 · 미처리 종류 확인 · 보관 정리는 이 간격으로만 돈다. 전에는 노는 큐도 `poll-interval`(2초)마다 돌았다. 집기 폴링은 그대로. 죽은 워커의 잡은 `stale-lock-timeout` 뒤 최대 이만큼 더 늦게 돌아온다(전에는 2초).
-- 새 마이그레이션 `V20261224165000__jobs_updated_index`: `jobs (status, updated_at, id)` · `(updated_at, id)` 색인. 보관 정리와 관리 목록이 표 전체를 훑지 않는다. 줄이 많은 표는 한가한 때 배포한다.
+- 새 마이그레이션 `V20261224165000__jobs_updated_index`: `jobs (status, updated_at, id)` 색인. 보관 정리와 상태를 고른 관리 목록이 표 전체를 훑지 않는다. 줄이 많은 표는 한가한 때 배포한다.
 
 ### 빌드 · 시험 — 종료 대기 제거, 빌드 캐시 (2026-12-25)
 
-- `apps/sample` 시험: `skeleton.scheduler.shutdown-await-termination: 0s`. 멈춰 둔 캐시 컨텍스트가 닫힐 때마다 10초씩 기다리던 것을 없앴다. 운영 기본값(10초)은 그대로.
+- `apps/sample` · `apps/api` · `apps/workbench` 시험: `skeleton.scheduler.shutdown-await-termination: 0s`. 멈춰 둔 캐시 컨텍스트가 닫힐 때마다 10초씩 기다리던 것을 없앴다. 운영 기본값(10초)은 그대로.
 - `org.gradle.caching=true`. 레포의 다른 파일을 읽는 시험(`platform` · `migration-flyway` · `persistence-jdbc` · `apps/api` · `apps/sample`)에 빠져 있던 입력을 적었다 — 전에는 그 파일만 바뀌면 `UP-TO-DATE` 로 넘어갔다. nightly 전체 빌드는 `--no-build-cache`.
 
 ### job-queue-jdbc — 잡 처리 중 일꾼 id 가 바뀌어도 임대 유지 (2026-12-22)
