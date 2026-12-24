@@ -11,6 +11,7 @@ import dev.sumin.skeleton.common.upload.UploadImages
 import dev.sumin.skeleton.common.upload.UploadKeyHolder
 import dev.sumin.skeleton.common.upload.UploadedKeyUsage
 import dev.sumin.skeleton.common.upload.UploadedKeyUsages
+import dev.sumin.skeleton.common.wake.repeat
 import dev.sumin.skeleton.common.web.ClientIps
 import dev.sumin.skeleton.common.web.InMemoryFixedWindowRateLimitStore
 import dev.sumin.skeleton.common.web.PublicEndpointContributor
@@ -33,7 +34,6 @@ import dev.sumin.skeleton.storage.StorageUploadCompletion
 import dev.sumin.skeleton.storage.UploadCompletionListener
 import dev.sumin.skeleton.storage.UploadInspector
 import java.time.Duration
-import java.time.Instant
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.SmartInitializingSingleton
@@ -164,20 +164,9 @@ class StorageWebAutoConfiguration {
     ): SmartInitializingSingleton = SmartInitializingSingleton {
         val log = LoggerFactory.getLogger(StorageGuestCleanup::class.java)
         val scheduler = schedulers.getIfAvailable()
-        if (scheduler == null) {
-            log.warn("skeleton.storage.web.guest.cleanup.enabled=true but there is no skeletonTaskScheduler bean (add the scheduler module) - unattached guest uploads are not cleaned")
-        } else {
-            scheduler.scheduleWithFixedDelay(
-                {
-                    try {
-                        cleanup.run().takeIf { it > 0 }?.let { log.info("storage guest cleanup deleted {} unattached upload(s)", it) }
-                    } catch (e: Exception) {
-                        log.warn("storage guest cleanup failed: {}", e.toString())
-                    }
-                },
-                Instant.now().plus(Duration.ofMinutes(5)),
-                Duration.ofHours(1),
-            )
+            ?: return@SmartInitializingSingleton log.warn("skeleton.storage.web.guest.cleanup.enabled=true but there is no skeletonTaskScheduler bean (add the scheduler module) - unattached guest uploads are not cleaned")
+        scheduler.repeat("storage guest cleanup", Duration.ofHours(1), log, firstAfter = Duration.ofMinutes(5)) {
+            cleanup.run().takeIf { it > 0 }?.let { log.info("storage guest cleanup deleted {} unattached upload(s)", it) }
         }
     }
 
@@ -225,20 +214,9 @@ class StorageWebAutoConfiguration {
     ): SmartInitializingSingleton = SmartInitializingSingleton {
         val log = LoggerFactory.getLogger(StorageMemberCleanup::class.java)
         val scheduler = schedulers.getIfAvailable()
-        if (scheduler == null) {
-            log.warn("skeleton.storage.web.cleanup.enabled=true but there is no skeletonTaskScheduler bean (add the scheduler module) - abandoned member uploads are not cleaned")
-        } else {
-            scheduler.scheduleWithFixedDelay(
-                {
-                    try {
-                        cleanup.run().takeIf { it > 0 }?.let { log.info("storage member cleanup deleted {} abandoned upload(s)", it) }
-                    } catch (e: Exception) {
-                        log.warn("storage member cleanup failed: {}", e.toString())
-                    }
-                },
-                Instant.now().plus(Duration.ofMinutes(10)),
-                Duration.ofHours(1),
-            )
+            ?: return@SmartInitializingSingleton log.warn("skeleton.storage.web.cleanup.enabled=true but there is no skeletonTaskScheduler bean (add the scheduler module) - abandoned member uploads are not cleaned")
+        scheduler.repeat("storage member cleanup", Duration.ofHours(1), log, firstAfter = Duration.ofMinutes(10)) {
+            cleanup.run().takeIf { it > 0 }?.let { log.info("storage member cleanup deleted {} abandoned upload(s)", it) }
         }
     }
 }

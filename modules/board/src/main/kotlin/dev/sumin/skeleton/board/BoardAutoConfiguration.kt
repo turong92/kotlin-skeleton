@@ -14,8 +14,8 @@ import dev.sumin.skeleton.common.upload.UploadImages
 import dev.sumin.skeleton.common.upload.UploadKeyHolder
 import dev.sumin.skeleton.common.wake.OnRequestTask
 import dev.sumin.skeleton.common.wake.SimpleOnRequestTask
+import dev.sumin.skeleton.common.wake.repeat
 import java.time.Duration
-import java.time.Instant
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.SmartInitializingSingleton
 import org.springframework.beans.factory.annotation.Qualifier
@@ -192,23 +192,11 @@ class BoardAutoConfiguration {
         @Qualifier("skeletonTaskScheduler") schedulers: ObjectProvider<TaskScheduler>,
     ): SmartInitializingSingleton = SmartInitializingSingleton {
         val log = LoggerFactory.getLogger(BoardPublicAttachments::class.java)
+        if (publicUploads.getIfAvailable() == null) return@SmartInitializingSingleton
         val scheduler = schedulers.getIfAvailable()
-        if (publicUploads.getIfAvailable() != null) {
-            if (scheduler == null) {
-                log.warn("storage public uploads are on but there is no skeletonTaskScheduler bean (add the scheduler module) - public copies are only kept in step by board events and by the wake call of the request-driven mode")
-            } else {
-                scheduler.scheduleWithFixedDelay(
-                    { try { attachments.processQueue() } catch (e: Exception) { log.warn("board public attachment queue failed: {}", e.toString()) } },
-                    Instant.now().plus(BoardPublicAttachments.TICK),
-                    BoardPublicAttachments.TICK,
-                )
-                scheduler.scheduleWithFixedDelay(
-                    { try { attachments.fullPass() } catch (e: Exception) { log.warn("board public attachment full pass failed: {}", e.toString()) } },
-                    Instant.now().plus(Duration.ofMinutes(5)),
-                    Duration.ofHours(1),
-                )
-            }
-        }
+            ?: return@SmartInitializingSingleton log.warn("storage public uploads are on but there is no skeletonTaskScheduler bean (add the scheduler module) - public copies are only kept in step by board events and by the wake call of the request-driven mode")
+        scheduler.repeat("board public attachment queue", BoardPublicAttachments.TICK, log) { attachments.processQueue() }
+        scheduler.repeat("board public attachment full pass", Duration.ofHours(1), log, firstAfter = Duration.ofMinutes(5)) { attachments.fullPass() }
     }
 
     /**

@@ -2,12 +2,13 @@ package dev.sumin.skeleton.notification.push
 
 import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.wake.repeat
+import dev.sumin.skeleton.common.wake.runEach
 import dev.sumin.skeleton.notification.advertising.AdvertisingGates
 import dev.sumin.skeleton.notification.NotificationAutoConfiguration
 import dev.sumin.skeleton.notification.NotificationChannelDeclaration
 import dev.sumin.skeleton.notification.NotificationDeliveryHooks
 import dev.sumin.skeleton.notification.NotificationSubscriptionRegistry
-import java.time.Instant
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.SmartInitializingSingleton
@@ -160,32 +161,9 @@ class PushAutoConfiguration {
     ): SmartInitializingSingleton = SmartInitializingSingleton {
         val log = LoggerFactory.getLogger(PushStaleCleanup::class.java)
         val scheduler = schedulers.getIfAvailable()
-        if (scheduler == null) {
-            log.warn("push stale-cleanup is on but there is no skeletonTaskScheduler bean (add the scheduler module) - old devices are only removed when the app calls PushStaleCleanup.run")
-        } else {
-            val interval = properties.staleCleanup.interval
-            scheduler.scheduleWithFixedDelay(
-                {
-                    try {
-                        val registry = projects.getIfAvailable()
-                        if (registry == null) {
-                            cleanup.run()
-                        } else {
-                            registry.forEachProject { project ->
-                                try {
-                                    cleanup.run()
-                                } catch (e: Exception) {
-                                    log.warn("push stale-cleanup failed for project '{}': {}", project.id, e.toString())
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        log.warn("push stale-cleanup failed: {}", e.toString())
-                    }
-                },
-                Instant.now().plus(interval),
-                interval,
-            )
+            ?: return@SmartInitializingSingleton log.warn("push stale-cleanup is on but there is no skeletonTaskScheduler bean (add the scheduler module) - old devices are only removed when the app calls PushStaleCleanup.run")
+        scheduler.repeat("push stale-cleanup", properties.staleCleanup.interval, log) {
+            projects.getIfAvailable().runEach({ project, e -> log.warn("push stale-cleanup failed for project '{}': {}", project.id, e.toString()) }) { cleanup.run() }
         }
     }
 }

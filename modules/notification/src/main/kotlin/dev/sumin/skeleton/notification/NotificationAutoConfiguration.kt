@@ -2,12 +2,13 @@ package dev.sumin.skeleton.notification
 
 import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.common.wake.repeat
+import dev.sumin.skeleton.common.wake.runEach
 import dev.sumin.skeleton.notification.advertising.AdvertisingConsentPolicy
 import dev.sumin.skeleton.notification.advertising.AdvertisingGate
 import dev.sumin.skeleton.notification.advertising.AdvertisingGates
 import dev.sumin.skeleton.notification.advertising.AdvertisingProperties
 import dev.sumin.skeleton.notification.advertising.AdvertisingRecipientZones
-import java.time.Instant
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.SmartInitializingSingleton
@@ -129,31 +130,9 @@ class NotificationAutoConfiguration {
     ): SmartInitializingSingleton = SmartInitializingSingleton {
         val log = LoggerFactory.getLogger(NotificationInboxRetention::class.java)
         val scheduler = schedulers.getIfAvailable()
-        if (scheduler == null) {
-            log.warn("notification retention is on but there is no skeletonTaskScheduler bean (add the scheduler module) - old inbox rows are only removed when the app calls NotificationInboxRetention.run")
-        } else {
-            scheduler.scheduleWithFixedDelay(
-                {
-                    try {
-                        val registry = projects.getIfAvailable()
-                        if (registry == null) {
-                            retention.run()
-                        } else {
-                            registry.forEachProject { project ->
-                                try {
-                                    retention.run()
-                                } catch (e: Exception) {
-                                    log.warn("notification retention failed for project '{}': {}", project.id, e.toString())
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        log.warn("notification retention failed: {}", e.toString())
-                    }
-                },
-                Instant.now().plus(properties.interval),
-                properties.interval,
-            )
+            ?: return@SmartInitializingSingleton log.warn("notification retention is on but there is no skeletonTaskScheduler bean (add the scheduler module) - old inbox rows are only removed when the app calls NotificationInboxRetention.run")
+        scheduler.repeat("notification retention", properties.interval, log) {
+            projects.getIfAvailable().runEach({ project, e -> log.warn("notification retention failed for project '{}': {}", project.id, e.toString()) }) { retention.run() }
         }
     }
 }

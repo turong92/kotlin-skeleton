@@ -34,6 +34,7 @@
 
 - **`DayWindow`** (`common/time`): 「하루」 — `DayWindow.containing(now, zone)` 이 그 시간대의 자정부터 다음 자정 전까지 `[from, to)` 를 돌려준다. 하루 단위 상한(`ads-admob` · `ads-web-rewarded`)이 같은 경계를 쓴다.
 - **`TimeIdCursor`** (`common`): 「시각 · id」 순서 목록의 다음 쪽 커서 글자. `encode(at, id)` · `decode(text)` — 비면 `null`(첫 쪽), 읽을 수 없으면 `400 VALIDATION_FAILED`(field `cursor`). 한 API 에 목록이 여럿이면 `kind` 로 서로 못 쓰게 가른다. `payment` · `point` 가 쓴다.
+- **`TaskScheduler.repeat` · `ProjectRegistry?.runEach`** (`common/wake`): 모듈의 주기 청소를 거는 두 도우미. `repeat(이름, 간격, log)` 은 실패를 경고로 남기고 다음 주기에 다시 돌고, `runEach` 는 프로젝트마다 돌되 **한 프로젝트의 실패가 다음 프로젝트를 건너뛰게 하지 않는다**(첫 실패를 돌려준다).
 
 ## 속도 제한 (`skeleton.web.rate-limit` · 모듈의 한도)
 

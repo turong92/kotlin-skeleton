@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.wake.OnRequestTask
 import dev.sumin.skeleton.common.wake.PeriodicRunCheck
 import dev.sumin.skeleton.common.wake.SimpleOnRequestTask
+import dev.sumin.skeleton.common.wake.repeat
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.legal.ConsentService
 import dev.sumin.skeleton.legal.ConsentStore
@@ -15,7 +16,6 @@ import dev.sumin.skeleton.notification.advertising.AdvertisingConsentPolicy
 import dev.sumin.skeleton.notification.advertising.AdvertisingGate
 import dev.sumin.skeleton.notification.advertising.AdvertisingNoticeStore
 import dev.sumin.skeleton.notification.advertising.AdvertisingProperties
-import java.time.Instant
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.SmartInitializingSingleton
@@ -132,15 +132,7 @@ class NotificationLegalAutoConfiguration {
     ): SmartInitializingSingleton = SmartInitializingSingleton {
         val log = LoggerFactory.getLogger(AdvertisingReconfirmScanner::class.java)
         val scheduler = schedulers.getIfAvailable()
-        if (scheduler == null) {
-            log.warn("advertising reconfirm scan has no skeletonTaskScheduler bean (add the scheduler module) - reminders are only sent when the app calls AdvertisingReconfirmScanner.run")
-        } else {
-            val interval = properties.reconfirmScanInterval
-            scheduler.scheduleWithFixedDelay(
-                { runner.run() },
-                Instant.now().plus(interval),
-                interval,
-            )
-        }
+            ?: return@SmartInitializingSingleton log.warn("advertising reconfirm scan has no skeletonTaskScheduler bean (add the scheduler module) - reminders are only sent when the app calls AdvertisingReconfirmScanner.run")
+        scheduler.repeat("advertising reconfirm scan", properties.reconfirmScanInterval, log) { runner.run() }
     }
 }
