@@ -81,6 +81,23 @@ HTTP 는 `skeleton.board.http.base-path`(기본 `/api/v1/boards`)에 열린다 (
 코드 · 스키마 변경 없이 설정만: `skeleton.board.reaction.types: [LIKE, EMPATHY, SAD]` (대문자 코드). 서버는 `GET /config` 의 `reactionTypes` 로 프론트에 알리고, 모르는 코드는 `400 BOARD.REACTION_TYPE_INVALID`.
 설정에서 뺀 종류의 옛 반응은 DB 에 남지만 응답의 `counts` · `myReactions` 에는 나오지 않는다 (합계 `reaction_count` 에는 남는다). `mode: PER_TYPE` 으로 바꾸면 종류마다 하나씩 여러 종류를 함께 누를 수 있다 (역방향 전환은 SINGLE 이 다음 반응 때 그 사람의 다른 종류를 지운다).
 
+## 신고 · 차단 (`moderation` · `user-block`)
+
+모듈을 넣고 켜면 스스로 이어진다. 둘 다 없거나 꺼져 있으면 응답도 쿼리도 전과 같다. 두 기능의 `kind` 는 글 `board.post`, 댓글 `board.comment` 이고 공개된 것만 가리킬 수 있다.
+
+**신고로 가린 글은 신고 관리(`/api/v1/admin/moderation`)에서 먼저 푼다.** 게시판의 `PUT …/moderation {status: PUBLISHED}` 로는 풀 수 없다 — 신고 쪽이 아직 `HIDDEN` 이면 `409 BOARD.HIDDEN_BY_REPORTS`. 게시판에서만 풀면 신고 쪽이 숨김으로 남아 새 신고가 쌓여도 다시 가려지지 않는다.
+
+| 가려진 까닭 | 푸는 법 |
+|---|---|
+| 신고가 문턱을 넘었다 | 신고 관리 `dismiss`(신고가 틀렸다) |
+| 신고를 `uphold` 했거나 신고 관리에서 `hide` 했다 | 신고 관리 `unhide` |
+| 운영자가 게시판에서 직접 가렸다 | 게시판 `PUT …/moderation {status: PUBLISHED}` |
+| 둘 다 | 신고 관리에서 푼 다음 게시판에서 한 번 더 |
+
+신고 처리가 되살리는 것은 신고 처리가 가린 것(`ModeratedBy.REPORTS`)뿐이다. 신고 관리 권한(`moderation.read` · `moderation.manage`)은 `board.moderate` 와 따로다 — 게시판 운영자에게 신고도 맡기려면 역할에 더한다.
+
+**차단**: 차단한 사람의 글은 목록 · 전체 수에서 빠지고 상세는 `404`. 댓글은 답글이 매달릴 자리만 남는다(본문 · 이름은 null, 첨부는 `[]`). 차단당한 쪽의 화면은 그대로다. 운영자에게는 거르지 않는다.
+
 ## 비회원 작성 · 승인 대기 · 고친 판 · 댓글 첨부 (새 기능은 모두 꺼진 채 시작한다)
 
 설계 · 근거: `docs/superpowers/specs/2026-10-17-board-guest-moderation-design.md`. **기본 설정에서 기존 사용처의 동작은 바뀌지 않는다** — 응답에 덧붙는 키만 있다(`authorGuest` · `canManageComments` · `commentApproval` · `pendingRevision` · 댓글 `attachments` · 게시판 `settings` · `GET /config` 의 `guestEnabled` · `guestSecret` · `guestNameMaxLength` · `captchaRequired` · `commentMaxAttachments`). 프론트가 읽는 계약: [board-http-contract](../board-http-contract.md).

@@ -17,6 +17,12 @@
 
 **`ModerationListener`**: 대상 상태나 신고가 바뀐 뒤 같은 트랜잭션에서 불린다. 같은 DB 의 글 상태를 함께 바꿀 때 쓴다 — 예외를 던지면 신고 · 처리도 롤백되고, 같은 상태로 여러 번 불릴 수 있다.
 
+**`moderation.changed` 처리기는 켠 앱이 반드시 둔다.** 글 상태를 `ModerationListener` 로 이미 맞추는 앱(board 가 그렇다)도 마찬가지다 — 없으면 일이 쌓이다가 유예(`skeleton.job-queue.unhandled-type-grace`, 기본 1일) 뒤 DEAD 가 된다. 더 할 일이 없으면 빈 처리기면 된다(본: `apps/sample` 의 `board/ModerationChangedJobHandler`).
+
+**게시판과 함께 쓸 때 — 신고로 가려진 글은 여기서 먼저 푼다.** `board` 가 있으면 글(`board.post`) · 댓글(`board.comment`)의 숨김과 되살림이 스스로 이어진다. 신고 쪽이 `HIDDEN` 인 동안 게시판에서 공개로 되돌리면 `409 BOARD.HIDDEN_BY_REPORTS` 다. 신고가 틀렸으면 `dismiss`, 이미 `uphold` 했거나 운영자가 `hide` 로 가렸으면 `unhide`. 자세한 순서는 [board](board.md#신고--차단-moderation--user-block).
+
+**탈퇴**: 계정이 완전히 지워질 때 그 사람이 낸 신고의 `reporter_id` 를 되돌릴 수 없는 표지로 바꾼다(`ModerationErasure`, `AccountErasureListener`). 신고 줄은 남아 쌓인 수와 숨김이 그대로다. 처리한 운영자의 계정 id(`resolved_by` · `updated_by`)는 처리 기록이라 남는다.
+
 | 항목 | 내용 |
 |---|---|
 | 의존성 한 줄 | `implementation(project(":modules:moderation"))` |
@@ -25,7 +31,7 @@
 | 설정 접두사 | `skeleton.moderation` — [docs/config/modules/moderation.yml](../config/modules/moderation.yml) |
 | 기본 동작 | 꺼짐. `skeleton.moderation.enabled=true` 로 켜면 `Moderation` · `ModerationVisibility` 가 선다. 운영자 경로는 `admin.enabled` 도 있어야 열린다. |
 | 부팅에 필요한 것 | 켰을 때: 저장소 `ModerationStore` 와 `ModerationTasks`(`moderation-jdbc` 가 낸다). 없으면 무엇을 얹을지 말하고 기동에 실패한다. |
-| 교체 지점 | `ModerationStore`, `ModerationTasks`, `Moderation`, `ModerationVisibility`, `ModerationAdminController`, `ContentReports`, `ReportController` |
+| 교체 지점 | `ModerationStore`, `ModerationTasks`, `Moderation`, `ModerationVisibility`, `ModerationAdminController`, `ContentReports`, `ReportController`, `ModerationErasure` |
 | 마이그레이션 | 없음 (스키마는 `moderation-jdbc`) |
 | 프론트 짝 | `@skeleton/moderation` |
 | 테스트 | `modules/moderation/src/test` |
