@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 신고 · 차단의 `kind` 는 `board.post` · `board.comment`. 공개(PUBLISHED)된 것만 가리킬 수 있다. 차단은 신고가 쌓여 자동으로 가려진 것도 받는다 — 문턱을 넘긴 신고 바로 뒤의 `POST /blocks` 가 404 가 아니다(`UserContentSource.findToBlock`, 기본은 `find` 와 같다).
 - 신고 처리가 가리면 HIDDEN 이 되고(`ModeratedBy.REPORTS`), 풀리면 **신고 처리가 가린 것만** 되살아난다. 운영자가 게시판에서 직접 가린 것 · 글쓴이가 지운 것은 그대로다.
 - **신고로 가린 글은 신고 관리에서 푼다.** 신고 쪽이 아직 숨김인 글 · 댓글을 게시판 운영 경로에서 공개로 되돌리면 `409 BOARD.HIDDEN_BY_REPORTS` — 게시판에서만 풀면 신고 쪽이 숨김으로 남아 새 신고가 쌓여도 다시 가려지지 않기 때문이다. 신고 모듈을 끄면 막지 않는다. 새 포트 `BoardReportHolds`.
-- 차단한 사람의 글은 목록 · 전체 수에서 빠지고 상세는 404. 댓글은 자리만 남는다(`status` PUBLISHED 인데 `body` · `authorName` 이 null). 그 댓글에는 답글 · 반응을 달 수 없고 알림도 오지 않는다. 자기 글 목록과 운영자에게는 거르지 않는다.
+- 차단한 사람의 글은 목록 · 전체 수에서 빠지고 상세는 404. 댓글은 자리만 남는다(`status` PUBLISHED 인데 `body` · `authorName` 이 null). 그 댓글에는 답글 · 반응을 달 수 없고 알림도 오지 않는다. 차단한 사람의 글에 달린 답글도 알리지 않는다. 자기 글 목록과 운영자에게는 거르지 않는다.
 - 자기 저장소를 쓰는 앱: `PostQuery.excludedAuthors` 를 쿼리에 반영해야 차단이 목록에 먹는다. `hideByReport` · `restoreFromReport` 는 기본 구현이 있다.
 - 신고된 글을 임시저장으로 돌렸다가 다시 공개하는 길도 같은 409 로 막는다(글쓴이 · 글 주인의 승인 포함). 임시저장은 신고가 풀려도 임시저장으로 남는다.
 - 글쓴이 · 글 주인의 상태 변경이 그 사이 내려진 가리기 · 삭제를 덮지 못한다. **자기 저장소를 쓰는 앱**: `PostChange.unlessModerated` 면 HIDDEN · DELETED 인 글에 쓰지 않고 null, `setStatus(…, ModeratedBy.OWNER)` 는 `postOwnerMayModerate` 가 아니면 null 을 준다.
