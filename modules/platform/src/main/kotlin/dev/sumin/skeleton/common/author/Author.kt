@@ -54,6 +54,6 @@ interface AuthorAdoptionListener {
      */
     fun pendingAccounts(limit: Int, after: String? = null): List<String>
 
-    /** [accountId] 의 옛 행을 공개 작성자 id [authorId] 로 옮기고 옮긴 행 수를 돌려준다. **0 은 "옮길 것이 없었다"(이미 옮겼거나 대상이 아님)이고 예외 없이 끝난 것이다** — 실행기는 이를 끝남으로 보고 첫 프로필의 `adopted_at` 을 채운다. 못 옮겼으면 던진다 */
+    /** [accountId] 의 옛 행을 공개 작성자 id [authorId] 로 옮기고 옮긴 행 수를 돌려준다. **0 은 "옮길 것이 없었다"(이미 옮겼거나 대상이 아님)이고 예외 없이 끝난 것이다** — **모든** 구현이 이렇게 끝나야 첫 프로필의 `adopted_at` 이 찬다. 못 옮겼으면 던진다. [pendingAccounts] 가 돌려준 적 없는 계정으로도 불린다 — 옮길 것이 없으면 던지지 말고 0 을 돌려준다(던지면 그 계정은 목록을 볼 때마다 다시 한다) */
     fun adopt(accountId: String, authorId: String): Int
 }

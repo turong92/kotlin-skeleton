@@ -250,7 +250,7 @@ class BoardSafetyIntegrationTest {
         assertHiddenFrom(reader, post)
     }
 
-    /** 문턱을 넘긴 신고 바로 뒤의 차단 —대상은 방금 가려졌다. 신고하지 않은 사람 · 운영자의 결정 · 지운 것은 없는 것과 같은 답이다 */
+    /** 문턱을 넘긴 신고 바로 뒤의 차단 — 대상은 방금 가려졌다. 신고하지 않은 사람 · 운영자의 결정 · 지운 것은 없는 것과 같은 답이다 */
     @Test
     fun `those who reported can still block the author of what got hidden, nobody else can tell it exists`() {
         fun block(kind: String, id: Long, token: String = moderator) = call("POST", "/api/v1/blocks", token, """{"kind":"$kind","id":"$id"}""")
