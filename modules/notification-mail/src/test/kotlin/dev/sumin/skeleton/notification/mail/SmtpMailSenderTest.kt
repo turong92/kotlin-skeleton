@@ -8,10 +8,10 @@ import org.junit.jupiter.api.Test
 import org.springframework.mail.javamail.JavaMailSenderImpl
 
 class SmtpMailSenderTest {
-    private class RecordingJavaMailSender(private val fail: Boolean = false) : JavaMailSenderImpl() {
+    private class RecordingJavaMailSender(private val fail: Boolean = false, private val reason: String = "smtp down") : JavaMailSenderImpl() {
         val sent = mutableListOf<MimeMessage>()
         override fun doSend(mimeMessages: Array<out MimeMessage>, originalMessages: Array<out Any>?) {
-            if (fail) throw IllegalStateException("smtp down")
+            if (fail) throw IllegalStateException(reason)
             sent += mimeMessages
         }
     }
@@ -37,5 +37,35 @@ class SmtpMailSenderTest {
         val result = sender.send(MailMessage(to = listOf("a@b.c"), subject = "s", text = "t"))
         assertFalse(result.accepted)
         assertEquals("smtp down", result.detail)
+    }
+
+    @Test
+    fun `같은 멱등 키는 같은 Message-ID 로 나가고, 키가 없으면 정하지 않는다`() {
+        val smtp = RecordingJavaMailSender()
+        val sender = SmtpMailSender(smtp, "Acme <no-reply@example.com>")
+        val mail = MailMessage(to = listOf("a@b.co"), subject = "s", text = "t")
+
+        listOf("k1\r\nBcc: x@y.z", "k1\r\nBcc: x@y.z", "k2", null).forEach { sender.send(mail.copy(idempotencyKey = it)) }
+
+        val ids = smtp.sent.map { it.messageID }
+        assertEquals(ids[0], ids[1])
+        assertTrue(ids[0] != ids[2] && Regex("<[0-9a-f]+@example\\.com>").matches(ids[0]))
+        assertEquals(null, ids[3])
+    }
+
+    @Test
+    fun `전송 실패 로그에 받는 주소가 남지 않는다`() {
+        val logger = org.slf4j.LoggerFactory.getLogger(SmtpMailSender::class.java) as ch.qos.logback.classic.Logger
+        val lines = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>().apply { start() }
+        logger.addAppender(lines)
+        try {
+            SmtpMailSender(RecordingJavaMailSender(fail = true, reason = "550 <asker@example.com> unknown"), "no-reply@example.com")
+                .send(MailMessage(to = listOf("asker@example.com"), subject = "s", text = "t"))
+        } finally {
+            logger.detachAppender(lines)
+        }
+        val line = lines.list.single().formattedMessage
+        assertTrue("550" in line)
+        assertFalse("asker@example.com" in line)
     }
 }

@@ -11,6 +11,8 @@ data class MailMessage(
     val notificationType: String? = null,
     /** 받는 사람의 계정 id - 광고성 메일은 한 계정에 한 통이어야 하고(동의는 계정마다 본다) 이 값이 필수다 */
     val accountId: String? = null,
+    /** 같은 메일임을 알리는 키 — 재시도로 다시 보낼 때 같은 값을 준다. SMTP 는 같은 `Message-ID` 로 내보낸다(두 통을 하나로 접는 것은 받는 쪽 서버의 몫이다). 값은 해시해서 쓴다 */
+    val idempotencyKey: String? = null,
 ) {
     init {
         require(to.isNotEmpty()) { "Mail recipients must not be empty." }
