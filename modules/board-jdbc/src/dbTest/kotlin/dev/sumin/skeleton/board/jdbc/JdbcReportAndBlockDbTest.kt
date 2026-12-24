@@ -1,6 +1,12 @@
 package dev.sumin.skeleton.board.jdbc
 
+import dev.sumin.skeleton.board.BOARD_POST_KIND
+import dev.sumin.skeleton.board.BoardAccess
+import dev.sumin.skeleton.board.BoardErrorCode
+import dev.sumin.skeleton.board.BoardException
+import dev.sumin.skeleton.board.BoardReportHolds
 import dev.sumin.skeleton.board.CommentStatus
+import dev.sumin.skeleton.board.DefaultBoardPolicy
 import dev.sumin.skeleton.board.ModeratedBy
 import dev.sumin.skeleton.board.NewPost
 import dev.sumin.skeleton.board.PostChange
@@ -8,10 +14,14 @@ import dev.sumin.skeleton.board.PostQuery
 import dev.sumin.skeleton.board.PostSort
 import dev.sumin.skeleton.board.PostStatus
 import dev.sumin.skeleton.board.jdbc.BoardDb.T0
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** 차단한 작성자를 뺀 쪽 나눔, 신고 처리의 조건부 가리기 · 되살리기 */
 class JdbcReportAndBlockDbTest {
@@ -96,5 +106,33 @@ class JdbcReportAndBlockDbTest {
             }
             assertEquals(PostStatus.HIDDEN, db.posts.find(post)!!.status)
         }
+    }
+
+    @Test
+    fun `a draft its author publishes while the hiding report is still committing ends up hidden`() {
+        db.jdbc.update("create table if not exists test_report_holds (id bigint primary key)", emptyMap<String, Any>())   // 신고 쪽 상태 표를 흉내 낸다
+        val holds = BoardReportHolds { _, id -> db.scalar("select count(*) from test_report_holds where id = :id", "id" to id) > 0 }
+        val access = BoardAccess(db.boards, db.posts, db.comments, DefaultBoardPolicy(), holds = holds)
+        val draft = db.newPost(db.newBoard(), status = PostStatus.DRAFT).id
+        val reported = CountDownLatch(1)
+        parallel(2) { i ->
+            if (i == 0) {
+                db.tx.executeWithoutResult {
+                    db.jdbc.update("insert into test_report_holds (id) values (:id)", mapOf("id" to draft))
+                    assertNull(db.posts.hideByReport(draft, T0), "a draft is not public, so there is nothing to hide yet")
+                    reported.countDown()
+                    Thread.sleep(500)   // 공개 저장이 앞 물음을 지나 글 행의 잠금을 기다리게 한다
+                }
+            } else {
+                assertTrue(reported.await(10, TimeUnit.SECONDS))
+                val refused = assertFailsWith<BoardException> {
+                    access.publishing(BOARD_POST_KIND, draft, T0) {
+                        db.posts.update(draft, PostChange(status = PostStatus.PUBLISHED, unlessModerated = true), T0)
+                    }
+                }
+                assertEquals(BoardErrorCode.HIDDEN_BY_REPORTS, refused.errorCode)
+            }
+        }
+        assertEquals(PostStatus.HIDDEN, db.posts.find(draft)!!.status)
     }
 }

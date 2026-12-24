@@ -34,10 +34,10 @@ class ReactionService(
 
     fun reactToComment(caller: BoardCaller, boardCode: String, postId: Long, commentId: Long, type: String?): ReactionState {
         val code = support.requireType(type)
-        val post = access.post(caller, boardCode, postId)
+        val viewed = access.view(caller, boardCode, postId)
+        val post = viewed.post
         val comment = visibleComment(caller, boardCode, post, commentId)
-        val blocked = BoardAuthors.key(comment.authorRef, comment.authorId) in access.blockedBy(caller)
-        open(caller, post.status == PostStatus.PUBLISHED && comment.status == CommentStatus.PUBLISHED && !blocked)
+        open(caller, post.status == PostStatus.PUBLISHED && comment.status == CommentStatus.PUBLISHED && !viewed.blocks(comment.authorRef, comment.authorId))
         if (!reactions.react(ReactionTarget.COMMENT, comment.id, caller.accountId, code, properties.reaction.mode, time.now())) {
             throw BoardException(BoardErrorCode.COMMENT_NOT_FOUND, "Comment not found: $commentId")
         }

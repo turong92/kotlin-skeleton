@@ -2,6 +2,12 @@ package dev.sumin.skeleton.board
 
 import java.time.Instant
 
+/** 호출자가 볼 수 있는 글과 그 호출자의 차단 목록 — 목록은 처음 물을 때 한 번만 읽는다 */
+class ViewedPost(val post: Post, private val blocked: Lazy<Set<String>>) {
+    /** 호출자가 이 작성자를 차단했나 */
+    fun blocks(authorRef: String?, authorId: String): Boolean = BoardAuthors.key(authorRef, authorId) in blocked.value
+}
+
 /** 서비스들이 함께 쓰는 조회 — 게시판 · 글 · 댓글을 찾고, 호출자가 못 보는 것은 없는 것과 같은 404 로 답한다. */
 class BoardAccess(
     private val boards: BoardRepository,
@@ -13,25 +19,35 @@ class BoardAccess(
 ) {
     fun board(code: String): Board = boards.find(code) ?: throw BoardException(BoardErrorCode.NOT_FOUND, "Board not found: $code")
 
-    fun post(caller: BoardCaller?, code: String, postId: Long): Post {
+    fun post(caller: BoardCaller?, code: String, postId: Long): Post = view(caller, code, postId).post
+
+    /** [post] 와 같고, 이 요청에서 다시 쓸 차단 목록을 함께 준다 */
+    fun view(caller: BoardCaller?, code: String, postId: Long): ViewedPost {
         board(code)
         val post = posts.find(postId)
         if (post == null || post.boardCode != code || !policy.canViewPost(caller, post)) {
             throw BoardException(BoardErrorCode.POST_NOT_FOUND, "Post not found: $postId")
         }
         // 자기 글에는 차단을 조회하지 않는다 (자기를 차단할 수 없다)
-        if (caller?.accountId != post.authorId && BoardAuthors.key(post.authorRef, post.authorId) in blockedBy(caller)) {
+        val viewed = ViewedPost(post, lazy(LazyThreadSafetyMode.NONE) { blockedBy(caller) })
+        if (caller?.accountId != post.authorId && viewed.blocks(post.authorRef, post.authorId)) {
             throw BoardException(BoardErrorCode.POST_NOT_FOUND, "Post not found: $postId")
         }
-        return post
+        return viewed
     }
 
-    /** 이 호출자가 차단한 작성자 키([BoardAuthors.key]) — 부를 때마다 조회하니 한 요청에서 한 번만 부른다. 로그인하지 않았거나 운영자면 비어 있다(운영자는 전부 봐야 한다) */
+    /** 이 호출자가 차단한 작성자 키([BoardAuthors.key]) — 부를 때마다 조회한다. 글을 찾는 요청은 [view] 의 것을 쓴다.로그인하지 않았거나 운영자면 비어 있다(운영자는 전부 봐야 한다) */
     fun blockedBy(caller: BoardCaller?): Set<String> =
         if (caller == null || policy.canModerate(caller)) emptySet() else blocks.of(caller.accountId)
 
-    /** [accountId] 가 이 댓글의 작성자를 차단했나 — 알림을 보내기 전에 본다 */
-    fun hasBlocked(accountId: String, comment: Comment): Boolean = BoardAuthors.key(comment.authorRef, comment.authorId) in blocks.of(accountId)
+    /**
+     * [accountId] 가 이 댓글이나 글의 작성자를 차단했나 — 알림을 보내기 전에 본다. 글쓴이를 차단했으면 알림을 눌러도 글이 404 다.
+     * 받는 이의 역할은 모르므로(토큰이 없다) 차단해 둔 운영자에게도 알리지 않는다.
+     */
+    fun hasBlocked(accountId: String, post: Post, comment: Comment): Boolean {
+        val blocked = blocks.of(accountId)
+        return BoardAuthors.key(comment.authorRef, comment.authorId) in blocked || BoardAuthors.key(post.authorRef, post.authorId) in blocked
+    }
 
     /**
      * 이미 있는 글 · 댓글을 공개로 바꾸는 쓰기([write])는 모두 여기를 지난다 — 신고 쪽이 아직 숨김이면 409. 누가 가렸는지([ModeratedBy])가 아니라 신고 쪽 상태를 본다:

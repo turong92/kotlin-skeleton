@@ -75,5 +75,12 @@ class BoardBlocksTest {
 
         comment(third, post)
         assertEquals(listOf(other.accountId), notices.map { it.recipientId })
+
+        // 차단하기 전에 그 사람의 글에 달아 둔 댓글 — 답글 알림을 눌러도 글이 404 라 보내지 않는다
+        notices.clear()
+        val blockedPost = h.newPost(blocked).id
+        val mine = h.comments.insert(NewComment(blockedPost, null, null, 0, other.accountId, "before the block", T0))!!
+        comment(third, blockedPost, mine.id)
+        assertEquals(emptyList(), notices.map { it.recipientId })
     }
 }

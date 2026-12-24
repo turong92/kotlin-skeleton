@@ -35,7 +35,8 @@ class CommentService(
     ): CommentView {
         val board = access.board(boardCode)
         val ctx = if (caller == null) guestWriter(board, guest) else null   // 글을 찾기 전에 — 비회원이 못 쓰는 게시판은 지금과 같은 401
-        val post = access.post(caller, boardCode, postId)
+        val viewed = access.view(caller, boardCode, postId)
+        val post = viewed.post
         if (caller != null) {
             if (guestName != null) throw BoardException(BoardErrorCode.CONTENT_INVALID, "guestName is for signed-out writers only")
             if (!policy.canComment(caller, post)) throw BoardException(BoardErrorCode.FORBIDDEN, "Not allowed to comment")
@@ -49,7 +50,7 @@ class CommentService(
         }
         val parent = parentId?.let { access.comment(post, it) }
         if (parent != null && !pendingVisibility(caller, board, post).sees(parent)) throw BoardException(BoardErrorCode.COMMENT_NOT_FOUND, "Comment not found: ${parent.id}")   // 못 보는 대기 · 거절 댓글은 없는 것과 같다
-        if (parent != null && (parent.status != CommentStatus.PUBLISHED || BoardAuthors.key(parent.authorRef, parent.authorId) in access.blockedBy(caller))) {
+        if (parent != null && (parent.status != CommentStatus.PUBLISHED || viewed.blocks(parent.authorRef, parent.authorId))) {
             throw BoardException(BoardErrorCode.POST_NOT_COMMENTABLE, "Comment ${parent.id} does not take replies")
         }
         val depth = (parent?.depth ?: -1) + 1
@@ -83,7 +84,8 @@ class CommentService(
     }
 
     fun list(caller: BoardCaller?, boardCode: String, postId: Long, page: Int, size: Int, sort: CommentSort): PageResult<CommentView> {
-        val post = access.post(caller, boardCode, postId)
+        val viewed = access.view(caller, boardCode, postId)
+        val post = viewed.post
         // 승인 대기 댓글은 운영자 · 관리하는 글 주인 · 쓴 회원에게만 — 그 밖의 사람에게는 스레드에 자리도 없고 replyCount 에도 들어가지 않는다
         val board = access.board(boardCode)
         val pending = pendingVisibility(caller, board, post)
@@ -98,10 +100,9 @@ class CommentService(
         val repliesOf = descendants.groupBy { it.rootId }
         val revs = if (caller == null || !revisionsOn(board, post)) emptyMap() else revisions.find(RevisionTarget.COMMENT, (roots.values + descendants).map { it.id })
         val files = attachmentsOf((roots.values + descendants).map { it.id })
-        val blocked = access.blockedBy(caller)
         fun view(c: Comment, replies: List<CommentView>): CommentView {
             // 차단한 사람의 댓글은 답글이 매달릴 자리만 남긴다 — 이름 · 본문 · 첨부 · 고친 판은 비운다
-            val shown = BoardAuthors.key(c.authorRef, c.authorId) !in blocked
+            val shown = !viewed.blocks(c.authorRef, c.authorId)
             return view(
                 caller, c, publicIds.getValue(c.id), if (shown) card(c, names[publicIds.getValue(c.id)]) else null, if (shown) visibleBody(c) else null,
                 states.getValue(c.id), descendantCount(c.id, childrenOf), replies,
@@ -369,7 +370,7 @@ class CommentService(
         val recipient = post.authorId
         if (!board.settings.ownerModeratesComments || recipient == comment.authorId || BoardAuthors.isGuest(recipient)) return
         try {
-            if (access.hasBlocked(recipient, comment)) return
+            if (access.hasBlocked(recipient, post, comment)) return
             val publicId = publicId(comment, authorRules.active)
             notifier.commentPending(BoardCommentNotice(recipient, post, comment, comment.parentId?.let { comments.find(it) }, publicId, card(comment, authors.one(board.code, publicId))?.name, revision = true, revisionBody = revisionText))
         } catch (e: Exception) {
@@ -437,13 +438,10 @@ class CommentService(
         c, publicId, BoardAuthors.isDeleted(c.authorId) || card?.deleted == true, caller?.accountId == c.authorId, body, state, replyCount, replies, card, revision?.view(),
         // 가린 · 지운 댓글의 사진은 본문처럼 나가지 않는다
         if (body != null) attachments else emptyList(),
-        canManage = if (caller != null && pending?.all == true) caller.moderator || ownerMayTouch(c) else null,
+        canManage = if (caller != null && pending?.all == true) caller.moderator || postOwnerMayModerate(c.status, c.moderatedBy) else null,
         attachmentUrls = shown.urls, attachmentImages = shown.images, attachmentsPending = shown.pending,
         )
     }
-
-    /** 운영자가 아닌 관리자(글 주인)가 이 댓글의 상태를 바꿀 수 있는가 - [moderate] 의 막는 규칙과 같다(운영자가 가렸거나 모르는 옛 행 · 삭제된 행은 못 건드린다) */
-    private fun ownerMayTouch(c: Comment) = c.status != CommentStatus.DELETED && !(c.status == CommentStatus.HIDDEN && c.moderatedBy != ModeratedBy.OWNER)
 
     private fun ownerForbidden(commentId: Long) = BoardException(BoardErrorCode.FORBIDDEN, "Not allowed to moderate comment $commentId")
 
@@ -462,7 +460,7 @@ class CommentService(
         val recipient = parent?.authorId ?: post.authorId
         if (recipient == comment.authorId || BoardAuthors.isGuest(recipient)) return
         try {
-            if (access.hasBlocked(recipient, comment)) return   // 차단한 사람이 단 댓글은 알리지 않는다
+            if (access.hasBlocked(recipient, post, comment)) return   // 차단한 사람이 단 댓글은 알리지 않는다
             notifier.commentCreated(BoardCommentNotice(recipient, post, comment, parent, publicAuthorId, authorName))
         } catch (e: Exception) {
             log.warn("board comment notification failed (comment {}): {}", comment.id, e.toString())
@@ -474,7 +472,7 @@ class CommentService(
         val recipient = post.authorId
         if (!board.settings.ownerModeratesComments || recipient == comment.authorId || BoardAuthors.isGuest(recipient)) return
         try {
-            if (access.hasBlocked(recipient, comment)) return
+            if (access.hasBlocked(recipient, post, comment)) return
             notifier.commentPending(BoardCommentNotice(recipient, post, comment, parent,publicAuthorId, authorName))
         } catch (e: Exception) {
             log.warn("board pending-comment notification failed (comment {}): {}", comment.id, e.toString())
