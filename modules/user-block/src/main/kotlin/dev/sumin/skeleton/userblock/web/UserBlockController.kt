@@ -12,6 +12,8 @@ import dev.sumin.skeleton.common.openapi.NoContentOperation
 import dev.sumin.skeleton.userblock.UserBlockView
 import dev.sumin.skeleton.userblock.UserBlocks
 import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Size
 import java.time.Instant
 import org.springdoc.core.annotations.ParameterObject
 import org.springframework.http.ResponseEntity
@@ -27,7 +29,10 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
 /** 차단할 사람이 쓴 것을 가리킨다 (예: kind `board.post`, id `12`) */
-data class BlockRequest(val kind: String, val id: String)
+data class BlockRequest(
+    @field:NotBlank @field:Size(max = 64) val kind: String,
+    @field:NotBlank @field:Size(max = 128) val id: String,
+)
 
 /** 계정 id 도 공개 작성자 id 도 싣지 않는다 - 해제는 [id] 로 한다. [displayName] 은 지금 이름(없거나 지워졌으면 null) */
 data class BlockResponse(val id: String, val displayName: String?, val tag: String?, val createdAt: Instant)
@@ -39,7 +44,7 @@ private fun UserBlockView.toResponse() = BlockResponse(block.id, author?.name, a
 @RequestMapping("\${skeleton.user-block.base-path:/api/v1/blocks}")
 class UserBlockController(private val blocks: UserBlocks) {
     @PostMapping
-    fun block(authentication: Authentication?, @RequestBody request: BlockRequest): DataResponse<BlockResponse> =
+    fun block(authentication: Authentication?, @Valid @RequestBody request: BlockRequest): DataResponse<BlockResponse> =
         Response.ok(blocks.block(accountId(authentication), request.kind, request.id).toResponse())
 
     @GetMapping

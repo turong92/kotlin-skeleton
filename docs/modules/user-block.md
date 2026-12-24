@@ -11,7 +11,7 @@
 | `GET /api/v1/blocks?page&size` | 내 차단 목록, 최근 순 | 200 쪽 |
 | `DELETE /api/v1/blocks/{id}` | 해제 | 204 |
 
-오류: `USER_BLOCK.SELF_BLOCK` 400 · `USER_BLOCK.NO_AUTHOR` 409 · `USER_BLOCK.LIMIT_REACHED` 409. 로그인하지 않으면 401. 차단 요청이 한도(`rate-limit`, 기본 한 시간 60번)를 넘으면 429 — 못 찾은 대상도 센다(한도는 `RateLimitStore` 빈, 없으면 서버 메모리).
+오류: `USER_BLOCK.SELF_BLOCK` 400 · `USER_BLOCK.NO_AUTHOR` 409 · `USER_BLOCK.LIMIT_REACHED` 409. 로그인하지 않으면 401. `kind`(64자) · `id`(128자)가 비었거나 길면 한도를 세기 전에 400 `errors[].field`. 차단 요청이 한도(`rate-limit`, 기본 한 시간 60번)를 넘으면 429 — 못 찾은 대상도 센다(한도는 `RateLimitStore` 빈, 없으면 서버 메모리).
 
 | 항목 | 내용 |
 |---|---|

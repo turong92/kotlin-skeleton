@@ -2,6 +2,7 @@ package dev.sumin.skeleton.moderation
 
 import dev.sumin.skeleton.common.ApplicationException
 import dev.sumin.skeleton.common.FieldValidationException
+import dev.sumin.skeleton.common.GlobalExceptionHandler
 import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.authz.NoOpOperatorAuditLog
 import dev.sumin.skeleton.common.content.UserContent
@@ -9,10 +10,17 @@ import dev.sumin.skeleton.common.content.UserContentSource
 import dev.sumin.skeleton.common.content.UserContents
 import dev.sumin.skeleton.common.time.TimeProvider
 import dev.sumin.skeleton.common.web.InMemoryFixedWindowRateLimitStore
+import dev.sumin.skeleton.moderation.web.ReportController
 import java.time.Instant
 import kotlin.test.Test
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowableOfType
+import org.springframework.http.MediaType
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
 
 class ContentReportsTest {
     private val store = MemoryModerationStore()
@@ -63,6 +71,20 @@ class ContentReportsTest {
         repeat(3) { reports.report("a", "note", "1", "spam", null) }
         assertThat(code { reports.report("a", "note", "1", "spam", null) }).isEqualTo(PlatformErrorCode.TOO_MANY_REQUESTS.code)
         reports.report("b", "note", "1", "spam", null)
+    }
+
+    @Test
+    fun `the request refuses empty and oversized fields by name`() {
+        val mvc = MockMvcBuilders.standaloneSetup(ReportController(reports)).setControllerAdvice(GlobalExceptionHandler()).build()
+        fun send(kind: String = "note", id: String = "1", reason: String = "spam") = mvc.perform(
+            post("/api/v1/reports").principal(UsernamePasswordAuthenticationToken.authenticated("a", null, emptyList()))
+                .contentType(MediaType.APPLICATION_JSON).content("""{"kind":"$kind","id":"$id","reason":"$reason"}"""),
+        )
+        listOf(
+            "kind" to send(kind = " "), "kind" to send(kind = "k".repeat(65)), "id" to send(id = ""), "id" to send(id = "1".repeat(129)),
+            "reason" to send(reason = ""), "reason" to send(reason = "r".repeat(65)),
+        ).forEach { (field, answer) -> answer.andExpect(status().isBadRequest).andExpect(jsonPath("$.errors[0].field").value(field)) }
+        send().andExpect(status().isNoContent)
     }
 
     private fun field(block: () -> Unit) = catchThrowableOfType(FieldValidationException::class.java, block).field

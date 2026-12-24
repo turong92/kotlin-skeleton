@@ -5,6 +5,9 @@ import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.Response
 import dev.sumin.skeleton.common.openapi.NoContentOperation
 import dev.sumin.skeleton.moderation.ContentReports
+import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.Authentication
@@ -15,10 +18,10 @@ import org.springframework.web.bind.annotation.RestController
 
 data class ReportRequest(
     /** 대상의 종류 (예: `board.post`) */
-    val kind: String,
-    val id: String,
+    @field:NotBlank @field:Size(max = 64) val kind: String,
+    @field:NotBlank @field:Size(max = 128) val id: String,
     /** `skeleton.moderation.reports.reasons` 중 하나 */
-    val reason: String,
+    @field:NotBlank @field:Size(max = 64) val reason: String,
     /** 운영자에게 남기는 말 (선택, 500자) */
     val note: String? = null,
 )
@@ -29,7 +32,7 @@ data class ReportRequest(
 class ReportController(private val reports: ContentReports) {
     @PostMapping
     @NoContentOperation
-    fun report(authentication: Authentication?, @RequestBody request: ReportRequest): ResponseEntity<Void> {
+    fun report(authentication: Authentication?, @Valid @RequestBody request: ReportRequest): ResponseEntity<Void> {
         if (authentication == null || !authentication.isAuthenticated || authentication is AnonymousAuthenticationToken) {
             throw ApplicationException("Sign in to report", PlatformErrorCode.UNAUTHORIZED)
         }

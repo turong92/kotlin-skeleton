@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(`/api/v1/blocks`, 기본 꺼짐). 차단은 공개 작성자 id 에 걸리고 계정 id 는 응답에 나가지 않는다. 탈퇴하면 양쪽 줄을 지운다. 글을 거르는 읽기 포트 `BlockedAuthors`.
 - 새 표 `user_blocks`(두 방언 `V20261224191342__user_blocks`).
 - 차단 요청은 한 계정이 한 시간에 60번까지(`skeleton.user-block.rate-limit`, 넘으면 429). 못 찾은 대상도 센다.
+- 신고 · 차단 요청의 `kind` · `id`(신고는 `reason` 도)가 비었거나 너무 길면 400 `errors[].field` — 전에는 빈 `id` · 긴 `id` 가 404 였다.
 
 ### inquiry — 운영자의 답을 메일로 (2026-12-25)
 

@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.userblock.web
 
 import dev.sumin.skeleton.common.ApplicationException
+import dev.sumin.skeleton.common.GlobalExceptionHandler
 import dev.sumin.skeleton.common.author.AuthorCard
 import dev.sumin.skeleton.common.author.AuthorDirectory
 import dev.sumin.skeleton.common.content.UserContent
@@ -17,9 +18,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.springframework.http.MediaType
 import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import tools.jackson.databind.json.JsonMapper
 
 /** 응답에 상대의 계정 id 도 공개 작성자 id 도 나가지 않는다 · 로그인해야 한다 */
@@ -66,6 +72,17 @@ class UserBlockControllerTest {
         val json = JsonMapper.builder().findAndAddModules().build().writeValueAsString(controller.block(me, BlockRequest("note", "1")))
         assertTrue("Nick" in json, json)
         assertFalse("secret" in json, json)
+    }
+
+    @Test
+    fun `refuses empty and oversized fields by name`() {
+        val mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(GlobalExceptionHandler()).build()
+        fun send(kind: String, id: String) =
+            mvc.perform(post("/api/v1/blocks").principal(me).contentType(MediaType.APPLICATION_JSON).content("""{"kind":"$kind","id":"$id"}"""))
+        listOf(Triple(" ", "1", "kind"), Triple("k".repeat(65), "1", "kind"), Triple("note", "", "id"), Triple("note", "1".repeat(129), "id")).forEach { (kind, id, field) ->
+            send(kind, id).andExpect(status().isBadRequest).andExpect(jsonPath("$.errors[0].field").value(field))
+        }
+        send("note", "1".repeat(128)).andExpect(status().isOk)
     }
 
     @Test
