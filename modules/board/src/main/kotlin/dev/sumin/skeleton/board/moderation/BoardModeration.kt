@@ -19,6 +19,7 @@ import dev.sumin.skeleton.board.RevisionOutcome
 import dev.sumin.skeleton.board.RevisionTarget
 import dev.sumin.skeleton.board.boardRowId
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.moderation.HiddenBy
 import dev.sumin.skeleton.moderation.Moderation
 import dev.sumin.skeleton.moderation.ModerationListener
 import dev.sumin.skeleton.moderation.ModerationStatus
@@ -76,7 +77,11 @@ class BoardModerationAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     fun boardReportHolds(moderation: ObjectProvider<Moderation>): BoardReportHolds =
-        BoardReportHolds { kind, id -> moderation.getIfAvailable()?.find(kind, id.toString())?.status == ModerationStatus.HIDDEN }
+        object : BoardReportHolds {
+            override fun held(kind: String, id: Long) = target(kind, id)?.status == ModerationStatus.HIDDEN
+            override fun automatic(kind: String, id: Long) = target(kind, id)?.let { it.status == ModerationStatus.HIDDEN && it.hiddenBy == HiddenBy.AUTO } == true
+            private fun target(kind: String, id: Long) = moderation.getIfAvailable()?.find(kind, id.toString())
+        }
 
     @Bean
     @ConditionalOnMissingBean

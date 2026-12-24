@@ -30,7 +30,7 @@ class UserBlocks(
 
     /** 멱등이다 - 이미 차단했으면 있던 줄을 돌려준다. 상한은 동시에 몰리면 몇 줄 넘을 수 있다(줄을 세우지 않는다) */
     fun block(blockerId: String, kind: String, id: String): UserBlockView {
-        val content = contents.require(blockerId, kind, id)
+        val content = contents.requireToBlock(blockerId, kind, id)
         if (content.ownerAccountId == blockerId) throw ApplicationException("Own account cannot be blocked", UserBlockErrorCode.SELF_BLOCK)
         val account = content.ownerAccountId
         val author = content.authorId

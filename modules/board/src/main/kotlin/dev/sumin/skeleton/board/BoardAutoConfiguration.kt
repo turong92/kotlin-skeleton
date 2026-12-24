@@ -113,8 +113,9 @@ class BoardAutoConfiguration {
     /** 신고 · 차단이 글 · 댓글을 찾는 고리 — 그 모듈이 없으면 아무도 부르지 않는다 */
     @Bean
     @ConditionalOnMissingBean
-    fun boardUserContents(posts: PostRepository, comments: CommentRepository, policy: BoardPolicy, authorRules: BoardAuthorRules): BoardUserContents =
-        BoardUserContents(posts, comments, policy, authorRules)
+    fun boardUserContents(
+        posts: PostRepository, comments: CommentRepository, policy: BoardPolicy, authorRules: BoardAuthorRules, holds: ObjectProvider<BoardReportHolds>,
+    ): BoardUserContents = BoardUserContents(posts, comments, policy, authorRules, holds.getIfAvailable { BoardReportHolds.NONE })
 
     /** 작성자 이름 조회 — platform 의 [AuthorDirectory] 빈이 있으면 그것(예: `account` 의 닉네임 · 앱이 만든 것), 없으면 이름 없음. 부를 때마다 찾는다 */
     @Bean

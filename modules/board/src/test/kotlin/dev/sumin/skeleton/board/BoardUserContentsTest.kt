@@ -43,6 +43,28 @@ class BoardUserContentsTest {
         listOf("$comment", "$gone", "abc").forEach { assertNull(contents().find("acc_a", BOARD_COMMENT_KIND, it), it) }
     }
 
+    /** 신고 직후의 차단 - 보는 사람이 볼 수 없던 게시판의 것, 운영자의 결정이 있는 것은 여전히 없는 것이다 */
+    @Test
+    fun `blocking also finds what reports hid, unless the viewer could never see it or an operator decided`() {
+        val post = insert("acc_a")
+        val comment = h.commentService.create(other, "general", post, null, "hello").comment.id
+        h.comments.hideByReport(comment, T0)
+        h.posts.hideByReport(post, T0)
+        fun found(automatic: Boolean, policy: BoardPolicy = h.policy): List<Boolean> {
+            val holds = object : BoardReportHolds {
+                override fun held(kind: String, id: Long) = true
+                override fun automatic(kind: String, id: Long) = automatic
+            }
+            val source = BoardUserContents(h.posts, h.comments, policy, BoardAuthorRules { null }, holds)
+            listOf(BOARD_POST_KIND to post, BOARD_COMMENT_KIND to comment).forEach { (kind, id) -> assertNull(source.find("acc_viewer", kind, "$id"), "reporting") }
+            return listOf(source.findToBlock("acc_viewer", BOARD_POST_KIND, "$post") != null, source.findToBlock("acc_viewer", BOARD_COMMENT_KIND, "$comment") != null)
+        }
+        assertEquals(listOf(true, true), found(automatic = true))
+        assertEquals(listOf(false, false), found(automatic = false))
+        val closed = object : BoardPolicy by h.policy { override fun canViewPost(caller: BoardCaller?, post: Post) = false }
+        assertEquals(listOf(false, false), found(automatic = true, policy = closed))
+    }
+
     /** 같은 글이 다른 글자의 id 로 신고되면 신고가 둘로 갈려, 가리거나 푸는 쪽이 어긋난다 */
     @Test
     fun `an id that is not the canonical number is not found`() {

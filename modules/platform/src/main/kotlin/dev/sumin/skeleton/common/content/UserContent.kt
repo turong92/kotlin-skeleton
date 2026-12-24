@@ -29,6 +29,12 @@ interface UserContentSource {
      * 보는 사람이 작성자를 차단했다는 이유로 null 을 주지 않는다 — 차단한 뒤에도 신고할 수 있고, 같은 글로 다시 차단해도 된다.
      */
     fun find(viewerAccountId: String, kind: String, id: String): UserContent?
+
+    /**
+     * 작성자를 차단하려고 찾는다. [find] 가 주는 것에 더해, **신고가 쌓여 자동으로 가려진 것**도 가려지기 전에 볼 수 있었으면 준다 -
+     * 자기 신고로 방금 가려진 글의 글쓴이를 이어서 차단할 수 있게. 가려진 것을 신고할 수는 없으니 [find] 와 나눈다.
+     */
+    fun findToBlock(viewerAccountId: String, kind: String, id: String): UserContent? = find(viewerAccountId, kind, id)
 }
 
 /** 모인 [UserContentSource] 를 종류로 고른다 — 모르는 종류는 400, 없거나 못 보는 대상은 404 */
@@ -39,8 +45,12 @@ class UserContents(sources: List<UserContentSource>) {
             check(doubled.isEmpty()) { "More than one UserContentSource handles $doubled" }
         }.toMap()
 
-    fun require(viewerAccountId: String, kind: String, id: String): UserContent {
-        val source = byKind[kind] ?: throw FieldValidationException("kind", "Unknown", "kind is not known")
-        return source.find(viewerAccountId, kind, id) ?: throw ApplicationException("Content not found", PlatformErrorCode.NOT_FOUND)
-    }
+    fun require(viewerAccountId: String, kind: String, id: String): UserContent = found(source(kind).find(viewerAccountId, kind, id))
+
+    /** 차단할 때 - [UserContentSource.findToBlock] */
+    fun requireToBlock(viewerAccountId: String, kind: String, id: String): UserContent = found(source(kind).findToBlock(viewerAccountId, kind, id))
+
+    private fun source(kind: String) = byKind[kind] ?: throw FieldValidationException("kind", "Unknown", "kind is not known")
+
+    private fun found(content: UserContent?) = content ?: throw ApplicationException("Content not found", PlatformErrorCode.NOT_FOUND)
 }
