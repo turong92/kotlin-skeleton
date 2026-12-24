@@ -1,6 +1,7 @@
 package dev.sumin.skeleton.userblock.jdbc
 
 import dev.sumin.skeleton.common.author.AuthorAdoptionListener
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
 /**
@@ -25,6 +26,11 @@ class JdbcUserBlockAuthorAdoption(private val jdbc: NamedParameterJdbcTemplate) 
     override fun adopt(accountId: String, authorId: String): Int {
         if (accountId == authorId) return 0   // 옮길 곳이 제자리다 - 아래 delete 가 자기 줄을 지우지 않게
         val p = mapOf("account" to accountId, "author" to authorId)
+        // 두 문장 사이에 누가 새 id 를 막 차단하면 유니크에 걸린다 - 지우기부터 한 번 더 하면 그 줄이 보인다
+        return try { move(p) } catch (_: DuplicateKeyException) { move(p) }
+    }
+
+    private fun move(p: Map<String, String>): Int {
         // 새 id 도 이미 차단한 사람은 옛 줄을 버린다 (unique). distinct 파생 표는 MySQL 이 지우는 표를 하위 쿼리에서 읽게 하려고 (1093)
         jdbc.update(
             """

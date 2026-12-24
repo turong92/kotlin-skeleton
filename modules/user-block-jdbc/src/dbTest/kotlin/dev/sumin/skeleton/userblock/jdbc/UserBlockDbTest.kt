@@ -26,6 +26,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
 /** 글 id 는 `계정/작성자` 모양 - 계정 하나가 작성자 이름을 여럿 쓸 수 있다 */
 @SpringBootConfiguration
@@ -81,6 +82,28 @@ class UserBlockDbTest {
         assertEquals(1, adoption.adopt(other, "prf_$other"))
         assertEquals(listOf(kept), blocks.list(me, 0, 10).map { it.block.id })
         assertEquals(setOf("prf_$other"), blocked.all(another))
+    }
+
+    /** 지우기와 옮기기 사이에 그 사람이 새 id 도 차단했다 — 옮기기가 유니크에 걸린다 */
+    @Test
+    fun `a new block arriving in the middle of the move does not fail the account`() {
+        val me = account()
+        val other = account()
+        blocks.block(me, "note", "$other/$other")
+        val named = NamedParameterJdbcTemplate(jdbc)
+        var updates = 0
+        val racing = object : NamedParameterJdbcTemplate(jdbc) {
+            override fun update(sql: String, paramMap: Map<String, *>): Int {
+                if (sql.startsWith("update") && updates++ == 0) blocks.block(me, "note", "$other/prf_$other")
+                return named.update(sql, paramMap)
+            }
+        }
+
+        JdbcUserBlockAuthorAdoption(racing).adopt(other, "prf_$other")
+
+        assertEquals(2, updates)
+        assertEquals(setOf("prf_$other"), blocked.all(me))
+        assertEquals(1, blocks.count(me))
     }
 
     @Test
