@@ -21,7 +21,7 @@ class AnthropicAiProvider(private val properties: AnthropicAiProperties, private
     private val url = "${properties.baseUrl.trim().trimEnd('/')}/v1/messages"
 
     override fun answer(request: AiRequest): AiResult =
-        http.post(url, mapOf("x-api-key" to properties.apiKey.trim(), "anthropic-version" to API_VERSION), body(request), ::read)
+        http.post(url, mapOf("x-api-key" to properties.apiKey.trim(), "anthropic-version" to API_VERSION), body(request), request.timeout, ::read)
 
     private fun body(request: AiRequest): Map<String, Any> = mapOf(
         "model" to properties.model.trim(),

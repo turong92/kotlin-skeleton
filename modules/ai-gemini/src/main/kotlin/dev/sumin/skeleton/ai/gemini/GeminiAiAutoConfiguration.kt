@@ -20,7 +20,7 @@ data class GeminiAiProperties(
     /** 키를 넣으면 필수. 값 · 능력 · 은퇴 날짜가 모델마다 달라 기본값을 두지 않는다 */
     val model: String = "",
     val baseUrl: String = "https://generativelanguage.googleapis.com",
-    /** 연결부터 본문을 다 받을 때까지 */
+    /** 연결부터 본문을 다 받을 때까지. 요청이 `AiRequest.timeout` 을 주면 그쪽을 쓴다 */
     val timeout: Duration = Duration.ofSeconds(30),
     val maxResponseSize: DataSize = DataSize.ofMegabytes(1),
     /** 생각 깊이(`minimal` · `low` …). 받는 값이 모델마다 달라 비우면 보내지 않는다 */
@@ -38,7 +38,7 @@ class GeminiAiAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = ["geminiAiHttpClientCustomizer"])
     fun geminiAiHttpClientCustomizer(properties: GeminiAiProperties): ExternalHttpClientCustomizer =
-        AiHttpClientCustomizer(CLIENT_NAME, properties.timeout, properties.maxResponseSize)
+        AiHttpClientCustomizer(CLIENT_NAME, properties.maxResponseSize)
 
     @Bean
     @ConditionalOnMissingBean
@@ -46,6 +46,7 @@ class GeminiAiAutoConfiguration {
         require(properties.apiKey.isBlank() || MODEL.matches(properties.model.trim())) {
             "skeleton.ai-gemini.model must be a model name when skeleton.ai-gemini.api-key is set."
         }
+        if (properties.apiKey.isNotBlank()) AiHttp.requireSecure("skeleton.ai-gemini.base-url", properties.baseUrl)
         return GeminiAiProvider(properties, AiHttp(http, CLIENT_NAME, properties.timeout))
     }
 

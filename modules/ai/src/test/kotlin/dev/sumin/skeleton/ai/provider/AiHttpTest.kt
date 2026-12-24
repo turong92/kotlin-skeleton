@@ -12,11 +12,14 @@ import dev.sumin.skeleton.ai.AiTokens
 import dev.sumin.skeleton.common.http.ExternalHttpClient
 import dev.sumin.skeleton.common.http.ExternalHttpClientCustomizer
 import dev.sumin.skeleton.common.http.OutboundHttpAutoConfiguration
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -29,6 +32,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.util.unit.DataSize
+import reactor.core.publisher.Mono
+import reactor.core.scheduler.Schedulers
 
 /** 어댑터 둘이 같이 쓰는 호출부 — 가짜 서버(127.0.0.1)로만 시험한다 */
 class AiHttpTest {
@@ -78,7 +83,7 @@ class AiHttpTest {
         ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(OutboundHttpAutoConfiguration::class.java))
             .withPropertyValues(*properties)
-            .withBean(ExternalHttpClientCustomizer::class.java, { AiHttpClientCustomizer("ai-test", timeout, maxResponseSize) })
+            .withBean(ExternalHttpClientCustomizer::class.java, { AiHttpClientCustomizer("ai-test", maxResponseSize) })
             .run { context ->
                 val http = AiHttp(context.getBean(ExternalHttpClient::class.java), "ai-test", timeout)
                 result = http.post(url, mapOf("x-key" to "KEY-SECRET"), mapOf("prompt" to "PROMPT-SECRET")) { reply ->
@@ -175,6 +180,84 @@ class AiHttpTest {
             }
         }
         assertEquals(AiFailureKind.TIMEOUT, kindOf(call(timeout = Duration.ofMillis(500))))
+    }
+
+    /** 클라이언트가 연결을 끊어 쓰기가 실패할 때까지 계속 쓴다 */
+    private fun writeUntilCut(status: Int, cut: CountDownLatch): (HttpExchange) -> Unit = {
+        it.sendResponseHeaders(status, 0)
+        try {
+            while (true) {
+                it.responseBody.write(ByteArray(512) { ' '.code.toByte() })
+                it.responseBody.flush()
+                Thread.sleep(5)
+            }
+        } catch (_: IOException) {
+            cut.countDown()
+        }
+    }
+
+    @Test
+    fun `giving up closes the connection - at the time limit, at the size limit and at an error status`() {
+        val timedOut = CountDownLatch(1)
+        respond = writeUntilCut(200, timedOut)
+        assertEquals(AiFailureKind.TIMEOUT, kindOf(call(timeout = Duration.ofMillis(500), maxResponseSize = DataSize.ofMegabytes(100))))
+        assertTrue(timedOut.await(5, TimeUnit.SECONDS), "시간 상한")
+
+        val tooLarge = CountDownLatch(1)
+        respond = writeUntilCut(200, tooLarge)
+        assertEquals(AiFailureKind.TOO_LARGE, kindOf(call(maxResponseSize = DataSize.ofKilobytes(1))))
+        assertTrue(tooLarge.await(5, TimeUnit.SECONDS), "크기 상한")
+
+        val refused = CountDownLatch(1)
+        respond = writeUntilCut(400, refused)
+        assertEquals(400, assertIs<AiResult.Failure>(call(timeout = Duration.ofSeconds(2))).status, "본문이 늘어져도 상태가 먼저다")
+        assertTrue(refused.await(5, TimeUnit.SECONDS), "오류 상태")
+    }
+
+    @Test
+    fun `the provider's word on retrying comes back with the status`() {
+        fun answerWith(status: Int, vararg headers: Pair<String, String>): AiResult.Failure {
+            respond = { exchange ->
+                headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
+                exchange.answer(status, "{}")
+            }
+            return assertIs<AiResult.Failure>(call())
+        }
+        val limited = answerWith(429, "retry-after" to "7")
+        assertEquals(Duration.ofSeconds(7) to true, limited.retryAfter to limited.retryable)
+        val final = answerWith(500, "x-should-retry" to "false")
+        assertEquals(null to false, final.retryAfter to final.retryable)
+        for (odd in listOf("soon", "-1", "")) assertEquals(null, answerWith(503, "retry-after" to odd).retryAfter, odd)
+    }
+
+    @Test
+    fun `a network or internal failure leaves the cause's class name - not its message`() {
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val refused = warnings { assertEquals(AiFailureKind.NETWORK, kindOf(call(url = "http://127.0.0.1:$port/"))) }
+        assertTrue(refused.any { "NETWORK" in it && "ConnectException" in it }, refused.toString())
+        assertTrue(refused.none { "$port" in it }, refused.toString())
+
+        // 논블로킹 스레드에서는 기다릴 수 없다
+        val nonBlocking = Schedulers.newParallel("no-block", 1)
+        try {
+            val internal = warnings { assertEquals(AiFailureKind.INTERNAL, kindOf(Mono.fromCallable { call() }.subscribeOn(nonBlocking).block()!!)) }
+            assertTrue(internal.any { "INTERNAL" in it && "IllegalStateException" in it }, internal.toString())
+            assertTrue(internal.none { "blocking" in it }, internal.toString())
+        } finally {
+            nonBlocking.dispose()
+        }
+    }
+
+    private fun warnings(block: () -> Unit): List<String> {
+        val logger = LoggerFactory.getLogger(AiHttp::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            block()
+        } finally {
+            logger.detachAppender(appender)
+        }
+        return appender.list.filter { it.level == Level.WARN }.map { "${it.formattedMessage} ${it.throwableProxy?.message.orEmpty()}" }
     }
 
     @Test

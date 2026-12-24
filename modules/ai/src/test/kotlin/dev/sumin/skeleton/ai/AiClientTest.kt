@@ -55,7 +55,7 @@ class AiClientTest {
         runner.run { context ->
             assertThat(context).hasNotFailed()
             val client = context.getBean(AiClient::class.java)
-            assertFalse(client.available)
+            assertFalse(client.available(request.purpose))
             assertDisabled(client.answer(request))
         }
     }
@@ -65,7 +65,7 @@ class AiClientTest {
         val gemini = FakeProvider("gemini") { success("g-1") }
         runner.with(gemini).run { context ->
             val client = context.getBean(AiClient::class.java)
-            assertTrue(client.available)
+            assertTrue(client.available(request.purpose))
             assertEquals("g-1", assertIs<AiResult.Success>(client.answer(request)).model)
         }
     }
@@ -109,6 +109,92 @@ class AiClientTest {
         }
     }
 
+    private fun purposed(purpose: String) = AiRequest(purpose, request.system, request.parts, request.schema, request.maxOutputTokens)
+
+    @Test
+    fun `a purpose goes to its own provider and the rest to the default one`() {
+        val gemini = FakeProvider("gemini") { success("g-1") }
+        val anthropic = FakeProvider("anthropic") { success("c-1") }
+        runner.with(gemini, anthropic)
+            .withPropertyValues("skeleton.ai.provider=anthropic", "skeleton.ai.purposes.gemini=inquiry-reply, effect_suggest.v2")
+            .run { context ->
+                val client = context.getBean(AiClient::class.java)
+                fun model(purpose: String) = assertIs<AiResult.Success>(client.answer(purposed(purpose))).model
+                assertEquals(listOf("g-1", "g-1", "c-1"), listOf("inquiry-reply", "effect_suggest.v2", "translate").map(::model))
+            }
+    }
+
+    @Test
+    fun `a purpose whose provider has no key is off - the default company does not get its words`() {
+        val gemini = FakeProvider("gemini", configured = false) { success("g-1") }
+        val anthropic = FakeProvider("anthropic") { success("c-1") }
+        runner.with(gemini, anthropic)
+            .withPropertyValues("skeleton.ai.provider=anthropic", "skeleton.ai.purposes.gemini=inquiry-reply")
+            .run { context ->
+                val client = context.getBean(AiClient::class.java)
+                assertDisabled(client.answer(request))
+                assertEquals(0, gemini.calls + anthropic.calls)
+                assertEquals(listOf(false, true), listOf("inquiry-reply", "translate").map(client::available))
+            }
+    }
+
+    @Test
+    fun `a wrong purpose setting stops the start`() {
+        val wrong = mapOf(
+            "skeleton.ai.purposes.gemni=inquiry-reply" to "gemni",
+            "skeleton.ai.purposes.gemini=Inquiry-Reply" to "Inquiry-Reply",
+        )
+        for ((property, named) in wrong) {
+            runner.with(FakeProvider("gemini") { success("g-1") }).withPropertyValues(property).run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).rootCause().hasMessageContaining("skeleton.ai.purposes").hasMessageContaining(named)
+            }
+        }
+        runner.with(FakeProvider("gemini") { success("g-1") }, FakeProvider("anthropic") { success("c-1") })
+            .withPropertyValues("skeleton.ai.purposes.gemini=translate", "skeleton.ai.purposes.anthropic=translate")
+            .run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure).rootCause().hasMessageContaining("translate")
+            }
+    }
+
+    @Test
+    fun `a gate that refuses or breaks stops the call before any money is spent`() {
+        val gates = listOf(AiCallGate { _, _ -> false }, AiCallGate { _, _ -> error("표-속사정") })
+        for (gate in gates) {
+            val gemini = FakeProvider("gemini") { success("g-1") }
+            var heard = 0
+            val logs = capturingLogs {
+                runner.with(gemini)
+                    .withBean(AiCallGate::class.java, { gate })
+                    .withBean(AiUsageListener::class.java, { AiUsageListener { heard++ } })
+                    .run { context ->
+                        val failure = assertIs<AiResult.Failure>(context.getBean(AiClient::class.java).answer(request))
+                        assertEquals(AiFailureKind.LIMITED, failure.kind)
+                        assertFalse(failure.retryable)
+                    }
+            }
+            assertEquals(0, gemini.calls + heard)
+            assertTrue(logs.none { it.contains("표-속사정") }, logs.toString())
+        }
+    }
+
+    @Test
+    fun `the gate is asked once with the chosen provider and never for a disabled call`() {
+        val asked = mutableListOf<String>()
+        val gate = AiCallGate { request, provider -> asked.add("${request.purpose} $provider ${request.maxOutputTokens}") }
+        runner.with(FakeProvider("gemini") { success("g-1") }).withBean(AiCallGate::class.java, { gate })
+            .run { assertIs<AiResult.Success>(it.getBean(AiClient::class.java).answer(request)) }
+        runner.withBean(AiCallGate::class.java, { gate }).run { assertDisabled(it.getBean(AiClient::class.java).answer(request)) }
+        assertEquals(listOf("inquiry-reply gemini 100"), asked)
+    }
+
+    @Test
+    fun `the provider decides over the status when it says whether to retry`() {
+        fun http(status: Int, shouldRetry: Boolean?) = AiResult.Failure(AiFailureKind.HTTP_STATUS, status = status, shouldRetry = shouldRetry).retryable
+        assertEquals(listOf(false, true, true), listOf(http(500, false), http(500, null), http(400, true)))
+    }
+
     @Test
     fun `the hook hears successes and failures with tokens but not disabled calls`() {
         val calls = mutableListOf<AiCall>()
@@ -124,6 +210,7 @@ class AiClientTest {
         assertEquals(listOf("gemini", "gemini"), calls.map { it.provider })
         assertEquals(listOf(null, AiFailureKind.TRUNCATED), calls.map { it.failure })
         assertEquals(listOf(AiTokens(11, 7), AiTokens(5, 100)), calls.map { it.tokens })
+        assertEquals(listOf(100, 100), calls.map { it.maxOutputTokens }, "토큰을 모르는 실패를 셀 때 쓴다")
 
         calls.clear()
         runner.withBean(AiUsageListener::class.java, { listener }).run { it.getBean(AiClient::class.java).answer(request) }

@@ -12,6 +12,11 @@ import org.springframework.context.annotation.Bean
 data class AiProperties(
     /** 어댑터가 둘 이상일 때 쓸 공급자(`gemini` · `anthropic`). 하나뿐이면 비워도 그것을 쓴다 */
     val provider: String = "",
+    /**
+     * 공급자 → 거기로 보낼 용도들([AiRequest.purpose]). 안 적은 용도는 [provider] 로 간다.
+     * 용도를 키로 두지 않는 까닭: 스프링이 맵 키의 `_` 를 지우고 env 로는 `-` 를 못 적어, 어긋난 용도가 소리 없이 기본 회사로 간다. 공급자 이름은 기동 때 맞춰 볼 수 있다
+     */
+    val purposes: Map<String, List<String>> = emptyMap(),
 )
 
 @AutoConfiguration
@@ -22,20 +27,43 @@ class AiAutoConfiguration {
     fun aiClient(
         properties: AiProperties,
         providers: ObjectProvider<AiProvider>,
+        gate: ObjectProvider<AiCallGate>,
         listeners: ObjectProvider<AiUsageListener>,
-    ): AiClient = DefaultAiClient(choose(properties.provider.trim(), providers.orderedStream().toList()), listeners.orderedStream().toList())
+    ): AiClient {
+        val present = providers.orderedStream().toList()
+        return DefaultAiClient(
+            byPurpose = byPurpose(properties.purposes, present),
+            default = default(properties.provider.trim(), present),
+            gate = gate.getIfAvailable { AiCallGate { _, _ -> true } },
+            listeners = listeners.orderedStream().toList(),
+        )
+    }
 
-    private fun choose(wanted: String, providers: List<AiProvider>): AiProvider? {
-        val ids = providers.map { it.id }.sorted()
-        if (wanted.isNotEmpty()) {
-            return requireNotNull(providers.find { it.id == wanted }) {
-                "skeleton.ai.provider=$wanted is not on the classpath. Available: ${ids.ifEmpty { listOf("none — add an ai-* adapter module") }.joinToString()}."
+    private fun byPurpose(purposes: Map<String, List<String>>, providers: List<AiProvider>): Map<String, AiProvider> = buildMap {
+        for ((id, names) in purposes) {
+            val provider = find("skeleton.ai.purposes.$id", id, providers)
+            for (name in names) {
+                require(AiRequest.PURPOSE.matches(name)) { "skeleton.ai.purposes.$id has '$name', which no AiRequest.purpose can match." }
+                require(put(name, provider) == null) { "skeleton.ai.purposes lists '$name' more than once." }
             }
         }
+    }
+
+    private fun default(wanted: String, providers: List<AiProvider>): AiProvider? {
+        if (wanted.isNotEmpty()) return find("skeleton.ai.provider=$wanted", wanted, providers)
         // 둘 다 있는데 고르지 않았으면 추측해서 사용자의 글을 어느 회사로 보내지 않는다
-        if (providers.size > 1 && providers.any { it.configured }) log.warn("AI is off: several providers {} are present but skeleton.ai.provider is not set.", ids)
+        if (providers.size > 1 && providers.any { it.configured }) {
+            log.warn("AI is off for every purpose not listed in skeleton.ai.purposes: several providers {} are present but skeleton.ai.provider is not set.", ids(providers))
+        }
         return providers.singleOrNull()
     }
+
+    private fun find(setting: String, id: String, providers: List<AiProvider>): AiProvider =
+        requireNotNull(providers.find { it.id == id }) {
+            "$setting is not on the classpath. Available: ${ids(providers).ifEmpty { listOf("none — add an ai-* adapter module") }.joinToString()}."
+        }
+
+    private fun ids(providers: List<AiProvider>): List<String> = providers.map { it.id }.sorted()
 
     private companion object {
         val log = LoggerFactory.getLogger(AiAutoConfiguration::class.java)

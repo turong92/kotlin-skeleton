@@ -20,7 +20,7 @@ data class AnthropicAiProperties(
     /** 키를 넣으면 필수. 값 · 능력 · 은퇴 날짜가 모델마다 달라 기본값을 두지 않는다 */
     val model: String = "",
     val baseUrl: String = "https://api.anthropic.com",
-    /** 연결부터 본문을 다 받을 때까지 */
+    /** 연결부터 본문을 다 받을 때까지. 요청이 `AiRequest.timeout` 을 주면 그쪽을 쓴다 */
     val timeout: Duration = Duration.ofSeconds(30),
     val maxResponseSize: DataSize = DataSize.ofMegabytes(1),
     /** 공들이는 정도(`low` · `medium` …). 받는 값이 모델마다 달라 비우면 보내지 않는다 */
@@ -38,7 +38,7 @@ class AnthropicAiAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = ["anthropicAiHttpClientCustomizer"])
     fun anthropicAiHttpClientCustomizer(properties: AnthropicAiProperties): ExternalHttpClientCustomizer =
-        AiHttpClientCustomizer(CLIENT_NAME, properties.timeout, properties.maxResponseSize)
+        AiHttpClientCustomizer(CLIENT_NAME, properties.maxResponseSize)
 
     @Bean
     @ConditionalOnMissingBean
@@ -46,6 +46,7 @@ class AnthropicAiAutoConfiguration {
         require(properties.apiKey.isBlank() || properties.model.isNotBlank()) {
             "skeleton.ai-anthropic.model is required when skeleton.ai-anthropic.api-key is set."
         }
+        if (properties.apiKey.isNotBlank()) AiHttp.requireSecure("skeleton.ai-anthropic.base-url", properties.baseUrl)
         return AnthropicAiProvider(properties, AiHttp(http, CLIENT_NAME, properties.timeout))
     }
 

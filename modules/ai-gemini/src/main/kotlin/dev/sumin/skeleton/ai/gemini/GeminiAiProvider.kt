@@ -18,7 +18,7 @@ class GeminiAiProvider(private val properties: GeminiAiProperties, private val h
     private val url = "${properties.baseUrl.trim().trimEnd('/')}/v1beta/models/${properties.model.trim()}:generateContent"
 
     override fun answer(request: AiRequest): AiResult =
-        http.post(url, mapOf("x-goog-api-key" to properties.apiKey.trim()), body(request), ::read)
+        http.post(url, mapOf("x-goog-api-key" to properties.apiKey.trim()), body(request), request.timeout, ::read)
 
     private fun body(request: AiRequest): Map<String, Any> = mapOf(
         "systemInstruction" to mapOf("parts" to listOf(mapOf("text" to request.system))),

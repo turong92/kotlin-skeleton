@@ -14,6 +14,7 @@ import dev.sumin.skeleton.ai.AiResult
 import dev.sumin.skeleton.ai.AiTokens
 import dev.sumin.skeleton.common.http.OutboundHttpAutoConfiguration
 import java.net.InetSocketAddress
+import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -168,7 +169,7 @@ class GeminiAiProviderTest {
         runner().run { context ->
             assertThat(context).hasNotFailed()
             val client = context.getBean(AiClient::class.java)
-            assertFalse(client.available)
+            assertFalse(client.available(request.purpose))
             assertEquals(AiFailureKind.DISABLED, failure(client.answer(request)).kind)
         }
         assertEquals(0, requests.get())
@@ -180,6 +181,24 @@ class GeminiAiProviderTest {
             assertThat(context).hasFailed()
             assertThat(context.startupFailure).rootCause().hasMessageContaining("skeleton.ai-gemini.model").hasMessageNotContaining("KEY-SECRET")
         }
+    }
+
+    @Test
+    fun `a request may bring its own time limit - shorter or longer than the setting`() {
+        fun limited(timeout: Duration) = AiRequest("translate", "s", listOf(AiPart.Text("t")), mapOf("type" to "object"), 10, timeout = timeout)
+        delayMs = 1_000
+        assertEquals(AiFailureKind.TIMEOUT, failure(ask(request = limited(Duration.ofMillis(300)))).kind)
+        assertIs<AiResult.Success>(ask("skeleton.ai-gemini.timeout=300ms", request = limited(Duration.ofSeconds(10))))
+    }
+
+    @Test
+    fun `a key with a plain http address stops the start - the key would travel unencrypted`() {
+        val plain = "skeleton.ai-gemini.base-url=http://ai.example.com"
+        runner("skeleton.ai-gemini.api-key=KEY-SECRET", "skeleton.ai-gemini.model=gemini-x", plain).run { context ->
+            assertThat(context).hasFailed()
+            assertThat(context.startupFailure).rootCause().hasMessageContaining("skeleton.ai-gemini.base-url").hasMessageNotContaining("KEY-SECRET")
+        }
+        runner(plain).run { assertThat(it).hasNotFailed() }
     }
 
     @Test
