@@ -65,4 +65,36 @@ class JdbcReportAndBlockDbTest {
         assertEquals(ModeratedBy.MODERATOR, db.comments.find(byOwner)!!.moderatedBy)
         assertNull(db.comments.restoreFromReport(byOwner, T0))
     }
+
+    @Test
+    fun `an author or a post owner cannot write over a decision that was made meanwhile`() {
+        val post = db.newPost(db.newBoard()).id
+        val publish = PostChange(status = PostStatus.PUBLISHED, unlessModerated = true)
+        assertNotNull(db.posts.update(post, publish, T0))
+        listOf(PostStatus.HIDDEN, PostStatus.DELETED).forEach {
+            db.posts.update(post, PostChange(status = it, moderatedBy = ModeratedBy.MODERATOR), T0)
+            assertNull(db.posts.update(post, publish, T0))
+            assertEquals(it, db.posts.find(post)!!.status)
+        }
+
+        val open = db.newPost(db.newBoard()).id
+        val comment = db.comment(db.comments, open).id
+        db.comments.setStatus(comment, CommentStatus.HIDDEN, T0, ModeratedBy.OWNER)
+        assertNotNull(db.comments.setStatus(comment, CommentStatus.PUBLISHED, T0, ModeratedBy.OWNER))
+        db.comments.setStatus(comment, CommentStatus.HIDDEN, T0, ModeratedBy.MODERATOR)
+        assertNull(db.comments.setStatus(comment, CommentStatus.PUBLISHED, T0, ModeratedBy.OWNER))
+        assertEquals(CommentStatus.HIDDEN, db.comments.find(comment)!!.status)
+    }
+
+    @Test
+    fun `whichever comes first, a post hidden by reports stays hidden while its author saves it as public`() {
+        val board = db.newBoard()
+        repeat(10) {
+            val post = db.newPost(board).id
+            parallel(8) { i ->
+                if (i == 0) db.posts.hideByReport(post, T0) else db.posts.update(post, PostChange(status = PostStatus.PUBLISHED, unlessModerated = true), T0)
+            }
+            assertEquals(PostStatus.HIDDEN, db.posts.find(post)!!.status)
+        }
+    }
 }

@@ -153,6 +153,22 @@ class BoardSafetyIntegrationTest {
     }
 
     @Test
+    fun `a draft the reports hold stays a draft and cannot be published until they are settled`() {
+        val post = newPost(author)
+        fun save(status: String) = call("PATCH", "$POSTS/$post", author, """{"status":"$status"}""")
+        report(reader, POST, post).fails(204)
+        save("DRAFT").ok()
+        operate(admin, POST, post, "hide").ok()
+
+        assertEquals("DRAFT", status(post))
+        save("PUBLISHED").fails(409, "BOARD.HIDDEN_BY_REPORTS")
+        operate(admin, POST, post, "unhide").ok()
+        assertEquals("DRAFT", status(post), "settling reports never publishes a draft")
+        save("PUBLISHED").ok()
+        view(reader, post).ok()
+    }
+
+    @Test
     fun `a blocked author disappears for the blocker only and comes back after unblocking`() {
         val theirs = newPost(author)
         val mine = newPost(reader)

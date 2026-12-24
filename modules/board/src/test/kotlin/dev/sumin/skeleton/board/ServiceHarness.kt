@@ -32,6 +32,8 @@ class ServiceHarness(
     wrapComments: (CommentRepository) -> CommentRepository = { it },
     /** 차단 — 기본은 아무도 차단하지 않았다 */
     blocks: BoardBlocks = BoardBlocks.NONE,
+    /** 신고 쪽이 가려 둔 대상 — 기본은 없다 */
+    holds: BoardReportHolds = BoardReportHolds.NONE,
 ) {
     val store = FakeStore()
     private val boards = FakeBoardRepository(store)
@@ -41,7 +43,7 @@ class ServiceHarness(
     val revisionRepo: BoardRevisionRepository = wrapRevisions(FakeRevisionRepository(store))
     private val time = TimeProvider.fixed(T0)
     private val rules = BoardContentRules(props)
-    private val access = BoardAccess(boards, posts, comments, policy, blocks)
+    private val access = BoardAccess(boards, posts, comments, policy, blocks, holds)
     private val support = ReactionSupport(reactionRepo, props)
     private val authors = AuthorNames { directory }
     private val authorRules = BoardAuthorRules { identities }

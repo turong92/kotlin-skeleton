@@ -182,7 +182,13 @@ data class PostChange(
     val commentApproval: ApprovalMode? = null,
     /** 상태를 바꾼 쪽 — 상태가 바뀔 때만 의미가 있다 */
     val moderatedBy: ModeratedBy? = null,
+    /** 참이면 지금 HIDDEN · DELETED 인 글에는 쓰지 않는다([PostRepository.update] 가 null) — 운영자가 아닌 사람의 상태 변경이 그 사이 내려진 가리기 · 삭제를 덮지 못하게 */
+    val unlessModerated: Boolean = false,
 )
+
+/** 글 주인이 상태를 바꿀 수 있는 댓글인가 — 지워진 것과, 주인이 직접 가리지 않은 가려진 댓글(누가 가렸는지 모르는 옛 행 포함)은 못 바꾼다 */
+fun postOwnerMayModerate(status: CommentStatus, moderatedBy: ModeratedBy?): Boolean =
+    status != CommentStatus.DELETED && (status != CommentStatus.HIDDEN || moderatedBy == ModeratedBy.OWNER)
 
 data class NewComment(
     val postId: Long,

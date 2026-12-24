@@ -85,7 +85,9 @@ HTTP 는 `skeleton.board.http.base-path`(기본 `/api/v1/boards`)에 열린다 (
 
 모듈을 넣고 켜면 스스로 이어진다. 둘 다 없거나 꺼져 있으면 응답도 쿼리도 전과 같다. 두 기능의 `kind` 는 글 `board.post`, 댓글 `board.comment` 이고 공개된 것만 가리킬 수 있다.
 
-**신고로 가린 글은 신고 관리(`/api/v1/admin/moderation`)에서 먼저 푼다.** 게시판의 `PUT …/moderation {status: PUBLISHED}` 로는 풀 수 없다 — 신고 쪽이 아직 `HIDDEN` 이면 `409 BOARD.HIDDEN_BY_REPORTS`. 게시판에서만 풀면 신고 쪽이 숨김으로 남아 새 신고가 쌓여도 다시 가려지지 않는다.
+**신고로 가린 글은 신고 관리(`/api/v1/admin/moderation`)에서 먼저 푼다.** 게시판의 `PUT …/moderation {status: PUBLISHED}` 로는 풀 수 없다 — 신고 쪽이 아직 `HIDDEN` 이면 `409 BOARD.HIDDEN_BY_REPORTS`. 게시판에서만 풀면 신고 쪽이 숨김으로 남아 새 신고가 쌓여도 다시 가려지지 않는다. 신고된 글을 글쓴이가 임시저장으로 돌려 두면 글 상태는 그대로 두고 **다시 공개할 때** 같은 409 로 막는다 — 신고를 풀어도 임시저장은 임시저장으로 남는다.
+
+글쓴이 · 글 주인의 상태 변경은 저장소가 쓰는 순간 다시 확인한다: 그 사이 가려지거나 지워졌으면 덮지 않고 403(글이 더는 안 보이면 404)이다.
 
 | 가려진 까닭 | 푸는 법 |
 |---|---|

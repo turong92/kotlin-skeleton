@@ -33,6 +33,7 @@ interface PostRepository {
     /** 상태와 상관없이 (권한은 서비스가 본다). 첨부 포함. */
     fun find(id: Long): Post?
 
+    /** 글이 없으면 null. [PostChange.unlessModerated] 면 확인과 쓰기가 한 문장이어야 한다 */
     fun update(id: Long, change: PostChange, now: Instant): Post?
 
     /** 신고 처리가 가린다 — 공개된 글일 때만 [ModeratedBy.REPORTS] 로 남기고 바뀐 글을 준다(아니면 null). 기본 구현은 확인과 쓰기가 한 덩어리가 아니다 — `board-jdbc` 는 행을 잠그고 확인한다 */
@@ -68,6 +69,7 @@ interface CommentRepository {
 
     /**
      * 상태를 바꾸며 **바꾼 쪽**([moderatedBy])도 남긴다 — null 이면 [setStatus] 와 같다. 글 주인이 운영자가 가린 댓글을 되살리지 못하게 하는 규칙이 이 값을 읽는다.
+     * [ModeratedBy.OWNER] 면 행을 잠근 뒤 [postOwnerMayModerate] 를 다시 보고, 아니면 쓰지 않고 null 이다 (서비스가 읽은 뒤 운영자나 신고가 가렸을 수 있다).
      * 기본 구현은 [setStatus] 로 이어진다 (열이 없는 자기 저장소는 값을 남기지 못한다 — 글 주인 관리는 설정을 저장하는 `board-jdbc` 에서만 켜진다).
      */
     fun setStatus(id: Long, status: CommentStatus, now: Instant, moderatedBy: ModeratedBy?): Comment? = setStatus(id, status, now)

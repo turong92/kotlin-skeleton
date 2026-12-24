@@ -86,7 +86,8 @@ class JdbcModerationDbTest {
         val post = db.newPost(board)
         val c = db.comments.insert(NewComment(post.id, null, null, 0, "acc_a", "c", T0))!!
         db.comments.setStatus(c.id, CommentStatus.HIDDEN, T0.plusSeconds(1), ModeratedBy.MODERATOR)
-        assertEquals(ModeratedBy.MODERATOR, db.comments.setStatus(c.id, CommentStatus.HIDDEN, T0.plusSeconds(2), ModeratedBy.OWNER)!!.moderatedBy)
+        assertEquals(null, db.comments.setStatus(c.id, CommentStatus.HIDDEN, T0.plusSeconds(2), ModeratedBy.OWNER), "the post owner cannot touch what an operator hid")
+        assertEquals(ModeratedBy.MODERATOR, db.comments.find(c.id)!!.moderatedBy)
     }
 
     @Test

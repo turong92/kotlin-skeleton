@@ -61,6 +61,7 @@ class FakePostRepository(private val s: FakeStore) : PostRepository {
 
     override fun update(id: Long, change: PostChange, now: Instant): Post? = s.locked {
         val p = s.posts[id] ?: return@locked null
+        if (change.unlessModerated && p.status in setOf(PostStatus.HIDDEN, PostStatus.DELETED)) return@locked null
         if (change.status != null && change.status != PostStatus.PUBLISHED) s.revisions.remove(RevisionTarget.POST to id)   // 공개를 떠나는 글의 판은 같은 트랜잭션에서 버린다
         if (change.title != null || change.body != null || change.attachments != null) s.revisions.remove(RevisionTarget.POST to id)   // 직접 수정이 이긴다
         p.copy(
@@ -130,6 +131,7 @@ class FakeCommentRepository(private val s: FakeStore) : CommentRepository {
 
     override fun setStatus(id: Long, status: CommentStatus, now: Instant, moderatedBy: ModeratedBy?): Comment? = s.locked {
         val c = s.comments[id] ?: return@locked null
+        if (moderatedBy == ModeratedBy.OWNER && !postOwnerMayModerate(c.status, c.moderatedBy)) return@locked null
         if (status != CommentStatus.PUBLISHED) s.revisions.remove(RevisionTarget.COMMENT to id)
         val delta = (if (status == CommentStatus.PUBLISHED) 1 else 0) - (if (c.status == CommentStatus.PUBLISHED) 1 else 0)
         s.posts[c.postId]?.let { s.posts[c.postId] = it.copy(commentCount = it.commentCount + delta) }

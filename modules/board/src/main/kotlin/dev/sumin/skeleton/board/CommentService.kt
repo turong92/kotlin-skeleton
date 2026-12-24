@@ -253,13 +253,14 @@ class CommentService(
         val comment = access.comment(post, commentId)
         if (by == ModeratedBy.OWNER) {
             // 가려진 댓글은 **주인이 직접 가린 것**(moderatedBy == OWNER)만 다루고, 운영자가 가렸거나 누가 가렸는지 모르는 옛 행은 목표 상태와 무관하게 막는다 (닫힌 쪽)
-            val blocked = status == CommentStatus.DELETED || comment.status == CommentStatus.DELETED ||
-                (comment.status == CommentStatus.HIDDEN && comment.moderatedBy != ModeratedBy.OWNER)
-            if (blocked) throw BoardException(BoardErrorCode.FORBIDDEN, "Not allowed to moderate comment $commentId")
+            if (status == CommentStatus.DELETED || !postOwnerMayModerate(comment.status, comment.moderatedBy)) throw ownerForbidden(commentId)
         }
-        if (status == CommentStatus.PUBLISHED && comment.status != CommentStatus.PUBLISHED) access.requireNotHeldByReports(BOARD_COMMENT_KIND, comment.id)
         val dropped = hadRevisionBeingDropped(comment, status)
-        val updated = comments.setStatus(comment.id, status, time.now(), by) ?: notFound(commentId)
+        val now = time.now()
+        fun write() = comments.setStatus(comment.id, status, now, by)
+        // 저장소가 잠근 뒤 같은 규칙을 다시 본다 - 읽은 뒤 운영자나 신고가 가렸으면 글 주인의 쓰기는 null
+        val updated = (if (status == CommentStatus.PUBLISHED) access.publishing(BOARD_COMMENT_KIND, comment.id, now) { write() } else write())
+            ?: if (by == ModeratedBy.OWNER) throw ownerForbidden(commentId) else notFound(commentId)
         if (dropped) announceDiscard(boardCode, updated, BoardActor(if (by == ModeratedBy.OWNER) BoardActorKind.OWNER else BoardActorKind.MODERATOR, caller?.accountId))
         if (updated.status != comment.status) {
             events.publish(CommentStatusChanged(updated, boardCode, comment.status, updated.status, BoardActor(if (by == ModeratedBy.OWNER) BoardActorKind.OWNER else BoardActorKind.MODERATOR, caller?.accountId)))
@@ -443,6 +444,8 @@ class CommentService(
 
     /** 운영자가 아닌 관리자(글 주인)가 이 댓글의 상태를 바꿀 수 있는가 - [moderate] 의 막는 규칙과 같다(운영자가 가렸거나 모르는 옛 행 · 삭제된 행은 못 건드린다) */
     private fun ownerMayTouch(c: Comment) = c.status != CommentStatus.DELETED && !(c.status == CommentStatus.HIDDEN && c.moderatedBy != ModeratedBy.OWNER)
+
+    private fun ownerForbidden(commentId: Long) = BoardException(BoardErrorCode.FORBIDDEN, "Not allowed to moderate comment $commentId")
 
     /** 댓글 첨부는 켜져 있을 때만 읽는다 (기본 꺼짐 — 기존 쿼리 수 그대로). 쪽의 모든 댓글을 쿼리 한 번으로 */
     private fun attachmentsOf(ids: Collection<Long>): Map<Long, List<String>> =

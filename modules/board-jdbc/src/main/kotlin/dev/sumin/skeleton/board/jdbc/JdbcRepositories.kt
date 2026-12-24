@@ -28,6 +28,7 @@ import dev.sumin.skeleton.board.ReactionMode
 import dev.sumin.skeleton.board.ReactionRepository
 import dev.sumin.skeleton.board.ReactionTarget
 import dev.sumin.skeleton.board.RevisionTarget
+import dev.sumin.skeleton.board.postOwnerMayModerate
 import dev.sumin.skeleton.common.author.AuthorAdoptionListener
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
 import java.sql.ResultSet
@@ -164,7 +165,8 @@ class JdbcPostRepository(
         change.moderatedBy?.let { sets += "moderated_by = :moderatedBy"; params.addValue("moderatedBy", it.name) }
         change.attachments?.let { sets += "attachment_count = :attachmentCount"; params.addValue("attachmentCount", it.size) }
         val updated = tx.execute {
-            val rows = jdbc.update("update board_posts set ${sets.joinToString()} where id = :id", params)
+            val guard = if (change.unlessModerated) " and status not in ('HIDDEN', 'DELETED')" else ""
+            val rows = jdbc.update("update board_posts set ${sets.joinToString()} where id = :id$guard", params)
             if (rows > 0 && change.attachments != null) replaceAttachments(id, change.attachments!!)
             // 공개를 떠나는 글의 판은 같은 트랜잭션에서 버린다 (가려진 것의 판을 나중에 승인해 되살리는 길을 막는다)
             if (rows > 0 && change.status != null && change.status != PostStatus.PUBLISHED) discardRevision(jdbc, RevisionTarget.POST, id)
@@ -361,11 +363,8 @@ class JdbcCommentRepository(
 
     override fun setStatus(id: Long, status: CommentStatus, now: Instant, moderatedBy: ModeratedBy?): Comment? {
         tx.execute {
-            val postId = jdbc.queryForList("select post_id from board_comments where id = :id", mapOf("id" to id), Long::class.java).firstOrNull()
-                ?: return@execute null
-            // 잠금 순서: 글 → 댓글
-            jdbc.queryForList("select id from board_posts where id = :post for update", mapOf("post" to postId), Long::class.java)
-            val old = jdbc.queryForObject("select status from board_comments where id = :id for update", mapOf("id" to id), String::class.java)!!
+            val (postId, old, oldBy) = lockState(id) ?: return@execute null
+            if (moderatedBy == ModeratedBy.OWNER && !postOwnerMayModerate(CommentStatus.valueOf(old), oldBy?.let(ModeratedBy::valueOf))) return@execute null
             jdbc.update(
                 // 바꾼 쪽은 상태가 실제로 바뀔 때만 쓴다 (같은 상태를 다시 보내 운영자의 표시를 덮지 못하게) - 운영자의 결정은 상태가 같아도 기록한다(주인이 가린 것을 운영자가 다시 정하면 운영자의 것) · 처음 공개되는 순간을 남긴다
                 "update board_comments set status = :status, updated_at = :now" + (if (moderatedBy != null && (old != status.name || moderatedBy == ModeratedBy.MODERATOR)) ", moderated_by = :by" else "") +
@@ -384,21 +383,21 @@ class JdbcCommentRepository(
 
     /** [JdbcPostRepository.hideByReport] 와 같다 — 잠근 뒤 확인. 글 주인이 가린 댓글은 상태를 두고 운영자의 것으로만 바꾼다 */
     override fun hideByReport(id: Long, now: Instant): Comment? = tx.execute {
-        val (status, by) = lockState(id) ?: return@execute null
+        val (_, status, by) = lockState(id) ?: return@execute null
         if (status == CommentStatus.HIDDEN.name && by == ModeratedBy.OWNER.name) setStatus(id, CommentStatus.HIDDEN, now, ModeratedBy.MODERATOR)
         if (status == CommentStatus.PUBLISHED.name) setStatus(id, CommentStatus.HIDDEN, now, ModeratedBy.REPORTS) else null
     }
 
     override fun restoreFromReport(id: Long, now: Instant): Comment? = tx.execute {
-        val (status, by) = lockState(id) ?: return@execute null
+        val (_, status, by) = lockState(id) ?: return@execute null
         if (status == CommentStatus.HIDDEN.name && by == ModeratedBy.REPORTS.name) setStatus(id, CommentStatus.PUBLISHED, now, ModeratedBy.REPORTS) else null
     }
 
-    /** 글 → 댓글 순서로 잠그고 댓글의 상태와 바꾼 쪽을 읽는다 */
-    private fun lockState(id: Long): Pair<String, String?>? {
+    /** 글 → 댓글 순서로 잠그고 댓글의 글 · 상태 · 바꾼 쪽을 읽는다 */
+    private fun lockState(id: Long): Triple<Long, String, String?>? {
         val postId = jdbc.queryForList("select post_id from board_comments where id = :id", mapOf("id" to id), Long::class.java).firstOrNull() ?: return null
         jdbc.queryForList("select id from board_posts where id = :post for update", mapOf("post" to postId), Long::class.java)
-        return jdbc.query("select status, moderated_by from board_comments where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.getString(1) to rs.getString(2) }.firstOrNull()
+        return jdbc.query("select status, moderated_by from board_comments where id = :id for update", mapOf("id" to id)) { rs, _ -> Triple(postId, rs.getString(1), rs.getString(2)) }.firstOrNull()
     }
 
     override fun rootPage(query: CommentRootQuery): PageResult<Comment> {

@@ -46,6 +46,7 @@ A new post/comment from a writer the board makes wait comes back with `status: P
 - **Block the author** (signed in): `POST /api/v1/blocks` `{kind, id}` → `200 {id, displayName, tag, createdAt}`; `GET /api/v1/blocks` (paged); `DELETE /api/v1/blocks/{id}` → `204`, with the `id` of the block row. `400 USER_BLOCK.SELF_BLOCK`, `409 USER_BLOCK.NO_AUTHOR` (guest or deleted author).
 - **After a block** that author's posts leave the lists and `totalElements`, and the post itself is `404 BOARD.POST_NOT_FOUND`. Comments stay as an empty place so replies keep their parent: `status` is still `PUBLISHED` but `body`, `authorName` and `authorTag` are `null` and `attachments` is `[]`. Draw 「차단한 사용자의 댓글」 for `PUBLISHED` with a `null` body; replying to it is refused. Reload lists after blocking or unblocking. The blocked person sees no difference.
 - **Operators**: something reports keep hidden is reopened in moderation (`POST /api/v1/admin/moderation/targets/{kind}/{id}/dismiss` or `…/unhide`), not on the board. `PUT …/moderation {status: PUBLISHED}` answers `409 BOARD.HIDDEN_BY_REPORTS` until then: send the operator to the moderation screen. If an operator also hid it on the board, reopen it there afterwards.
+- **Authors**: publishing a draft whose reports still hold it (`PATCH …/posts/{id} {status: PUBLISHED}`) answers the same `409 BOARD.HIDDEN_BY_REPORTS`; the draft stays a draft and its text can still be edited. A post owner approving a held comment gets it too. Say that the item is under review.
 
 ## Edited versions
 

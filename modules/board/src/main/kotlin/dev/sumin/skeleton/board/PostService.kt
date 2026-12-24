@@ -200,13 +200,24 @@ class PostService(
             attachments = attachments,
             status = status,
             commentApproval = request.commentApproval,
+            // 읽은 뒤 쓰기 전에 가려졌을 수 있다 - 운영자가 아니면 그 결정을 덮지 못한다
+            unlessModerated = status != null && !policy.canModerate(caller),
         )
-        val updated = posts.update(post.id, change, time.now()) ?: notFound(postId)
+        val updated = write(post, change) ?: run {
+            access.post(caller, boardCode, postId)   // 그 사이 지워졌으면 다시 보낸 것과 같은 404
+            forbidden("Not allowed to edit post $postId")
+        }
         events.publish(PostUpdated(updated, actorOf(caller)))
         if (updated.status != post.status) events.publish(PostStatusChanged(updated, post.status, updated.status, actorOf(caller)))
         // 승인 대상이 아닌 사람의 수정(운영자 포함)이 이긴다 — 대기 중이던 판은 저장소가 같은 트랜잭션에서 버렸고, 여기서는 알린다
         if (existing != null && (content || updated.status != PostStatus.PUBLISHED)) announceDiscard(post, actorOf(caller))
         return detail(caller, updated)
+    }
+
+    /** 공개로 바꾸는 변경이면 신고 쪽에 묻고 쓴다 ([BoardAccess.publishing]) */
+    private fun write(post: Post, change: PostChange): Post? {
+        val now = time.now()
+        return if (change.status == PostStatus.PUBLISHED) access.publishing(BOARD_POST_KIND, post.id, now) { posts.update(post.id, change, now) } else posts.update(post.id, change, now)
     }
 
     private fun submitRevision(post: Post, existing: Revision?, title: String?, body: String?, attachments: List<String>?, actor: BoardActor): Revision {
@@ -290,9 +301,8 @@ class PostService(
         if (!policy.canModerate(caller)) forbidden("Only moderators moderate")
         val post = access.post(caller, boardCode, postId)
         if (status != null && status !in MODERATION_STATUSES) invalid("moderation status must be PUBLISHED, HIDDEN or DELETED")
-        if (status == PostStatus.PUBLISHED && post.status != PostStatus.PUBLISHED) access.requireNotHeldByReports(BOARD_POST_KIND, post.id)
         val dropped = hadRevisionBeingDropped(post, status)
-        val updated = posts.update(post.id, PostChange(status = status, pinned = pinned, moderatedBy = if (status != null) ModeratedBy.MODERATOR else null), time.now()) ?: notFound(postId)
+        val updated = write(post, PostChange(status = status, pinned = pinned, moderatedBy = if (status != null) ModeratedBy.MODERATOR else null)) ?: notFound(postId)
         if (updated.status != post.status) events.publish(PostStatusChanged(updated, post.status, updated.status, actorOf(caller)))
         if (dropped) announceDiscard(updated, actorOf(caller))
         if (updated.pinned != post.pinned) events.publish(PostUpdated(updated, actorOf(caller)))
