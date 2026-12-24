@@ -62,6 +62,8 @@ class JdbcReportAndBlockDbTest {
         val all = db.posts.page(query)
         assertEquals(3, all.values.size)
         assertEquals(3, all.totalElements)
+        // 차단이 많으면 다른 쿼리로 센다 — 답은 같다
+        assertEquals(3, db.posts.page(query.copy(excludedAuthors = query.excludedAuthors + List(100) { "prf_none_$it" })).totalElements)
         val searched = db.posts.page(query.copy(search = "apple"))
         assertEquals(2, searched.values.size)
         assertEquals(2, searched.totalElements)

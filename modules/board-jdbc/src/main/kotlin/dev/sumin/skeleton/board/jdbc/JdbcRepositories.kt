@@ -200,11 +200,13 @@ class JdbcPostRepository(
     }
 
     /**
-     * 차단한 작성자가 있으면 전체에서 그들의 글 수를 뺀다. `coalesce(…) not in` 으로 세면 게시판의 모든 행을 읽지만,
-     * 이렇게 나누면 전체 수는 목록 색인만, 뺄 수는 작성자 색인만 본다. 검색 · 작성자 조건이 있으면 이득이 없어 그대로 센다.
+     * 차단한 작성자가 조금 있으면([SUBTRACT_MAX_AUTHORS]) 전체에서 그들의 글 수를 뺀다. `coalesce(…) not in` 으로 세면 게시판의 모든 행을 읽지만,
+     * 나누면 전체 수는 목록 색인만 훑고, 뺄 수는 작성자 색인으로 찾은 행을 읽는다. 작성자 색인에는 게시판 · 상태가 없어 그 작성자가 **다른 게시판에 쓴 글의 행까지** 읽는다 —
+     * 차단한 사람이 많으면 이쪽이 더 느려서 그대로 센다. 검색 · 작성자 조건이 있을 때도 이득이 없어 그대로 센다.
      */
     private fun countSql(query: PostQuery, where: String): String {
-        if (query.excludedAuthors.isEmpty() || query.search != null || query.authorId != null) return "select count(*) from board_posts p where $where"
+        val subtract = query.excludedAuthors.size in 1..SUBTRACT_MAX_AUTHORS && query.search == null && query.authorId == null
+        if (!subtract) return "select count(*) from board_posts p where $where"
         val listed = "select count(*) from board_posts p where p.board_code = :board and p.status in (:statuses)"
         return "select ($listed) - ($listed and p.author_ref in (:excluded)) - ($listed and p.author_ref is null and p.author_id in (:excluded))"
     }
@@ -273,6 +275,11 @@ class JdbcPostRepository(
             commentCount = getLong("comment_count"), reactionCount = getLong("reaction_count"), attachments = attachments,
             createdAt = instant(dialect, "created_at"), updatedAt = instant(dialect, "updated_at"),
         )
+
+    private companion object {
+        /** 재 본 값이다 — 차단 50명은 큰 게시판에서 몇 배 빨랐고, 500명은 게시판이 여럿이면 대체로 느려졌다 */
+        const val SUBTRACT_MAX_AUTHORS = 50
+    }
 }
 
 internal fun discardRevision(jdbc: NamedParameterJdbcTemplate, target: RevisionTarget, id: Long): Int {
