@@ -14,8 +14,9 @@ import tools.jackson.databind.JsonNode
 class GeminiAiProvider(private val properties: GeminiAiProperties, private val http: AiHttp) : AiProvider {
     override val id = "gemini"
     override val configured: Boolean get() = properties.apiKey.isNotBlank()
+    override val model = properties.model.trim()
 
-    private val url = "${properties.baseUrl.trim().trimEnd('/')}/v1beta/models/${properties.model.trim()}:generateContent"
+    private val url = "${properties.baseUrl.trim().trimEnd('/')}/v1beta/models/$model:generateContent"
 
     override fun answer(request: AiRequest): AiResult =
         http.post(url, mapOf("x-goog-api-key" to properties.apiKey.trim()), body(request), request.timeout, ::read)
@@ -44,7 +45,7 @@ class GeminiAiProvider(private val properties: GeminiAiProperties, private val h
             input = usage.path("promptTokenCount").asLong(0),
             output = usage.path("candidatesTokenCount").asLong(0) + usage.path("thoughtsTokenCount").asLong(0),
         )
-        val model = json.path("modelVersion").asString("").ifBlank { properties.model.trim() }
+        val model = json.path("modelVersion").asString("").ifBlank { this.model }
         fun failed(kind: AiFailureKind) = AiResult.Failure(kind, model = model, tokens = tokens)
 
         val candidate = json.path("candidates").path(0)

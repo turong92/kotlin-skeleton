@@ -31,6 +31,7 @@ class AiClientTest {
         override val configured: Boolean = true,
         private val result: () -> AiResult,
     ) : AiProvider {
+        override val model = "$id-set"
         var calls = 0
         override fun answer(request: AiRequest): AiResult {
             calls++
@@ -160,8 +161,12 @@ class AiClientTest {
 
     @Test
     fun `a gate that refuses or breaks stops the call before any money is spent`() {
-        val gates = listOf(AiCallGate { _, _ -> false }, AiCallGate { _, _ -> error("표-속사정") })
-        for (gate in gates) {
+        // 상한 저장소가 죽은 것이 «오늘 한도를 다 썼다»로 보이면 안 된다
+        val gates = mapOf(
+            AiCallGate { _, _, _ -> false } to AiFailureKind.LIMITED,
+            AiCallGate { _, _, _ -> error("표-속사정") } to AiFailureKind.INTERNAL,
+        )
+        for ((gate, kind) in gates) {
             val gemini = FakeProvider("gemini") { success("g-1") }
             var heard = 0
             val logs = capturingLogs {
@@ -170,7 +175,7 @@ class AiClientTest {
                     .withBean(AiUsageListener::class.java, { AiUsageListener { heard++ } })
                     .run { context ->
                         val failure = assertIs<AiResult.Failure>(context.getBean(AiClient::class.java).answer(request))
-                        assertEquals(AiFailureKind.LIMITED, failure.kind)
+                        assertEquals(kind, failure.kind)
                         assertFalse(failure.retryable)
                     }
             }
@@ -182,11 +187,38 @@ class AiClientTest {
     @Test
     fun `the gate is asked once with the chosen provider and never for a disabled call`() {
         val asked = mutableListOf<String>()
-        val gate = AiCallGate { request, provider -> asked.add("${request.purpose} $provider ${request.maxOutputTokens}") }
+        val gate = AiCallGate { request, provider, model -> asked.add("${request.purpose} $provider $model ${request.maxOutputTokens}") }
         runner.with(FakeProvider("gemini") { success("g-1") }).withBean(AiCallGate::class.java, { gate })
             .run { assertIs<AiResult.Success>(it.getBean(AiClient::class.java).answer(request)) }
         runner.withBean(AiCallGate::class.java, { gate }).run { assertDisabled(it.getBean(AiClient::class.java).answer(request)) }
-        assertEquals(listOf("inquiry-reply gemini 100"), asked)
+        assertEquals(listOf("inquiry-reply gemini gemini-set 100"), asked)
+    }
+
+    @Test
+    fun `a call that got no answer still names the model and says whether it reached the provider`() {
+        val calls = mutableListOf<AiCall>()
+        val results = ArrayDeque(listOf(AiResult.Failure(AiFailureKind.TIMEOUT), AiResult.Failure(AiFailureKind.NETWORK, connected = false)))
+        runner.with(FakeProvider("gemini") { results.removeFirst() })
+            .withBean(AiUsageListener::class.java, { AiUsageListener { calls += it } })
+            .run { context -> repeat(2) { context.getBean(AiClient::class.java).answer(request) } }
+        assertEquals(listOf("gemini-set" to true, "gemini-set" to false), calls.map { it.model to it.connected })
+    }
+
+    @Test
+    fun `a purpose missing from the list is named once when it goes to the chosen default`() {
+        fun named(vararg properties: String) = capturingLogs {
+            runner.with(FakeProvider("gemini") { success("g-1") }, FakeProvider("anthropic") { success("c-1") })
+                .withPropertyValues("skeleton.ai.purposes.gemini=inquiry-reply", *properties)
+                .run { context ->
+                    val client = context.getBean(AiClient::class.java)
+                    for (purpose in listOf("inquiry-reply", "translate", "translate", "summary")) client.answer(purposed(purpose))
+                }
+        }.filter { "skeleton.ai.purposes" in it && "anthropic" in it && "several" !in it }
+
+        val logs = named("skeleton.ai.provider=anthropic")
+        assertEquals(listOf(true, true), listOf("translate", "summary").map { purpose -> logs.count { purpose in it } == 1 }, logs.toString())
+        assertEquals(2, logs.size, logs.toString())
+        assertEquals(emptyList(), named(), "기본 공급자를 비우면 보내지 않으니 알릴 것도 없다")
     }
 
     @Test

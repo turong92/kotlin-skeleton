@@ -17,6 +17,7 @@ import tools.jackson.databind.JsonNode
 class AnthropicAiProvider(private val properties: AnthropicAiProperties, private val http: AiHttp) : AiProvider {
     override val id = "anthropic"
     override val configured: Boolean get() = properties.apiKey.isNotBlank()
+    override val model = properties.model.trim()
 
     private val url = "${properties.baseUrl.trim().trimEnd('/')}/v1/messages"
 
@@ -24,7 +25,7 @@ class AnthropicAiProvider(private val properties: AnthropicAiProperties, private
         http.post(url, mapOf("x-api-key" to properties.apiKey.trim(), "anthropic-version" to API_VERSION), body(request), request.timeout, ::read)
 
     private fun body(request: AiRequest): Map<String, Any> = mapOf(
-        "model" to properties.model.trim(),
+        "model" to model,
         "max_tokens" to request.maxOutputTokens,
         "system" to request.system,
         "messages" to listOf(mapOf("role" to "user", "content" to request.parts.map(::block))),
@@ -49,7 +50,7 @@ class AnthropicAiProvider(private val properties: AnthropicAiProperties, private
     private fun read(json: JsonNode): AiResult {
         val usage = json.path("usage")
         val tokens = AiTokens(usage.path("input_tokens").asLong(0), usage.path("output_tokens").asLong(0))
-        val model = json.path("model").asString("").ifBlank { properties.model.trim() }
+        val model = json.path("model").asString("").ifBlank { this.model }
         fun failed(kind: AiFailureKind) = AiResult.Failure(kind, model = model, tokens = tokens)
 
         return when (json.path("stop_reason").asString("")) {

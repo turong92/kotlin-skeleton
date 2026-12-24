@@ -34,7 +34,8 @@ class AiAutoConfiguration {
         return DefaultAiClient(
             byPurpose = byPurpose(properties.purposes, present),
             default = default(properties.provider.trim(), present),
-            gate = gate.getIfAvailable { AiCallGate { _, _ -> true } },
+            announceDefault = properties.provider.isNotBlank(),
+            gate = gate.getIfAvailable { AiCallGate { _, _, _ -> true } },
             listeners = listeners.orderedStream().toList(),
         )
     }

@@ -2,4 +2,4 @@
 skeleton:
   ai:
     provider: ""             # 어댑터가 둘 이상일 때 쓸 쪽: gemini | anthropic. 하나뿐이면 비워도 된다. 없는 이름이면 기동 실패
-    purposes: {}             # 공급자를 따로 정할 용도. 예: { anthropic: [effect-suggest] }. 안 적은 용도는 provider 로 간다
+    purposes: {}             # 공급자를 따로 정할 용도. 예: { anthropic: [effect-suggest] }. 안 적은 용도는 provider 로 간다. 어댑터가 둘이면 provider 를 비우고 모든 용도를 여기 적는 것을 권한다(오타가 꺼짐으로 드러난다)

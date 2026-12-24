@@ -1,7 +1,6 @@
 package dev.sumin.skeleton.ai
 
 import java.time.Duration
-import org.slf4j.LoggerFactory
 import tools.jackson.databind.node.ObjectNode
 
 /**
@@ -28,6 +27,9 @@ interface AiProvider {
 
     /** 키가 있는가 */
     val configured: Boolean
+
+    /** 설정한 모델. 답이 모델을 알려 주지 않을 때([AiCall.model])와 [AiCallGate] 에 쓴다 */
+    val model: String
 
     /** [AiRequest.timeout] 이 있으면 지킨다. 실패는 [AiResult.Failure] 로 돌려준다. 다시 보내지 않고, 프롬프트 · 답 · 키 · 공급자 오류 본문을 로그에 남기지 않는다 */
     fun answer(request: AiRequest): AiResult
@@ -98,8 +100,9 @@ sealed interface AiResult {
     /**
      * @param status [AiFailureKind.HTTP_STATUS] 일 때의 상태 코드
      * @param tokens 답은 왔지만 못 쓰게 된 경우 이미 청구된 토큰
-     * @param retryAfter 공급자가 알린 기다릴 시간. 알리지 않으면 `null` — 앱이 점점 늘려 가며 기다린다
+     * @param retryAfter 공급자가 알린 기다릴 시간(하루에서 자른다). 알리지 않으면 `null` — 앱이 점점 늘려 가며 기다린다
      * @param shouldRetry 공급자가 다시 보내라 · 말라고 밝힌 것. 밝혔으면 상태 코드보다 이것을 따른다
+     * @param connected 거짓이면 연결조차 못 했다(DNS · 연결 거부 · 연결 시간 초과) — 청구될 리 없다. 확실하지 않으면 참
      */
     data class Failure(
         val kind: AiFailureKind,
@@ -108,6 +111,7 @@ sealed interface AiResult {
         val tokens: AiTokens = AiTokens.NONE,
         val retryAfter: Duration? = null,
         val shouldRetry: Boolean? = null,
+        val connected: Boolean = true,
     ) : AiResult {
         /** 같은 요청을 다시 보내면 될 수도 있는가. 다시 보내면 돈이 또 든다 — 시간 초과 · 모양 깨짐은 첫 호출도 청구됐을 수 있다 */
         val retryable: Boolean
@@ -145,23 +149,27 @@ enum class AiFailureKind {
     /** 답이 응답 크기 상한을 넘었다 */
     TOO_LARGE,
 
-    /** 보내기 전이나 읽는 중에 우리 쪽 코드가 깨졌다 */
+    /** 보내기 전이나 읽는 중에 우리 쪽 코드가 깨졌다. [AiCallGate] 가 던져 보내지 않은 것도 이것이다 */
     INTERNAL,
 }
 
 /**
  * 보내기 직전에 부른 스레드에서 한 번 묻는다 — 하루 상한을 여기에 끼운다. 빈은 하나만 낸다(없으면 늘 허락).
  *
- * 거짓이면 [AiFailureKind.LIMITED] 로 끝나고 공급자도 [AiUsageListener] 도 부르지 않는다. **던져도 보내지 않는다** — 얼마나 썼는지 모르는 채 돈을 쓰지 않는다.
+ * 거짓이면 [AiFailureKind.LIMITED] 로 끝난다. **던져도 보내지 않는다** — 얼마나 썼는지 모르는 채 돈을 쓰지 않는다. 그때는 [AiFailureKind.INTERNAL] 이라 «한도를 다 썼다»와 갈린다.
+ * 어느 쪽이든 공급자도 [AiUsageListener] 도 부르지 않는다.
  * 허락한 호출은 같은 스레드에서 [AiUsageListener] 로 끝을 알린다. 여기서 미리 잡아 둔 몫은 거기서 맞춘다.
  */
 fun interface AiCallGate {
-    /** @param provider 보낼 공급자의 [AiProvider.id] */
-    fun allows(request: AiRequest, provider: String): Boolean
+    /**
+     * @param provider 보낼 공급자의 [AiProvider.id]
+     * @param model 보낼 모델([AiProvider.model])
+     */
+    fun allows(request: AiRequest, provider: String, model: String): Boolean
 }
 
 /**
- * 실제로 보낸 호출마다 한 번, 부른 스레드에서 답을 돌려주기 전에 불린다(실패도, 보내지 않은 `DISABLED` · `LIMITED` 는 빼고). 빈으로 내면 모두 불린다.
+ * [AiCallGate] 를 지나 공급자를 부른 호출마다 한 번, 부른 스레드에서 답을 돌려주기 전에 불린다(실패도). 꺼져 있거나 문이 막은(던진 것 포함) 호출에는 불리지 않는다. 빈으로 내면 모두 불린다.
  * 사용량 표를 여기에 끼운다. 이미 보낸 뒤라 **호출을 막지 못한다**(던져도 답은 그대로 돌아간다) — 막는 것은 [AiCallGate].
  */
 fun interface AiUsageListener {
@@ -169,67 +177,19 @@ fun interface AiUsageListener {
 }
 
 /**
- * @param tokens 0 이 공짜라는 뜻은 아니다 — `TIMEOUT` · `NETWORK` · `TOO_LARGE` · `BAD_SHAPE` 는 청구됐는데 알 수 없는 것일 수 있다
- * @param maxOutputTokens 요청의 답 길이 상한. 토큰을 알 수 없는 호출을 가장 비싸게 셀 때 쓴다
+ * @param model 답한 모델. 답을 못 받았으면 설정한 모델([AiProvider.model])
+ * @param tokens 0 은 공짜가 아니라 «모름»이다 — `TIMEOUT` · `NETWORK` · `TOO_LARGE` · `BAD_SHAPE` 는 청구됐는데 알 수 없는 것일 수 있다
+ * @param maxOutputTokens 요청의 답 길이 상한
  * @param failure 성공이면 `null`
+ * @param connected 거짓이면 공급자에 닿지도 못했다 — 청구될 리 없다([AiResult.Failure.connected])
  */
 data class AiCall(
     val purpose: String,
     val provider: String,
-    val model: String?,
+    val model: String,
     val tokens: AiTokens,
     val maxOutputTokens: Int,
     val failure: AiFailureKind?,
+    val connected: Boolean,
     val duration: Duration,
 )
-
-/** @param byPurpose 공급자를 따로 정한 용도. 나머지는 [default] */
-internal class DefaultAiClient(
-    private val byPurpose: Map<String, AiProvider>,
-    private val default: AiProvider?,
-    private val gate: AiCallGate,
-    private val listeners: List<AiUsageListener>,
-) : AiClient {
-    private val log = LoggerFactory.getLogger(javaClass)
-
-    override fun available(purpose: String): Boolean = provider(purpose) != null
-
-    /** 용도에 정한 공급자가 꺼져 있어도 [default] 로 넘기지 않는다 — 글이 다른 회사로 간다 */
-    private fun provider(purpose: String): AiProvider? = (byPurpose[purpose] ?: default)?.takeIf { it.configured }
-
-    override fun answer(request: AiRequest): AiResult {
-        val provider = provider(request.purpose) ?: return AiResult.Failure(AiFailureKind.DISABLED)
-        if (!allowed(request, provider)) return AiResult.Failure(AiFailureKind.LIMITED)
-        val startedAt = System.nanoTime()
-        val result = try {
-            provider.answer(request)
-        } catch (ex: Exception) {
-            // 예외 메시지에는 글이 섞일 수 있다 — 종류만 남긴다
-            log.warn("AI provider {} threw {} (purpose={})", provider.id, ex.javaClass.name, request.purpose)
-            AiResult.Failure(AiFailureKind.INTERNAL)
-        }
-        report(request, provider, result, Duration.ofNanos(System.nanoTime() - startedAt))
-        return result
-    }
-
-    private fun allowed(request: AiRequest, provider: AiProvider): Boolean = try {
-        gate.allows(request, provider.id)
-    } catch (ex: Exception) {
-        log.warn("AI call gate {} threw {} - not sent (purpose={})", gate.javaClass.name, ex.javaClass.name, request.purpose)
-        false
-    }
-
-    private fun report(request: AiRequest, provider: AiProvider, result: AiResult, duration: Duration) {
-        val call = when (result) {
-            is AiResult.Success -> AiCall(request.purpose, provider.id, result.model, result.tokens, request.maxOutputTokens, null, duration)
-            is AiResult.Failure -> AiCall(request.purpose, provider.id, result.model, result.tokens, request.maxOutputTokens, result.kind, duration)
-        }
-        listeners.forEach { listener ->
-            try {
-                listener.onCall(call)
-            } catch (ex: Exception) {
-                log.warn("AI usage listener {} threw {} (purpose={})", listener.javaClass.name, ex.javaClass.name, request.purpose)
-            }
-        }
-    }
-}

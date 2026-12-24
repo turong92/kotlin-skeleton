@@ -11,7 +11,9 @@ import dev.sumin.skeleton.common.http.ExternalHttpException
 import dev.sumin.skeleton.common.http.ExternalHttpNetworkException
 import dev.sumin.skeleton.common.http.ExternalHttpTimeoutException
 import io.netty.channel.ChannelOption
+import java.net.ConnectException
 import java.net.URI
+import java.net.UnknownHostException
 import java.time.Duration
 import org.slf4j.LoggerFactory
 import org.springframework.core.io.buffer.DataBuffer
@@ -88,7 +90,8 @@ class AiHttp(
         if (kind == AiFailureKind.NETWORK || kind == AiFailureKind.INTERNAL) {
             log.warn("AI call {} failed as {}: {}", clientName, kind, causes.joinToString(" <- ") { it.javaClass.name })
         }
-        return AiResult.Failure(kind)
+        // netty 의 연결 시간 초과도 ConnectException 이다. 연결은 호출마다 새로 여니 이것이 보이면 아무것도 보내지 않은 것이다
+        return AiResult.Failure(kind, connected = causes.none { it is ConnectException || it is UnknownHostException })
     }
 
     /** 상태 코드와 다시 부를지의 신호만 나른다 */
@@ -108,11 +111,14 @@ class AiHttp(
         internal const val RETRY_AFTER = "retry-after"
         internal const val SHOULD_RETRY = "x-should-retry"
 
-        /** `retry-after` 는 초만 읽는다. 날짜 꼴 · 음수 · 글자는 없는 것으로 본다 */
+        private val MAX_RETRY_AFTER = Duration.ofDays(1)
+
+        /** `retry-after` 는 초만 읽는다. 날짜 꼴 · 음수 · 글자는 없는 것으로 보고, 하루를 넘으면 하루로 자른다 */
         private fun statusFailure(status: Int, headers: HttpHeaders) = AiResult.Failure(
             AiFailureKind.HTTP_STATUS,
             status = status,
-            retryAfter = headers.getFirst(RETRY_AFTER)?.trim()?.toLongOrNull()?.takeIf { it >= 0 }?.let(Duration::ofSeconds),
+            retryAfter = headers.getFirst(RETRY_AFTER)?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+                ?.let { minOf(Duration.ofSeconds(it), MAX_RETRY_AFTER) },
             shouldRetry = headers.getFirst(SHOULD_RETRY)?.trim()?.lowercase()?.toBooleanStrictOrNull(),
         )
 

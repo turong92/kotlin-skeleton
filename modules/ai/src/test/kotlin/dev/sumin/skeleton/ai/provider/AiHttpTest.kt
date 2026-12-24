@@ -228,6 +228,8 @@ class AiHttpTest {
         val final = answerWith(500, "x-should-retry" to "false")
         assertEquals(null to false, final.retryAfter to final.retryable)
         for (odd in listOf("soon", "-1", "")) assertEquals(null, answerWith(503, "retry-after" to odd).retryAfter, odd)
+        // 받은 값을 그대로 더해 예약하는 앱이 넘치지 않게
+        assertEquals(Duration.ofDays(1), answerWith(503, "retry-after" to "${Long.MAX_VALUE}").retryAfter)
     }
 
     @Test
@@ -270,9 +272,12 @@ class AiHttpTest {
     }
 
     @Test
-    fun `nobody listening is a network failure`() {
+    fun `nobody listening or no such host is a network failure that never reached the provider`() {
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
-        assertEquals(AiFailureKind.NETWORK, kindOf(call(url = "http://127.0.0.1:$port/")))
+        for (url in listOf("http://127.0.0.1:$port/", "http://no-such-host.invalid/")) {
+            val failure = assertIs<AiResult.Failure>(call(url = url))
+            assertEquals(AiFailureKind.NETWORK to false, failure.kind to failure.connected, url)
+        }
     }
 
     /** 끊긴 연결에서 클라이언트가 스스로 다시 보내면 돈이 두 번 든다 */
@@ -288,7 +293,8 @@ class AiHttpTest {
                     connection.close()
                 }
             }
-            assertEquals(AiFailureKind.NETWORK, kindOf(call(url = "http://127.0.0.1:${socket.localPort}/")))
+            val failure = assertIs<AiResult.Failure>(call(url = "http://127.0.0.1:${socket.localPort}/"))
+            assertEquals(AiFailureKind.NETWORK to true, failure.kind to failure.connected, "보낸 뒤 끊긴 것은 청구됐을 수 있다")
             Thread.sleep(200)
         }
         assertEquals(1, seen.get())
