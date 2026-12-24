@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 계정 id 는 싣지 않는다 - 로그인해서 보냈는지만([signedIn]). 답장은 [replyEmail](있을 때)로 운영자가 직접 보낸다 */
+/** 계정 id 는 싣지 않는다 - 로그인해서 보냈는지만([signedIn]). 답장 메일(`skeleton.inquiry.reply-mail`)을 켜지 않은 앱은 [replyEmail](있을 때)로 운영자가 직접 답한다 */
 data class AdminInquiryResponse(
     val id: Long,
     val kind: String,

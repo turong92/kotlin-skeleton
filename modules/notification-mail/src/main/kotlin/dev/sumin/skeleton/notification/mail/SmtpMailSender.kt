@@ -32,13 +32,17 @@ class SmtpMailSender(
             MailSendResult(accepted = true)
         } catch (ex: Exception) {
             // 비밀번호·본문은 로그에 남기지 않는다 (수신자 수와 제목만). 메일 서버의 거절 문장에는 받는 주소가 들어 있곤 해서 가린다
-            log.warn("Mail send failed: recipients={} subject='{}' error={}", message.to.size, message.subject, ex.message?.let(MASKER::mask))
+            log.warn("Mail send failed: recipients={} subject='{}' error={}", message.to.size, message.subject, ex.message?.let { masked(it, message.to) })
             MailSendResult(accepted = false, detail = ex.message)
         }
     }
 
     private companion object {
         val MASKER = LogMasker(maskEmails = true)
+
+        /** 가림 규칙은 ASCII 주소만 안다 — 이번에 보낸 주소는 글자 그대로도 지운다 */
+        fun masked(text: String, recipients: List<String>): String =
+            MASKER.mask(recipients.filter { it.isNotBlank() }.fold(text) { left, to -> left.replace(to, "<recipient>", ignoreCase = true) })
 
         fun messageId(key: String, from: String): String {
             val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).take(16)

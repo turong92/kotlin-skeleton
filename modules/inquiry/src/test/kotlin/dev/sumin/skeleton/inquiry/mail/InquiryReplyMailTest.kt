@@ -62,25 +62,29 @@ class InquiryReplyMailTest {
             .handle(Job(1, InquiryReplyMailJobHandler.TYPE, payload, JobStatus.RUNNING, 1, 10, now, null, null, null, now, now))
 
     @Test
-    fun `off by default, and without a mail sender or a job queue a reply is only stored`() {
-        listOf(
-            base.withBean(JobQueue::class.java, { queue }).withBean(MailSender::class.java, { sender }),
-            on.withBean(JobQueue::class.java, { queue }),
-            on.withBean(MailSender::class.java, { sender }),
-        ).forEach { runner ->
-            runner.run { ctx ->
-                assertNull(ctx.startupFailure)
-                assertTrue(ctx.getBeansOfType(InquiryReplyListener::class.java).isEmpty())
-                ctx.reply(ctx.ask())
-            }
+    fun `off by default - a reply is only stored`() {
+        base.withBean(JobQueue::class.java, { queue }).withBean(MailSender::class.java, { sender }).run { ctx ->
+            assertNull(ctx.startupFailure)
+            assertTrue(ctx.getBeansOfType(InquiryReplyListener::class.java).isEmpty())
+            ctx.reply(ctx.ask())
         }
         assertTrue(queued.isEmpty())
     }
 
     @Test
+    fun `turned on without a mail sender or a job queue the app does not start, and says what is missing`() {
+        listOf(on.withBean(JobQueue::class.java, { queue }), on.withBean(MailSender::class.java, { sender })).forEach { runner ->
+            runner.run { ctx ->
+                val said = checkNotNull(ctx.startupFailure).stackTraceToString()
+                assertTrue("skeleton.inquiry.reply-mail.enabled" in said && "notification-mail" in said && "job-queue-jdbc" in said)
+            }
+        }
+    }
+
+    @Test
     fun `a reply queues one job that carries only the number, and the job sends the question and the answer`() {
         full.run { ctx ->
-            val id = ctx.ask()
+            val id = ctx.ask(account = "acc_1")
             ctx.reply(id)
             assertEquals(listOf(InquiryReplyMailJobHandler.TYPE to """{"inquiryId":$id}"""), queued)
             assertTrue(sent.isEmpty())
@@ -114,11 +118,11 @@ class InquiryReplyMailTest {
     }
 
     @Test
-    fun `erasing an account keeps the reply address while the feature is off`() {
+    fun `erasing an account forgets the reply address also while the feature is off`() {
         base.run { ctx ->
             val id = ctx.ask(account = "acc_1")
             ctx.getBeansOfType(AccountErasureListener::class.java).values.single().erase(ErasureRequest("acc_1", "gone"))
-            assertEquals("asker@example.com", ctx.repository().find(id)!!.replyEmail)
+            assertNull(ctx.repository().find(id)!!.replyEmail)
         }
     }
 
@@ -141,13 +145,34 @@ class InquiryReplyMailTest {
     @Test
     fun `user text is escaped in html and never reaches the subject`() {
         full.run { ctx ->
-            ctx.reply(ctx.ask(body = "<img src=x onerror=alert(1)>\r\nBcc: victim@example.com"), "a < b & c\n<script>x</script>")
+            ctx.reply(ctx.ask(body = "<img src=x onerror=alert(1)>\r\nBcc: victim@example.com", account = "acc_1"), "a < b & c\n<script>x</script>")
             ctx.work()
             val mail = sent.single()
             val html = checkNotNull(mail.html)
             assertFalse("<img" in html || "<script" in html)
             assertTrue("&lt;img src=x" in html && "a &lt; b &amp; c" in html)
             assertFalse("Bcc" in mail.subject || "img" in mail.subject)
+        }
+    }
+
+    @Test
+    fun `a question sent without signing in is not quoted - the address may be somebody else's`() {
+        full.run { ctx ->
+            ctx.reply(ctx.ask(body = "계정이 위험해요 https://evil.example")); ctx.work()
+            val mail = sent.single()
+            assertTrue("설정에서 받을 수 있어요" in mail.text && "설정에서 받을 수 있어요" in mail.html!!)
+            assertFalse("evil.example" in mail.text || "evil.example" in mail.html!!)
+        }
+    }
+
+    @Test
+    fun `an address the mail library cannot read is not tried again`() {
+        class AddressException : Exception("bad a,b@example.com")
+        full.run { ctx ->
+            ctx.reply(ctx.ask(email = "a,b@example.com"))
+            answer = { throw AddressException() }
+            val thrown = assertFailsWith<PermanentJobFailureException> { ctx.work() }
+            assertFalse("a,b" in thrown.stackTraceToString())
         }
     }
 

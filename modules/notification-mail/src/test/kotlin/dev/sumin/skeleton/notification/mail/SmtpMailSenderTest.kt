@@ -58,14 +58,17 @@ class SmtpMailSenderTest {
         val logger = org.slf4j.LoggerFactory.getLogger(SmtpMailSender::class.java) as ch.qos.logback.classic.Logger
         val lines = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>().apply { start() }
         logger.addAppender(lines)
+        val asked = listOf("asker@example.com", "홍길동@example.com")   // 가림 규칙은 ASCII 주소만 안다
         try {
-            SmtpMailSender(RecordingJavaMailSender(fail = true, reason = "550 <asker@example.com> unknown"), "no-reply@example.com")
-                .send(MailMessage(to = listOf("asker@example.com"), subject = "s", text = "t"))
+            asked.forEach {
+                SmtpMailSender(RecordingJavaMailSender(fail = true, reason = "550 <$it> unknown"), "no-reply@example.com")
+                    .send(MailMessage(to = listOf(it), subject = "s", text = "t"))
+            }
         } finally {
             logger.detachAppender(lines)
         }
-        val line = lines.list.single().formattedMessage
-        assertTrue("550" in line)
-        assertFalse("asker@example.com" in line)
+        val said = lines.list.map { it.formattedMessage }
+        assertEquals(2, said.count { "550" in it })
+        assertFalse(said.any { "asker" in it || "홍길동" in it })
     }
 }

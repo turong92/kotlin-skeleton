@@ -243,7 +243,7 @@ test proving a context with only that module (and its declared dependencies) boo
 | `event-kafka` | yes, as a logging sender | nothing | `enabled=true` + a `KafkaOperations` bean + Kafka |
 | `idempotency` | yes (in-memory store) | nothing in `local` / `dev` / `test`; in protected envs: `idempotency-jdbc` or your own `IdempotencyStore` — `DeployGuard` `idempotency` fails startup on the in-memory store | — |
 | `idempotency-jdbc` | yes (replaces the in-memory store) | a `DataSource` + one `db-*` module (+ its migration `idempotency_keys`) | `scheduler` (hourly purge of expired keys; compile-only) |
-| `inquiry` | yes (in-memory store; the human check passes everything until `captcha-turnstile` or an app bean) | `inquiry-jdbc` | — |
+| `inquiry` | yes (in-memory store; the human check passes everything until `captcha-turnstile` or an app bean) | `inquiry-jdbc` | `notification-mail` + `job-queue-jdbc` (reply mail, `skeleton.inquiry.reply-mail.enabled`; on without them = startup fails) |
 | `inquiry-jdbc` | yes | a `DataSource` + one `db-*` module (+ its migration `inquiries`, as above) | — |
 | `inquiry-read` | yes | to read: a `DataSource` + one `db-*` module, against a database the writing app migrated | — |
 | `audit-jdbc` | yes (replaces the do-nothing `OperatorAuditLog`; the read API `/api/v1/admin/audit-logs` is off until `skeleton.audit.admin.enabled=true`; nothing is deleted until `skeleton.audit.retention` is set) | a `DataSource` + one `db-*` module (+ its migration `operator_audit_log`; MySQL with binlog needs `log_bin_trust_function_creators=1` for its triggers) | `scheduler` (daily purge past the keep time; compile-only), `spring-security-core` (the read API) |

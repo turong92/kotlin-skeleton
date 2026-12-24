@@ -1,8 +1,6 @@
 package dev.sumin.skeleton.inquiry.mail
 
-import dev.sumin.skeleton.common.erasure.AccountErasureListener
 import dev.sumin.skeleton.inquiry.InquiryAutoConfiguration
-import dev.sumin.skeleton.inquiry.InquiryErasureListener
 import dev.sumin.skeleton.inquiry.InquiryProperties
 import dev.sumin.skeleton.inquiry.InquiryReplyListener
 import dev.sumin.skeleton.inquiry.InquiryRepository
@@ -47,7 +45,10 @@ class InquiryReplyMailJobHandler(
             )
             if (sender.send(message).accepted) null else "refused"
         } catch (e: Exception) {
-            e.javaClass.simpleName
+            val cause = e.javaClass.simpleName
+            // 주소로 읽히지 않는 글자는 다시 보내도 같다. jakarta.mail 은 이 모듈의 클래스패스에 없어 이름으로 본다
+            if (cause == "AddressException") throw PermanentJobFailureException("inquiry reply mail address is not usable: inquiry=$id")
+            cause
         }
         check(failure == null) { "inquiry reply mail was not accepted: inquiry=$id cause=$failure" }
     }
@@ -64,7 +65,7 @@ class InquiryReplyMailJobHandler(
 
 /**
  * 운영자가 답하면 문의한 사람에게 메일을 보낸다 — `skeleton.inquiry.reply-mail.enabled=true` 이고 `MailSender`(notification-mail) · `JobQueue`(job-queue-jdbc) 빈이 다 있을 때만.
- * 하나라도 없으면 통째로 빠져 답은 저장만 된다. inquiry 는 두 모듈을 `compileOnly` 로만 안다.
+ * 켰는데 하나라도 없으면 [InquiryAutoConfiguration] 이 기동을 막는다. inquiry 는 두 모듈을 `compileOnly` 로만 안다.
  * 작업은 답 저장과 같은 트랜잭션에서 넣는다(`InquiryAdminService.reply`) — 답이 되돌아가면 작업도 없고, 답이 남으면 프로세스가 죽어도 작업이 남는다.
  */
 @AutoConfiguration(
@@ -89,9 +90,4 @@ class InquiryReplyMailAutoConfiguration {
     @ConditionalOnMissingBean(name = ["inquiryReplyMailJobHandler"])
     fun inquiryReplyMailJobHandler(repository: InquiryRepository, mails: InquiryReplyMails, sender: MailSender): JobHandler =
         InquiryReplyMailJobHandler(repository, mails, sender)
-
-    /** 기본 고리 대신 선다(같은 빈 이름) — 연결을 끊으면 누가 탈퇴했는지 알 길이 없으므로, 메일을 보내는 앱에서는 탈퇴 때 답장 주소도 비운다 */
-    @Bean
-    @ConditionalOnMissingBean(name = ["inquiryErasureListener"])
-    fun inquiryErasureListener(repository: InquiryRepository): AccountErasureListener = InquiryErasureListener(repository, forgetReplyEmail = true)
 }

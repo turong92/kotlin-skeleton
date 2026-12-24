@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### inquiry — 운영자의 답을 메일로 (2026-12-25)
 
-- `skeleton.inquiry.reply-mail.enabled`(기본 꺼짐): `notification-mail` · `job-queue-jdbc` 가 있으면 답을 문의한 사람의 답장 이메일로 보낸다. 작업을 답 저장과 같은 트랜잭션에서 넣고, 보낼 때 문의를 다시 읽는다. 문구는 ko · en 내장, `InquiryReplyMails` 빈으로 바꾼다. 켠 앱은 탈퇴 때 답장 이메일도 비운다. 새 마이그레이션 없음.
+- `skeleton.inquiry.reply-mail.enabled`(기본 꺼짐, 켰는데 `notification-mail` · `job-queue-jdbc` 가 없으면 기동 실패): 답을 문의한 사람의 답장 이메일로 보낸다. 작업을 답 저장과 같은 트랜잭션에서 넣고, 보낼 때 문의를 다시 읽는다. 문구는 ko · en 내장, `InquiryReplyMails` 빈으로 바꾼다. 문의 원문은 로그인해서 보낸 문의에만 싣는다. 새 마이그레이션 없음.
+- **탈퇴하면 문의의 답장 이메일을 비운다**(답장 메일을 켜지 않은 앱도. 전에는 계정 연결만 끊고 이메일은 남겼다). 본문은 그대로 남는다.
 - **직접 구현한 `InquiryRepository` 는 `forgetReplyEmail(accountId)` 를 더해야 한다.** 이미 `InquiryReplyListener` 로 메일을 보내던 앱은 둘 중 하나만 쓴다(둘 다면 두 통).
 
 ### notification-mail — 멱등 키, 실패 로그의 주소 가리기 (2026-12-25)

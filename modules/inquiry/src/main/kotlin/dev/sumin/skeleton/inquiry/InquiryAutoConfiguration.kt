@@ -11,12 +11,14 @@ import dev.sumin.skeleton.common.wake.PeriodicRunCheck
 import dev.sumin.skeleton.common.wake.SimpleOnRequestTask
 import dev.sumin.skeleton.common.web.RateLimitStore
 import java.time.Duration
+import org.springframework.beans.factory.InitializingBean
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.transaction.support.TransactionOperations
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.core.env.Environment
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -34,7 +36,7 @@ import org.springframework.context.annotation.Bean
  *     admin:
  *       enabled: false    # true 면 운영자 경로(목록 · 처리 표시) - 권한 inquiry.read · inquiry.handle
  *     reply-mail:
- *       enabled: false    # true 면 운영자가 답할 때 문의한 사람에게 메일(notification-mail · job-queue-jdbc 가 있을 때만)
+ *       enabled: false    # true 면 운영자가 답할 때 문의한 사람에게 메일(notification-mail · job-queue-jdbc 가 없으면 기동 실패)
  *       default-locale: en
  * ```
  */
@@ -61,7 +63,7 @@ data class InquiryProperties(
     )
 
     data class ReplyMail(
-        /** 운영자가 답하면 답장 이메일로 보낸다 — `notification-mail` · `job-queue-jdbc` 가 있을 때만 선다([dev.sumin.skeleton.inquiry.mail.InquiryReplyMailAutoConfiguration]) */
+        /** 운영자가 답하면 답장 이메일로 보낸다 — `notification-mail` · `job-queue-jdbc` 가 없으면 기동 실패([dev.sumin.skeleton.inquiry.mail.InquiryReplyMailAutoConfiguration]) */
         val enabled: Boolean = false,
         /** 문의의 언어가 ko · en 이 아닐 때의 문구 */
         val defaultLocale: String = "en",
@@ -69,14 +71,14 @@ data class InquiryProperties(
 }
 
 /**
- * 계정이 지워질 때 문의의 계정 연결만 끊는다 — 본문 · 답장 이메일은 남는다. 멱등.
- * [forgetReplyEmail] 이면 답장 이메일도 비운다(답장 메일을 켠 앱 — 탈퇴한 사람에게 보내지 않게). 연결을 끊기 **전에** 비워야 그 계정의 문의를 찾을 수 있다.
+ * 계정이 지워질 때 답장 이메일을 비우고 계정 연결을 끊는다 — 본문은 남는다. 멱등.
+ * 연결을 끊은 뒤에는 누가 탈퇴했는지 알 길이 없으므로, 답장 메일을 켰든 아니든 연결을 끊기 **전에** 비운다(나중에 켜도 탈퇴한 사람에게 가지 않는다).
  */
-class InquiryErasureListener(private val repository: InquiryRepository, private val forgetReplyEmail: Boolean = false) : AccountErasureListener {
+class InquiryErasureListener(private val repository: InquiryRepository) : AccountErasureListener {
     override val name: String = "inquiry"
 
     override fun erase(request: ErasureRequest) {
-        if (forgetReplyEmail) repository.forgetReplyEmail(request.accountId)
+        repository.forgetReplyEmail(request.accountId)
         repository.detachAccount(request.accountId)
     }
 }
@@ -134,6 +136,15 @@ class InquiryAutoConfiguration {
         transactions: ObjectProvider<TransactionOperations>,
     ): InquiryAdminService = InquiryAdminService(
         repository, time, replyListeners.orderedStream().toList(), transactions.getIfAvailable { TransactionOperations.withoutTransaction() },
+    )
+
+    /** 답장 메일을 켰는데 보낼 길이 없다 - 답은 문의마다 한 번뿐이라, 조용히 저장만 하면 나중에 고쳐도 그 답은 보내지 못한다. 그래서 기동 실패 */
+    @Bean
+    @ConditionalOnProperty("skeleton.inquiry.reply-mail.enabled", havingValue = "true")
+    @ConditionalOnMissingBean(name = ["inquiryReplyMailListener"])
+    fun inquiryReplyMailMissingParts(): InitializingBean = error(
+        "skeleton.inquiry.reply-mail.enabled is on, but nothing can send the mail: it needs a MailSender bean (module notification-mail with " +
+            "skeleton.notification-mail.enabled=true and spring.mail.host) and a JobQueue bean (module job-queue-jdbc, turned on)",
     )
 
     @Bean

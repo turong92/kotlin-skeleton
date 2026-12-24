@@ -12,7 +12,10 @@ fun interface InquiryReplyMails {
     fun render(inquiry: Inquiry): InquiryReplyMail
 }
 
-/** 내장 틀 ko · en — 문의의 언어를 따르고, ko · en 이 아니면 [defaultLocale] */
+/**
+ * 내장 틀 ko · en — 문의의 언어를 따르고, ko · en 이 아니면 [defaultLocale].
+ * 문의 원문은 로그인해서 보낸 문의에만 싣는다 — 로그인 없이 남의 주소를 적으면 아무 글이나 이 서비스 이름으로 그 사람에게 보낼 수 있다.
+ */
 class DefaultInquiryReplyMails(private val defaultLocale: String = "en") : InquiryReplyMails {
     private class Copy(val subject: String, val answer: String, val question: String, val footer: String)
 
@@ -20,14 +23,15 @@ class DefaultInquiryReplyMails(private val defaultLocale: String = "en") : Inqui
         val lang = pick(inquiry.lang)
         val copy = if (lang == "ko") KO else EN
         val answer = checkNotNull(inquiry.reply) { "inquiry has no reply" }.body
+        val question = inquiry.body.takeIf { inquiry.accountId != null }
         return InquiryReplyMail(
             subject = copy.subject,
-            text = "${copy.answer}\n\n$answer\n\n----\n${copy.question}\n\n${inquiry.body}\n\n----\n${copy.footer}",
+            text = "${copy.answer}\n\n$answer\n\n----\n" + question?.let { "${copy.question}\n\n$it\n\n----\n" }.orEmpty() + copy.footer,
             html = "<!doctype html><html lang=\"$lang\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>" +
                 "<body style=\"margin:0;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',Roboto,sans-serif;line-height:1.6\">" +
                 "<div style=\"max-width:560px;margin:0 auto\">" +
                 "<p>${copy.answer}</p>${block(answer)}<hr style=\"border:0;border-top:1px solid #cbd2d9;margin:24px 0\">" +
-                "<p>${copy.question}</p>${block(inquiry.body)}<p style=\"font-size:13px\">${copy.footer}</p></div></body></html>",
+                question?.let { "<p>${copy.question}</p>${block(it)}" }.orEmpty() + "<p style=\"font-size:13px\">${copy.footer}</p></div></body></html>",
         )
     }
 
