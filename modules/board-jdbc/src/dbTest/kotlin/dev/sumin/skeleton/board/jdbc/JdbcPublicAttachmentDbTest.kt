@@ -204,7 +204,44 @@ class JdbcPublicAttachmentDbTest {
     }
 
     @Test
-    fun `timeout B - the copy went through but the call timed out - hiding later still removes the object`() {
+    fun `race C - published again while the object is being deleted - the picture comes back at once`() {
+        val post = db.newPost(db.newBoard())
+        val c = comment(post.id, CommentStatus.PUBLISHED, "back.png")
+        sync.reconcile(RevisionTarget.COMMENT, c.id)
+        db.comments.setStatus(c.id, CommentStatus.HIDDEN, T0)
+        // 되살린 쪽의 맞추기는 아직 남은 복사 줄을 보고 할 일이 없다고 여기고 끝난다
+        uploads.duringUnpublish = {
+            uploads.duringUnpublish = null
+            db.comments.setStatus(c.id, CommentStatus.PUBLISHED, T0)
+            sync.reconcile(RevisionTarget.COMMENT, c.id)
+        }
+        sync.reconcile(RevisionTarget.COMMENT, c.id)
+        assertEquals(setOf("back.png"), mine(), "eligibility is read again after the delete too - not broken until the full pass")
+        assertEquals(1L, db.scalar("select count(*) from board_public_attachments where target_id = :id", "id" to c.id))
+    }
+
+    @Test
+    fun `one transaction's events are worked through one after another - a picture two hidden comments share is gone`() {
+        val post = db.newPost(db.newBoard())
+        val two = List(2) { comment(post.id, CommentStatus.PUBLISHED, "both.png") }
+        two.forEach { sync.reconcile(RevisionTarget.COMMENT, it.id) }
+        val later = mutableListOf<Runnable>()
+        val attachments = BoardPublicAttachments(repo, { uploads }, TimeProvider { now }, async = { later += it })
+        val events = BoardEvents { listOf(BoardPublicAttachmentListener(attachments)) }
+        db.tx.execute {
+            two.forEach {
+                db.comments.setStatus(it.id, CommentStatus.HIDDEN, T0)
+                events.publish(CommentStatusChanged(it, "b", CommentStatus.PUBLISHED, CommentStatus.HIDDEN, BoardActor(BoardActorKind.MODERATOR)))
+            }
+        }
+        // 나란히 돌면 서로 「다른 댓글이 아직 쥐고 있다」고 보고 둘 다 객체를 안 지운다
+        assertEquals(1, later.size, "one piece of work for the whole transaction, not one thread per event")
+        later.single().run()
+        assertEquals(emptySet(), mine())
+    }
+
+    @Test
+    fun `timeout B -the copy went through but the call timed out - hiding later still removes the object`() {
         val post = db.newPost(db.newBoard())
         val c = comment(post.id, CommentStatus.PUBLISHED, "timeout.png")
         uploads.afterCopyTimeout = true

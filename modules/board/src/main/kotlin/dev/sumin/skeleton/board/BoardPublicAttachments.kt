@@ -7,6 +7,7 @@ import dev.sumin.skeleton.common.upload.PublicUploads
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import org.slf4j.LoggerFactory
+import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
@@ -20,7 +21,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *    타이머가 돌지 않는 요청 구동 배포에서는 깨우기가 같은 일을 부른다(`boardPublicAttachmentTask`) - 간격은 깨우는 간격이다.
  * 3. 드문 [fullPass] (기본 하루 한 번, 한 인스턴스만) - 공개 조건에서 빠진 줄 · 모자란 복사 · **줄이 가리키지 않는 공개 객체**를 맞춘다.
  *    복사 · 지우기가 겹치거나 시간 초과로 줄과 객체가 어긋난 것을 잡는 그물이다.
- * 복사 전에 「복사했을 수 있다」를 먼저 적고, 복사 뒤 공개 조건을 **다시 읽어** 그 사이 빠졌으면 곧바로 지운다.
+ * 복사 전에 「복사했을 수 있다」를 먼저 적고, 복사 뒤 공개 조건을 **다시 읽어** 그 사이 빠졌으면 곧바로 지운다. 지운 뒤에도 다시 읽어 그 사이 공개로 돌아왔으면 다시 복사한다.
  * CDN 캐시 비우기(purge)는 요청 스레드에서 하지 않는다 - 객체를 지운 뒤 비울 공개 키만 큐에 적고, [async] 로 곧바로 한 번 + 매 [TICK] 돌린다.
  */
 class BoardPublicAttachments(
@@ -41,12 +42,23 @@ class BoardPublicAttachments(
     /**
      * 쓰기 뒤의 맞추기([work])를 돌린다. 부른 쪽이 자기 트랜잭션 안에서 썼으면 여기는 그 트랜잭션의 `afterCommit` 이고 끝난 트랜잭션의 연결이 아직 묶여 있다 -
      * 저장소(S3)를 기다리는 동안 연결을 붙잡고, MySQL 은 커밋 전 스냅숏을 다시 읽을 수 있다. 그래서 [async] 로 넘긴다(끊겨도 큐의 줄이 남아 [processQueue] 가 맞춘다).
-     * 묶인 트랜잭션이 없으면 지금 돈다.
+     * **한 트랜잭션의 것은 모아서 한 번에 차례로** 돈다 - 이벤트마다 따로 돌리면 같은 사진을 쥔 두 댓글을 함께 가릴 때 서로를 보고([BoardPublicAttachmentRepository.heldElsewhere])
+     * 둘 다 객체를 안 지울 수 있다. 묶인 트랜잭션이 없으면 지금 돈다.
      */
     internal fun afterWrite(work: () -> Unit) {
         if (uploads() == null) return
         if (!TransactionSynchronizationManager.isSynchronizationActive()) return work()
-        async(Runnable { try { work() } catch (e: Exception) { log.warn("public attachment reconcile failed: {}", e.toString()) } })
+        val batch = TransactionSynchronizationManager.getSynchronizations().filterIsInstance<TransactionWork>().firstOrNull { it.owner === this }
+            ?: TransactionWork(this).also(TransactionSynchronizationManager::registerSynchronization)
+        batch.works += work
+    }
+
+    /** 한 트랜잭션이 남긴 맞추기들 - `afterCommit` 이 모두 끝난 뒤 한 번 넘긴다 */
+    private class TransactionWork(val owner: BoardPublicAttachments) : TransactionSynchronization {
+        val works = mutableListOf<() -> Unit>()
+        override fun afterCompletion(status: Int) = owner.async(Runnable {
+            works.forEach { work -> try { work() } catch (e: Exception) { owner.log.warn("public attachment reconcile failed: {}", e.toString()) } }
+        })
     }
 
     /**
@@ -246,6 +258,8 @@ class BoardPublicAttachments(
             if (store.purgeEnabled()) repository.enqueuePurge(store.publicKeyOf(copy.key), time.now())
         }
         repository.unmark(copy)
+        // 지우는 사이 다시 공개됐으면 되돌린다 - 그쪽의 맞추기는 남아 있던 줄을 보고 할 일이 없다고 여겼을 수 있다. 줄을 지운 뒤에 읽으므로, 이보다 늦은 맞추기는 스스로 복사한다
+        if (copy.key in repository.eligible(copy.target, copy.targetId)) add(store, copy)
     }
 
     companion object {
