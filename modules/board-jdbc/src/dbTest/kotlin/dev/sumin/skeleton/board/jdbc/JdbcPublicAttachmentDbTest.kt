@@ -241,7 +241,7 @@ class JdbcPublicAttachmentDbTest {
     }
 
     @Test
-    fun `timeout B -the copy went through but the call timed out - hiding later still removes the object`() {
+    fun `timeout B - the copy went through but the call timed out - hiding later still removes the object`() {
         val post = db.newPost(db.newBoard())
         val c = comment(post.id, CommentStatus.PUBLISHED, "timeout.png")
         uploads.afterCopyTimeout = true
@@ -434,6 +434,11 @@ class JdbcPublicAttachmentDbTest {
         assertTrue(repo.queueVersion(RevisionTarget.COMMENT, c.id)!! > read)
         repo.dequeue(RevisionTarget.COMMENT, c.id, read)
         assertEquals(1L, queueSize(RevisionTarget.COMMENT, c.id), "the newer write is not lost")
+        fun claimed() = repo.claimQueued(1000, T0.plusSeconds(1), Duration.ofMinutes(2)).any { it.target == RevisionTarget.COMMENT && it.id == c.id }
+        assertTrue(claimed())
+        assertFalse(claimed(), "leased to the sweep that took it")
+        repo.enqueue(RevisionTarget.COMMENT, c.id, T0)
+        assertTrue(claimed(), "a newer write does not wait for that lease")
         repo.dequeue(RevisionTarget.COMMENT, c.id, repo.queueVersion(RevisionTarget.COMMENT, c.id)!!)
         assertEquals(0L, queueSize(RevisionTarget.COMMENT, c.id))
     }

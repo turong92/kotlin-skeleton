@@ -18,12 +18,13 @@ class PublicQueueWriter(
 ) {
     /**
      * 줄이 없으면 만들고(번호 0) **언제나** 번호를 +1 한다 - 맞추는 중에 새로 들어온 쓰기를 맞춘 쪽이 지우지 않게(지울 때 읽은 번호와 같은지 본다).
+     * 앞 맞추기가 잡아 둔 임대도 푼다 - 방금 가린 글이 임대가 끝나기를 기다리지 않게(맞추기는 멱등이라 겹쳐 돌아도 된다).
      * 앱 시각에 기대지 않고, 쓰기마다 정확히 한 번 오른다(동시에 둘이 처음 써도 행 잠금이 줄을 세운다).
      */
     fun enqueue(target: RevisionTarget, id: Long, now: Instant) {
         if (!enabled()) return
         val params = MapSqlParameterSource().addValue("target_type", target.name).addValue("target_id", id).addValue("queued_at", dialect.instantParam(now)).addValue("version", 0L)
         jdbc.update(dialect.insertIgnore("board_public_attachment_queue", listOf("target_type", "target_id", "queued_at", "version"), listOf("target_type", "target_id")), params)
-        jdbc.update("update board_public_attachment_queue set queued_at = :queued_at, version = version + 1, attempts = 0, next_attempt_at = null where target_type = :target_type and target_id = :target_id", params)
+        jdbc.update("update board_public_attachment_queue set queued_at = :queued_at, version = version + 1, attempts = 0, next_attempt_at = null, claimed_until = null where target_type = :target_type and target_id = :target_id", params)
     }
 }

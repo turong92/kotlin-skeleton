@@ -32,7 +32,7 @@ class BoardUserContents(
         }
         val comment = comments.find(rowId) ?: return null
         val open = comment.status == CommentStatus.PUBLISHED ||
-            (orHiddenByReports && comment.status == CommentStatus.HIDDEN && hiddenByReports(viewerAccountId, comment.moderatedBy,kind, rowId))
+            (orHiddenByReports && comment.status == CommentStatus.HIDDEN && hiddenByReports(viewerAccountId, comment.moderatedBy, kind, rowId))
         if (!open) return null
         publicPost(viewerAccountId, comment.postId, orHiddenByReports) ?: return null
         return content(comment.authorRef, comment.authorId, BoardAuthors.COMMENT_ROW, comment.id, comment.body)
@@ -42,7 +42,7 @@ class BoardUserContents(
     private fun publicPost(viewerAccountId: String, id: Long, orHiddenByReports: Boolean): Post? {
         val post = posts.find(id) ?: return null
         val open = post.status == PostStatus.PUBLISHED ||
-            (orHiddenByReports && post.status == PostStatus.HIDDEN && hiddenByReports(viewerAccountId, post.moderatedBy,BOARD_POST_KIND, id))
+            (orHiddenByReports && post.status == PostStatus.HIDDEN && hiddenByReports(viewerAccountId, post.moderatedBy, BOARD_POST_KIND, id))
         return post.takeIf { open && policy.canViewPost(BoardCaller(viewerAccountId), it.copy(status = PostStatus.PUBLISHED)) }
     }
 
