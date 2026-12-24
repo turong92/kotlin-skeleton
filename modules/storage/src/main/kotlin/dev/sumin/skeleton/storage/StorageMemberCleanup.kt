@@ -23,6 +23,7 @@ class StorageMemberCleanup(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** 지운 수. 프로젝트 모드에서는 한 프로젝트가 실패해도 던지지 않고 경고만 남긴다(나머지를 마저 돈다) */
     fun run(): Int {
         val inUse = usage() ?: run {
             log.warn("storage member cleanup is on but no UploadedKeyUsage bean exists - nothing is deleted")

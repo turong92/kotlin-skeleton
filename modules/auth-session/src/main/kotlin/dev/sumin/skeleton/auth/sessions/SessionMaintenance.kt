@@ -30,8 +30,6 @@ class SessionPurge(
 
 /** [SessionPurge] 를 주기마다 돌린다. 여러 인스턴스가 동시에 돌려도 삭제는 멱등이다 */
 class SessionPurgeScheduler(private val interval: Duration, private val run: () -> Unit) : AutoCloseable {
-    constructor(interval: Duration, purge: SessionPurge) : this(interval, { purge.runOnce() })
-
     private val log = LoggerFactory.getLogger(javaClass)
     private var executor: ScheduledExecutorService? = null
 

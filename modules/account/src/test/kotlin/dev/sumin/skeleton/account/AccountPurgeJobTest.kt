@@ -85,6 +85,21 @@ class AccountPurgeJobTest {
             }
     }
 
+    @Test
+    fun `with a job queue a project that cannot enqueue does not skip the next, and the caller still hears of it`() {
+        runner.withConfiguration(AutoConfigurations.of(dev.sumin.skeleton.common.project.ProjectAutoConfiguration::class.java))
+            .withUserConfiguration(ProjectQueue::class.java)
+            .withBean("lease", AccountMaintenanceLease::class.java, { FailingLease() })
+            .withPropertyValues(
+                "skeleton.projects.a.hosts[0]=a.test", "skeleton.projects.a.schema=pa", "skeleton.projects.a.config.account.mail.link-base-url=https://a.test",
+                "skeleton.projects.b.hosts[0]=b.test", "skeleton.projects.b.schema=pb", "skeleton.projects.b.config.account.mail.link-base-url=https://b.test",
+            ).run { ctx ->
+                assertEquals(null, ctx.startupFailure)
+                kotlin.test.assertFailsWith<IllegalStateException> { ctx.getBean(AccountPurgeDispatch::class.java).dispatch() }
+                assertEquals(setOf("a", "b"), (ctx.getBean(AccountMaintenanceLease::class.java) as FailingLease).asked.toSet())
+            }
+    }
+
     /** 정리는 임대부터 잡는다 - 모든 프로젝트에서 실패하는 임대로 어느 프로젝트까지 갔는지 본다 */
     class FailingLease : AccountMaintenanceLease {
         val asked = mutableListOf<String>()

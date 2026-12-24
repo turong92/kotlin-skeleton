@@ -37,6 +37,7 @@ class AccountPurgeJobAutoConfiguration {
         // 프로젝트 모드: 임대 · 잡 큐가 프로젝트의 스키마에 있으므로 프로젝트마다 그 문맥에서 — 한 프로젝트의 오류가 다음 프로젝트를 건너뛰게 하지 않는다
         return AccountPurgeDispatch {
             projects.getIfAvailable().runEach({ project, e -> log.warn("account purge dispatch failed for project '{}': {}", project.id, e.javaClass.simpleName) }) { enqueue() }
+                ?.let { throw it }   // 끝까지 돈 뒤 던져 깨우기 응답이 실패를 알린다
         }
     }
 

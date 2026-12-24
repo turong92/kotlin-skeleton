@@ -208,8 +208,8 @@ class BoardAutoConfiguration {
     @ConditionalOnMissingBean(name = ["boardPublicAttachmentTask"])
     fun boardPublicAttachmentTask(attachments: BoardPublicAttachments): OnRequestTask =
         SimpleOnRequestTask("board-public-attachments") {
-            attachments.processQueue()
-            attachments.fullPass()
+            // 큐는 한 프로젝트가 실패하면 끝에 던진다 - 그래도 다른 프로젝트의 전체 대조는 돈다
+            try { attachments.processQueue() } finally { attachments.fullPass() }
         }
 
     @Bean
