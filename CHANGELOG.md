@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 신고된 글을 임시저장으로 돌렸다가 다시 공개하는 길도 같은 409 로 막는다(글쓴이 · 글 주인의 승인 포함). 임시저장은 신고가 풀려도 임시저장으로 남는다.
 - 글쓴이 · 글 주인의 상태 변경이 그 사이 내려진 가리기 · 삭제를 덮지 못한다. **자기 저장소를 쓰는 앱**: `PostChange.unlessModerated` 면 HIDDEN · DELETED 인 글에 쓰지 않고 null, `setStatus(…, ModeratedBy.OWNER)` 는 `postOwnerMayModerate` 가 아니면 null 을 준다.
 - 신고 · 차단 대상 id 는 응답에 나간 표기 그대로만 받는다(`"012"` · `"+12"` 는 404).
+- 바깥 트랜잭션 안에서 쓴 글 · 댓글(신고 처리가 가린 것 포함)의 공개 첨부 정리는 커밋 뒤 요청 스레드 밖에서 돈다 — 저장소를 기다리는 동안 DB 연결을 붙잡지 않는다. 끊기면 매분 도는 큐가 맞춘다.
 
 ### moderation — 사용자 신고 경로 (2026-12-25)
 

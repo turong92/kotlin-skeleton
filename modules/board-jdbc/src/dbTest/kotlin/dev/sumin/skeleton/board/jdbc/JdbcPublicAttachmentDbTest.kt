@@ -1,8 +1,13 @@
 package dev.sumin.skeleton.board.jdbc
 
+import dev.sumin.skeleton.board.BoardActor
+import dev.sumin.skeleton.board.BoardActorKind
+import dev.sumin.skeleton.board.BoardEvents
+import dev.sumin.skeleton.board.BoardPublicAttachmentListener
 import dev.sumin.skeleton.board.BoardPublicAttachments
 import dev.sumin.skeleton.board.BoardPublicSyncAlerts
 import dev.sumin.skeleton.board.CommentStatus
+import dev.sumin.skeleton.board.CommentStatusChanged
 import dev.sumin.skeleton.board.NewComment
 import dev.sumin.skeleton.board.PostChange
 import dev.sumin.skeleton.board.PostStatus
@@ -102,6 +107,30 @@ class JdbcPublicAttachmentDbTest {
         db.comments.setStatus(c.id, CommentStatus.DELETED, T0)
         sync.reconcile(RevisionTarget.COMMENT, c.id)
         assertEquals(emptySet(), mine(), "deleted: gone")
+    }
+
+    @Test
+    fun `inside a caller's transaction the storage work waits until its connection is let go`() {
+        val post = db.newPost(db.newBoard())
+        val c = comment(post.id, CommentStatus.PUBLISHED, "tx.png")
+        val later = mutableListOf<Runnable>()
+        val attachments = BoardPublicAttachments(repo, { uploads }, TimeProvider { now }, async = { later += it })
+        val events = BoardEvents { listOf(BoardPublicAttachmentListener(attachments)) }
+        val hidden = CommentStatusChanged(c, "b", CommentStatus.PUBLISHED, CommentStatus.HIDDEN, BoardActor(BoardActorKind.MODERATOR))
+
+        attachments.reconcile(RevisionTarget.COMMENT, c.id)
+        later.clear()   // 위의 캐시 비우기
+        db.tx.execute {
+            db.comments.setStatus(c.id, CommentStatus.HIDDEN, T0)
+            events.publish(hidden)
+        }
+        assertEquals(setOf("tx.png"), mine(), "nothing is deleted while the finished transaction still holds its connection")
+        later.toList().forEach(Runnable::run)
+        assertEquals(emptySet(), mine())
+
+        db.comments.setStatus(c.id, CommentStatus.PUBLISHED, T0)
+        events.publish(hidden.copy(from = CommentStatus.HIDDEN, to = CommentStatus.PUBLISHED))
+        assertEquals(setOf("tx.png"), mine(), "without a caller's transaction it is in step when the request ends")
     }
 
     @Test

@@ -7,13 +7,14 @@ import dev.sumin.skeleton.common.upload.PublicUploads
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import org.slf4j.LoggerFactory
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 공개 영역(`PublicUploads`)을 board 상태에 맞춘다 - 공개 조건(글 · 댓글 PUBLISHED)에 드는 첨부는 복사해 두고, 조건에서 빠진 것은 지운다.
  * 모든 단계는 멱등이다. **지우는 쪽이 먼저**다(공개 영역에 남으면 안 되는 쪽이 우선).
  *
  * 세 겹으로 맞춘다:
- * 1. 이벤트([reconcile]) - 커밋 뒤 곧바로. 실패하면 항목을 큐에 적는다(쓰기가 같은 트랜잭션에서 이미 적어 둔 줄이 남는다).
+ * 1. 이벤트([reconcile]) - 커밋 뒤 곧바로(부른 쪽의 트랜잭션 안에서 썼으면 요청 스레드 밖에서 - [afterWrite]). 실패하면 항목을 큐에 적는다(쓰기가 같은 트랜잭션에서 이미 적어 둔 줄이 남는다).
  * 2. 매 [TICK] [processQueue] - 큐에 적힌 항목만 다시 맞춘다 (바뀐 것만 본다 - 전체를 훑지 않는다). 계속 실패하면 시도 횟수를 세어 간격을 늘리고(지수, 최대 1시간)
  *    [alertAfterAttempts] 회부터 [BoardPublicSyncAlerts] 로 알린다. 객체 삭제(공개 쪽 보장)는 이와 상관없이 먼저 끝난다.
  * 3. 드문 [fullPass] (기본 하루 한 번, 한 인스턴스만) - 공개 조건에서 빠진 줄 · 모자란 복사 · **줄이 가리키지 않는 공개 객체**를 맞춘다.
@@ -31,10 +32,21 @@ class BoardPublicAttachments(
     private val alerts: BoardPublicSyncAlerts = BoardPublicSyncAlerts.NONE,
     private val alertAfterAttempts: Int = 10,
     /** 비동기 실행 - 기본은 프로젝트 문맥을 들고 가는 가상 스레드. 시험은 곧바로 돌리는 것을 준다 */
-    private val async: (Runnable) -> Unit = { Thread.ofVirtual().name("board-public-purge").start(ProjectContext.carry(it)) },
+    private val async: (Runnable) -> Unit = { Thread.ofVirtual().name("board-public-attachments").start(ProjectContext.carry(it)) },
 ) {
     private val log = LoggerFactory.getLogger(BoardPublicAttachments::class.java)
     private val purging = AtomicBoolean(false)
+
+    /**
+     * 쓰기 뒤의 맞추기([work])를 돌린다. 부른 쪽이 자기 트랜잭션 안에서 썼으면 여기는 그 트랜잭션의 `afterCommit` 이고 끝난 트랜잭션의 연결이 아직 묶여 있다 -
+     * 저장소(S3)를 기다리는 동안 연결을 붙잡고, MySQL 은 커밋 전 스냅숏을 다시 읽을 수 있다. 그래서 [async] 로 넘긴다(끊겨도 큐의 줄이 남아 [processQueue] 가 맞춘다).
+     * 묶인 트랜잭션이 없으면 지금 돈다.
+     */
+    internal fun afterWrite(work: () -> Unit) {
+        if (uploads() == null) return
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return work()
+        async(Runnable { try { work() } catch (e: Exception) { log.warn("public attachment reconcile failed: {}", e.toString()) } })
+    }
 
     /**
      * 이 항목 하나를 맞춘다 - 커밋 뒤 이벤트가 부른다. 맞추면 큐의 줄을 지운다(저장소가 쓰기와 **같은 트랜잭션에서** 적어 둔 줄 - 아웃박스).
@@ -233,9 +245,9 @@ class BoardPublicAttachments(
     }
 }
 
-/** 글 · 댓글 · 판 이벤트를 받아 바로 맞춘다 - 요청이 끝날 때는 공개 영역이 맞춰져 있다 (커밋 뒤) */
+/** 글 · 댓글 · 판 이벤트를 받아 커밋 뒤에 맞춘다 - 부른 쪽의 트랜잭션 안에서 쓴 것이 아니면 요청이 끝날 때 공개 영역이 맞춰져 있다 ([BoardPublicAttachments.afterWrite]) */
 class BoardPublicAttachmentListener(private val attachments: BoardPublicAttachments) : BoardEventListener {
-    override fun onEvent(event: BoardEvent) {
+    override fun onEvent(event: BoardEvent) = attachments.afterWrite {
         when (event) {
             is PostCreated -> attachments.reconcile(RevisionTarget.POST, event.post.id)
             is PostUpdated -> attachments.reconcile(RevisionTarget.POST, event.post.id)
