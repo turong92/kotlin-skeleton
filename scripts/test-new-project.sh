@@ -50,7 +50,7 @@ deploy_env_shape() {
   local secrets; secrets="$(DBNAME=x run 'secret_env | wc -l | tr -d " "')"
   [ "${secrets:-0}" -ge 2 ] && [ $((secrets % 2)) = 0 ] || return 1
   [ "$(DBNAME=x run contract_env | grep -c '^-e$')" = $((3 + secrets / 2)) ] || return 1
-  DBNAME=x run contract_env | grep -q '^[A-Z0-9_]*_STORAGE_WEB_KEY_SECRET=.\{32,\}'
+  grep -q '^[A-Z0-9_]*_STORAGE_WEB_KEY_SECRET=.\{32,\}' <<<"$(DBNAME=x run contract_env)"
 }
 check() { # check "<설명>" <명령...>  — 명령이 성공하면 통과
   local what="$1"; shift
