@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### notification-jdbc — 내 알림 목록 색인 (2026-12-25)
+
+- 새 마이그레이션 `V20261224165100__notification_inbox_recipient_index`: `notification_inbox (recipient_id, event_created_at, event_id)`. 목록이 그 사람의 줄을 모두 읽어 정렬하지 않는다. 줄이 많은 표는 한가한 때 배포한다.
+
 ### job-queue-jdbc — 정리 간격 분리, `updated_at` 색인 (2026-12-25)
 
 - `skeleton.job-queue.maintenance-interval`(기본 30초): 지난 잠금 복구 · 미처리 종류 확인 · 보관 정리는 이 간격으로만 돈다. 전에는 노는 큐도 `poll-interval`(2초)마다 돌았다. 집기 폴링은 그대로. 죽은 워커의 잡은 `stale-lock-timeout` 뒤 최대 이만큼 더 늦게 돌아온다(전에는 2초).
+- 새 마이그레이션 `V20261224165000__jobs_updated_index`: `jobs (status, updated_at, id)` · `(updated_at, id)` 색인. 보관 정리와 관리 목록이 표 전체를 훑지 않는다. 줄이 많은 표는 한가한 때 배포한다.
 
 ### 빌드 · 시험 — 종료 대기 제거, 빌드 캐시 (2026-12-25)
 

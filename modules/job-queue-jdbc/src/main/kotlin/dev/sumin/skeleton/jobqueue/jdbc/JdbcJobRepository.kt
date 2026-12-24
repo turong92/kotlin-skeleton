@@ -209,7 +209,8 @@ class JdbcJobRepository(
         var total = 0
         while (true) {
             val ids = jdbc.sql(
-                "select id from jobs where status = :status and updated_at < :before order by id limit :limit",
+                // 색인(status, updated_at, id) 순서대로 — `order by id` 면 지울 줄이 없을 때 기본 키를 끝까지 훑을 수 있다
+                "select id from jobs where status = :status and updated_at < :before order by updated_at, id limit :limit",
             ).param("status", status.name).param("before", dialect.instantParam(before)).param("limit", batchSize)
                 .query(Long::class.java).list()
             if (ids.isEmpty()) return total

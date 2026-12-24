@@ -10,6 +10,8 @@
 
 **줄마다 받는 사람 한 명**: 저장할 때 줄의 `recipient_ids_json` 에는 그 줄의 받는 사람 한 명만 적는다(이벤트의 받는 사람 전체를 줄마다 복제하면 대량 공지에서 저장이 폭증하고 남의 id 가 남는다). 옛 줄은 옮기지 않는다. `eventStats(eventId)` 는 `event_id` 색인(새 마이그레이션 `V20261102100200__notification_inbox_event_index` - 줄이 많은 표는 한가한 때 배포)으로 저장 · 읽음 줄 수를 센다. 보관 정리로 지워진 줄은 빠진다.
 
+**내 알림 목록**은 `(recipient_id, event_created_at, event_id)` 색인(마이그레이션 `V20261224165100__notification_inbox_recipient_index` - 줄이 많은 표는 한가한 때 배포)을 최신순으로 거꾸로 읽는다.
+
 **계정 삭제**: `account` 가 계정을 지울 때(platform 의 `AccountErasureListener`) 그 계정의 받은편지함 줄 · 알림 끄기 줄(`notification_mutes`) · 광고 재확인 안내 표시(`advertising_notices`)를 지우고, 같은 이벤트를 받은 다른 사람의 줄 안 수신자 목록에서 계정 id 를 톰스톤으로 바꾼다.
 
 | 항목 | 내용 |

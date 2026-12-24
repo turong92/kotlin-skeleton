@@ -17,6 +17,7 @@
 | 테스트 | `modules/job-queue-jdbc/src/dbTest` (PostgreSQL · MySQL 컨테이너로 두 번 돈다 (`postgresTest`, `mysqlTest`)) |
 
 **간격 둘** — 집기는 `poll-interval`(2초), 정리(지난 잠금 복구 · 미처리 종류 확인 · 보관 정리)는 `maintenance-interval`(30초)마다 돈다. 죽은 워커의 잡은 `stale-lock-timeout` 이 지난 뒤 최대 `maintenance-interval` 만큼 더 늦게 돌아온다.
+보관 정리와 관리 목록은 `updated_at` 색인(마이그레이션 `V20261224165000__jobs_updated_index` - 줄이 많은 표는 한가한 때 배포)을 탄다.
 
 **관리용 읽기와 다시 시도** — 통합 어드민 같은 다른 프로세스가 앱 DB 를 직접 읽을 때 쓴다(경로는 이 모듈이 만들지 않는다 — 앱이 api 로 감싼다).
 - `JdbcJobAdminReader`(select 만 — 읽기 전용 DB 계정으로도 돈다): `page(JobFilter(status, type), page, size)` 는 `updated_at desc, id desc` 순에 전체 수를 같이 주고(`size` 1~200), `get(id)`, `counts()` 는 종류 × 상태별 줄 수(DONE 제외). 줄에 `payloadJson` 원문이 있어 개인정보가 섞일 수 있다 — 읽기 기록은 부르는 쪽이 남긴다.
