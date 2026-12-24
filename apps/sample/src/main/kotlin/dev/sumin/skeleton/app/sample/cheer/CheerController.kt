@@ -1,15 +1,14 @@
 package dev.sumin.skeleton.app.sample.cheer
 
 import dev.sumin.skeleton.common.CursorResponse
-import dev.sumin.skeleton.common.FieldValidationException
 import dev.sumin.skeleton.common.ListResponse
 import dev.sumin.skeleton.common.Response
+import dev.sumin.skeleton.common.TimeIdCursor
 import dev.sumin.skeleton.payment.PaymentLedgerStore
 import dev.sumin.skeleton.payment.web.AmountResponse
 import dev.sumin.skeleton.payment.web.CardResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import java.time.Instant
-import java.util.Base64
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
@@ -47,7 +46,8 @@ class CheerController(private val cheers: CheerRepository, private val ledger: P
     @GetMapping("/me")
     fun mine(authentication: Authentication, @RequestParam(required = false) cursor: String?, @RequestParam(required = false) size: Int?): CursorResponse<CheerResponse> {
         val limit = (size ?: DEFAULT_SIZE).coerceIn(1, MAX_SIZE)
-        val rows = cheers.listByAccount(authentication.name, decode(cursor), limit + 1)
+        val before = TimeIdCursor.decode(cursor)?.let { (at, orderId) -> CheerCursor(at, orderId) }
+        val rows = cheers.listByAccount(authentication.name, before, limit + 1)
         val page = rows.take(limit)
         // 카드는 장부의 주문 줄에서 한 번에 읽는다(줄마다 묻지 않는다). 주문 줄이 없으면(시험 데이터 · 옛 데이터) 카드만 비어 보인다
         val orders = if (page.isEmpty()) emptyMap() else ledger.listOrdersByIds(page.map { it.orderId }).associateBy { it.id }
@@ -65,34 +65,11 @@ class CheerController(private val cheers: CheerRepository, private val ledger: P
             )
         }
         val hasNext = rows.size > limit
-        return Response.cursor(values, if (hasNext) encode(page.last()) else null, hasNext)
+        return Response.cursor(values, if (hasNext) page.last().let { TimeIdCursor.encode(it.createdAt, it.orderId) } else null, hasNext)
     }
-
-    /** 커서는 불투명한 글자 하나다(`<시각 마이크로초>.<주문 id>` 의 URL 안전 base64) — 읽을 수 없으면 400. */
-    private fun encode(last: Cheer): String {
-        val micros = last.createdAt.epochSecond * 1_000_000 + last.createdAt.nano / 1_000
-        return Base64.getUrlEncoder().withoutPadding().encodeToString("$micros.${last.orderId}".toByteArray(Charsets.UTF_8))
-    }
-
-    private fun decode(text: String?): CheerCursor? {
-        if (text.isNullOrBlank()) return null
-        val raw = try {
-            String(Base64.getUrlDecoder().decode(text), Charsets.UTF_8)
-        } catch (_: IllegalArgumentException) {
-            throw invalidCursor()
-        }
-        val micros = raw.substringBefore('.', "").toLongOrNull()?.takeIf { it in 0..MAX_CURSOR_MICROS } ?: throw invalidCursor()   // 손댄 커서가 저장소의 시각 범위 밖으로 질의를 보내 500 을 만들지 못하게
-        val orderId = raw.substringAfter('.', "").takeIf { it.isNotEmpty() && it.length <= 64 } ?: throw invalidCursor()
-        return CheerCursor(Instant.ofEpochSecond(Math.floorDiv(micros, 1_000_000L), Math.floorMod(micros, 1_000_000L) * 1_000), orderId)
-    }
-
-    private fun invalidCursor() = FieldValidationException("cursor", "Pattern", "cursor is not one this list gave out")
 
     private companion object {
         const val DEFAULT_SIZE = 20
         const val MAX_SIZE = 50
-
-        /** 커서가 가질 수 있는 가장 큰 시각(9999-12-31T23:59:59.999999Z, 마이크로초) — 진짜 줄의 시각은 1970 년 이후 이 안이다. */
-        const val MAX_CURSOR_MICROS = 253_402_300_799_999_999L
     }
 }

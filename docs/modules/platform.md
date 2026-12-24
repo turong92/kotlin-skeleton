@@ -33,6 +33,7 @@
 - **옛 키 네 개는 지웠다**: `skeleton.account.admin.role` → `skeleton.authz.super-role`, `skeleton.payment.admin.role` → `skeleton.authz.roles.<역할>: [payment.read, payment.refund, payment.operate]`, `skeleton.legal.admin-role` → `skeleton.authz.roles.<역할>: [legal.read]`, `skeleton.board.moderator-role` → `skeleton.authz.roles.<역할>: [board.moderate, board.manage]`. 값이 하나라도 있으면 기동이 실패하고 메시지가 새 자리를 알려 준다(`LegacyRoleKeysGuard`). 화면은 `GET /auth/me` 의 `permissions` 로 받는다.
 
 - **`DayWindow`** (`common/time`): 「하루」 — `DayWindow.containing(now, zone)` 이 그 시간대의 자정부터 다음 자정 전까지 `[from, to)` 를 돌려준다. 하루 단위 상한(`ads-admob` · `ads-web-rewarded`)이 같은 경계를 쓴다.
+- **`TimeIdCursor`** (`common`): 「시각 · id」 순서 목록의 다음 쪽 커서 글자. `encode(at, id)` · `decode(text)` — 비면 `null`(첫 쪽), 읽을 수 없으면 `400 VALIDATION_FAILED`(field `cursor`). 한 API 에 목록이 여럿이면 `kind` 로 서로 못 쓰게 가른다. `payment` · `point` 가 쓴다.
 
 ## 속도 제한 (`skeleton.web.rate-limit` · 모듈의 한도)
 

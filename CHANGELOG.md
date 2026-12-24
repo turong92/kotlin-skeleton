@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 목록 커서 — 같은 변환을 platform 하나로 (2026-12-25)
+
+- `payment` · `point` 가 따로 들고 있던 「시각 · id」 커서 변환이 platform 의 `TimeIdCursor` 하나가 된다. 커서 글자 · 틀린 커서의 `400` 은 그대로라 이미 나간 커서도 계속 읽힌다.
+
 ### ai · ai-gemini · ai-anthropic — AI 에게 JSON 답 하나 받기 (2026-12-25)
 
 - 새 모듈 셋(스타터에 없음). `AiClient.answer(지시 + 글 · 그림 + JSON 스키마)` 가 JSON 객체나 이름 붙은 실패(`TIMEOUT` · `HTTP_STATUS` · `REFUSED` · `TRUNCATED` · `BAD_SHAPE` …)와 다시 해 볼 만한지를 돌려준다. 예외를 던지지 않는다.
