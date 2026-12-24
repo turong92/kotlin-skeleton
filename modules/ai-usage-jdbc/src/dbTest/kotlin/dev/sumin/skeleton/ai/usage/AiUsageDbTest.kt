@@ -72,8 +72,8 @@ class AiUsageDbTest {
 
     private fun JdbcAiUsage.allows(purpose: String = "translate") = allows(request(purpose), "fake", "m-1")
 
-    private fun call(purpose: String = "translate", tokens: AiTokens = AiTokens(10, 5), model: String = "m-1", took: Duration = Duration.ZERO) =
-        AiCall(purpose, "fake", model, tokens, 10, null, true, took)
+    private fun call(purpose: String = "translate", tokens: AiTokens = AiTokens(10, 5), model: String = "m-1", took: Duration = Duration.ZERO, connected: Boolean = true) =
+        AiCall(purpose, "fake", model, tokens, 10, null, connected, took)
 
     @Test
     fun `an app that only sets a number is stopped and its calls are on record`() {
@@ -137,6 +137,20 @@ class AiUsageDbTest {
         assertEquals(listOf(true, false), List(2) { usage.allows() })
         assertEquals(1, usage.between(day, day).single().calls)
         assertEquals(emptyList(), usage.between(day.plusDays(1), day.plusDays(1)))
+    }
+
+    @Test
+    fun `a call that never reached the provider does not use up the day it was counted on`() {
+        val usage = usage(calls = 1, purposes = arrayOf(AiUsageProperties.Purpose("reply", dailyCalls = 1)))
+        now = day.plusDays(1).atStartOfDay(seoul).toInstant().minusMillis(1)
+        repeat(3) {
+            assertTrue(usage.allows("reply"), "닿지 못한 호출은 한도를 먹지 않는다")
+            now = now.plusMillis(2)   // 끝날 때는 다음 날이다
+            usage.onCall(call("reply", AiTokens.NONE, connected = false))
+            now = now.minusMillis(2)
+        }
+        assertEquals(listOf(true, false), List(2) { usage.allows("reply") })
+        assertEquals(AiUsageSum("reply", "fake", "m-1", 3, 0, 0, 0), usage.between(day, day.plusDays(1)).single())
     }
 
     @Test

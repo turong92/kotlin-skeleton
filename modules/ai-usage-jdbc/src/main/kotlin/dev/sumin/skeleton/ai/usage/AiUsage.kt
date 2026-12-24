@@ -9,8 +9,9 @@ interface AiUsage {
 }
 
 /**
- * @param calls 보낸 횟수 — 실패한 것도 센다
- * @param unknownTokenCalls 그중 토큰을 모르는 횟수(시간 초과 · 연결 실패 등). 청구됐을 수 있으니 아래 합은 «적어도 이만큼»이다
+ * @param model 답한 모델. 답을 못 받은 실패는 설정한 모델이라, 별칭을 설정했으면 같은 모델이 두 줄로 갈릴 수 있다
+ * @param calls 부른 횟수 — 실패한 것도, 공급자에 닿지 못한 것도 센다
+ * @param unknownTokenCalls 그중 토큰을 모르는 횟수(시간 초과 · 답 도중 끊김 등. 닿지도 못한 것은 뺀다). 청구됐을 수 있으니 아래 합은 «적어도 이만큼»이다
  */
 data class AiUsageSum(
     val purpose: String,

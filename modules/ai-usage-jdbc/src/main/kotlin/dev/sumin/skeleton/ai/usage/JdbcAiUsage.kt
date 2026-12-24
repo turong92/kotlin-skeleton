@@ -34,7 +34,14 @@ class JdbcAiUsage(
     private val time: TimeProvider,
 ) : AiCallGate, AiUsageListener, AiUsage {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val own = TransactionTemplate(transactions).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }
+    private val own = TransactionTemplate(transactions).apply {
+        propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+        isolationLevel = TransactionDefinition.ISOLATION_READ_COMMITTED   // 앱 기본이 더 높으면 동시에 부른 멀쩡한 호출이 직렬화 오류로 막힌다
+        timeout = TIMEOUT_SECONDS   // 멈춘 연결이 쥔 줄 하나가 모든 AI 호출을 세우지 않게
+    }
+
+    /** 문이 이 스레드의 호출을 센 날. 끝은 같은 스레드에서 알려 온다([AiCallGate]) — 자정을 사이에 두어도 같은 날에 적는다 */
+    private val countedOn = ThreadLocal<LocalDate>()
     private val purposes = properties.purposes.associateBy { it.name }
 
     private class Limit(val scope: String, val calls: Long?, val tokens: Long?)
@@ -44,19 +51,26 @@ class JdbcAiUsage(
             Limit(TOTAL, properties.dailyCalls, properties.dailyTokens),
             purposes[request.purpose].let { Limit(request.purpose, it?.dailyCalls, it?.dailyTokens) },
         )
+        countedOn.remove()
+        val day = dayOf(time.now())
         val full = try {
-            reserve(dayOf(time.now()), limits)
+            reserve(day, limits)
         } catch (e: Exception) {
             if (properties.limited) throw e   // 얼마나 썼는지 모르면 보내지 않는다
             log.warn("AI call for '{}' is sent uncounted: {}", request.purpose, e.javaClass.simpleName)
             return true
         }
+        if (full == null) countedOn.set(day)
         if (full != null) log.info("AI call for '{}' was not sent: the daily limit of {} is used up", request.purpose, if (full.scope == TOTAL) "the app" else "this purpose")
         return full == null
     }
 
     override fun onCall(call: AiCall) {
-        val day = dayOf(time.now().minus(call.duration))   // 자정을 넘겨 끝난 호출은 보낸 날의 것
+        val counted = countedOn.get()
+        countedOn.remove()
+        val day = counted ?: dayOf(time.now().minus(call.duration))   // 자정을 넘겨 끝난 호출은 보낸 날의 것
+        val scopes = listOf(TOTAL, call.purpose)
+        if (!call.connected && counted != null) giveBack(day, scopes)
         val provider = call.provider.take(PROVIDER_LENGTH)
         val model = call.model.take(MODEL_LENGTH)
         insertDaily(day, call.purpose, provider, model)
@@ -69,14 +83,13 @@ class JdbcAiUsage(
                 where day = :day and purpose = :purpose and provider = :provider and model = :model
                 """,
             )
-                .param("unknown", if (call.tokens == AiTokens.NONE) 1 else 0)
+                .param("unknown", if (call.connected && call.tokens == AiTokens.NONE) 1 else 0)
                 .param("input", call.tokens.input)
                 .param("output", call.tokens.output)
                 .param("day", day).param("purpose", call.purpose).param("provider", provider).param("model", model)
                 .update()
         }
         if (call.tokens == AiTokens.NONE) return
-        val scopes = listOf(TOTAL, call.purpose)
         scopes.forEach { insertScope(day, it) }
         own.executeWithoutResult {
             for (scope in scopes) {
@@ -118,6 +131,14 @@ class JdbcAiUsage(
         }
     }
 
+    /** 공급자에 닿지도 못한 호출은 돈이 들지 않았다 — 한도에서 뺀다. 안 빼면 장애가 끝난 뒤에도 자정까지 막힌다 */
+    private fun giveBack(day: LocalDate, scopes: List<String>) = own.executeWithoutResult {
+        for (scope in scopes) {
+            jdbc.sql("update ai_usage_limits set calls = calls - 1 where day = :day and scope = :scope and calls > 0")
+                .param("day", day).param("scope", scope).update()
+        }
+    }
+
     private fun countIfUnder(day: LocalDate, limit: Limit): Boolean {
         val under = listOfNotNull(limit.calls?.let { "and calls < :maxCalls" }, limit.tokens?.let { "and tokens < :maxTokens" })
         var update = jdbc.sql("update ai_usage_limits set calls = calls + 1 where day = :day and scope = :scope ${under.joinToString(" ")}")
@@ -148,6 +169,7 @@ class JdbcAiUsage(
     private companion object {
         /** 앱 전체. `AiRequest.purpose` 가 될 수 없는 글자라 용도와 겹치지 않는다 */
         const val TOTAL = "*"
+        const val TIMEOUT_SECONDS = 5
 
         // 칼럼 길이. 용도는 AiRequest 가 64자로 막는다
         const val PROVIDER_LENGTH = 64

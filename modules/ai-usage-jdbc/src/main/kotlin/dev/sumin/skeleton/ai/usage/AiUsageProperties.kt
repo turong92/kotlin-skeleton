@@ -24,6 +24,9 @@ data class AiUsageProperties(
         requireNotNegative("skeleton.ai-usage", dailyCalls, dailyTokens)
         for (purpose in purposes) {
             require(AiRequest.PURPOSE.matches(purpose.name)) { "skeleton.ai-usage.purposes has '${purpose.name}', which no AiRequest.purpose can match." }
+            require(purpose.dailyCalls != null || purpose.dailyTokens != null) {
+                "skeleton.ai-usage.purposes '${purpose.name}' has neither daily-calls nor daily-tokens, so it would limit nothing (misspelled?)."
+            }
             requireNotNegative("skeleton.ai-usage.purposes '${purpose.name}'", purpose.dailyCalls, purpose.dailyTokens)
         }
         val twice = purposes.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
