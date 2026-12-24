@@ -36,7 +36,7 @@ class BoardAccess(
         return viewed
     }
 
-    /** 이 호출자가 차단한 작성자 키([BoardAuthors.key]) — 부를 때마다 조회한다. 글을 찾는 요청은 [view] 의 것을 쓴다.로그인하지 않았거나 운영자면 비어 있다(운영자는 전부 봐야 한다) */
+    /** 이 호출자가 차단한 작성자 키([BoardAuthors.key]) — 부를 때마다 조회한다. 글을 찾는 요청은 [view] 의 것을 쓴다. 로그인하지 않았거나 운영자면 비어 있다(운영자는 전부 봐야 한다) */
     fun blockedBy(caller: BoardCaller?): Set<String> =
         if (caller == null || policy.canModerate(caller)) emptySet() else blocks.of(caller.accountId)
 

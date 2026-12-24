@@ -473,7 +473,7 @@ class CommentService(
         if (!board.settings.ownerModeratesComments || recipient == comment.authorId || BoardAuthors.isGuest(recipient)) return
         try {
             if (access.hasBlocked(recipient, post, comment)) return
-            notifier.commentPending(BoardCommentNotice(recipient, post, comment, parent,publicAuthorId, authorName))
+            notifier.commentPending(BoardCommentNotice(recipient, post, comment, parent, publicAuthorId, authorName))
         } catch (e: Exception) {
             log.warn("board pending-comment notification failed (comment {}): {}", comment.id, e.toString())
         }

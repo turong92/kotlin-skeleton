@@ -80,7 +80,7 @@ class BoardSafetyIntegrationTest {
     private fun comments(token: String, post: Long) = call("GET", "$POSTS/$post/comments", token).ok()
 
     /** 신고를 보낸다 — 신고자는 [token] 의 계정 */
-    private fun report(token: String?,kind: String, id: Long) = call("POST", "/api/v1/reports", token, """{"kind":"$kind","id":"$id","reason":"spam"}""")
+    private fun report(token: String?, kind: String, id: Long) = call("POST", "/api/v1/reports", token, """{"kind":"$kind","id":"$id","reason":"spam"}""")
     private fun reportByAll(kind: String, id: Long) = listOf(reader, third, moderator).forEach { report(it, kind, id).fails(204) }
     private fun operate(token: String?, kind: String, id: Long, action: String) = call("POST", "/api/v1/admin/moderation/targets/$kind/$id/$action", token)
     private fun boardModeration(post: Long, status: String) = call("PUT", "$POSTS/$post/moderation", moderator, """{"status":"$status"}""")
