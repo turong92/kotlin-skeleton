@@ -290,6 +290,7 @@ class PostService(
         if (!policy.canModerate(caller)) forbidden("Only moderators moderate")
         val post = access.post(caller, boardCode, postId)
         if (status != null && status !in MODERATION_STATUSES) invalid("moderation status must be PUBLISHED, HIDDEN or DELETED")
+        if (status == PostStatus.PUBLISHED && post.status != PostStatus.PUBLISHED) access.requireNotHeldByReports(BOARD_POST_KIND, post.id)
         val dropped = hadRevisionBeingDropped(post, status)
         val updated = posts.update(post.id, PostChange(status = status, pinned = pinned, moderatedBy = if (status != null) ModeratedBy.MODERATOR else null), time.now()) ?: notFound(postId)
         if (updated.status != post.status) events.publish(PostStatusChanged(updated, post.status, updated.status, actorOf(caller)))

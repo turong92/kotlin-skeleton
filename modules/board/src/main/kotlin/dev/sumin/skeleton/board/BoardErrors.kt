@@ -23,6 +23,7 @@ enum class BoardErrorCode(
     AUTHOR_NOT_ALLOWED("BOARD.AUTHOR_NOT_ALLOWED", HttpStatus.FORBIDDEN, "Author not allowed"),
     CAPTCHA_FAILED("BOARD.CAPTCHA_FAILED", HttpStatus.BAD_REQUEST, "Captcha verification failed"),
     REVISION_CHANGED("BOARD.REVISION_CHANGED", HttpStatus.CONFLICT, "The edit changed while you were reviewing it"),
+    HIDDEN_BY_REPORTS("BOARD.HIDDEN_BY_REPORTS", HttpStatus.CONFLICT, "Hidden by reports - settle the reports first"),
     RATE_LIMITED("BOARD.RATE_LIMITED", HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
 }
 

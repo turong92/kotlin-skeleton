@@ -257,6 +257,7 @@ class CommentService(
                 (comment.status == CommentStatus.HIDDEN && comment.moderatedBy != ModeratedBy.OWNER)
             if (blocked) throw BoardException(BoardErrorCode.FORBIDDEN, "Not allowed to moderate comment $commentId")
         }
+        if (status == CommentStatus.PUBLISHED && comment.status != CommentStatus.PUBLISHED) access.requireNotHeldByReports(BOARD_COMMENT_KIND, comment.id)
         val dropped = hadRevisionBeingDropped(comment, status)
         val updated = comments.setStatus(comment.id, status, time.now(), by) ?: notFound(commentId)
         if (dropped) announceDiscard(boardCode, updated, BoardActor(if (by == ModeratedBy.OWNER) BoardActorKind.OWNER else BoardActorKind.MODERATOR, caller?.accountId))

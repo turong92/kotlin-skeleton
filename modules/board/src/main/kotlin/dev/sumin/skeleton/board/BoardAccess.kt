@@ -7,6 +7,7 @@ class BoardAccess(
     private val comments: CommentRepository,
     private val policy: BoardPolicy,
     private val blocks: BoardBlocks = BoardBlocks.NONE,
+    private val holds: BoardReportHolds = BoardReportHolds.NONE,
 ) {
     fun board(code: String): Board = boards.find(code) ?: throw BoardException(BoardErrorCode.NOT_FOUND, "Board not found: $code")
 
@@ -29,6 +30,11 @@ class BoardAccess(
 
     /** [accountId] 가 이 댓글의 작성자를 차단했나 — 알림을 보내기 전에 본다 */
     fun hasBlocked(accountId: String, comment: Comment): Boolean = BoardAuthors.key(comment.authorRef, comment.authorId) in blocks.of(accountId)
+
+    /** 공개로 되돌리기 전에 부른다 — 신고 쪽이 아직 숨김이면 409. 누가 가렸는지([ModeratedBy])가 아니라 신고 쪽 상태를 본다: 운영자가 한 번 더 가려도 신고는 남아 있다 */
+    fun requireNotHeldByReports(kind: String, id: Long) {
+        if (holds.held(kind, id)) throw BoardException(BoardErrorCode.HIDDEN_BY_REPORTS, "$kind/$id is hidden by reports - dismiss or unhide it in moderation first")
+    }
 
     /** 비회원 글의 비밀 해시 — 비회원 글이 아니면 null */
     fun guestSecretHash(post: Post): String? = if (BoardAuthors.isGuest(post.authorId)) posts.guestSecretHash(post.id) else null

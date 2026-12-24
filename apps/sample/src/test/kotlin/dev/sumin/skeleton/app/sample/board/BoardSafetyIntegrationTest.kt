@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.reque
  * 게시판의 신고 · 차단 한 바퀴 — 진짜 PostgreSQL · 보안 체인 · 모듈(moderation + user-block 과 그 저장소)이 앱 설정과 함께 돈다.
  * 평범한 사용자 셋이 필요해 누출 시험의 시드를 쓴다. 주고받은 모든 응답에서 평범한 사용자의 계정 id 를 찾는다([call]).
  */
-@SpringBootTest(properties = ["skeleton.job-queue.poll-interval=200ms", "spring.config.import=classpath:leak-seeds.yml"])
+@SpringBootTest(properties = ["skeleton.job-queue.poll-interval=200ms", "spring.config.import=classpath:leak-seeds.yml", "skeleton.moderation.reports.rate-limit.capacity=1000"])
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration::class, SampleIntegrationTest.FakeStorageConfiguration::class)
 class BoardSafetyIntegrationTest {
@@ -130,6 +130,26 @@ class BoardSafetyIntegrationTest {
         assertEquals("HIDDEN", status(operatorHid))
         assertEquals("DELETED", status(authorDeleted))
         assertEquals(emptyList<Int>() to 0, listed(reader))
+    }
+
+    /** 게시판에서만 풀면 신고 쪽은 «숨김» 으로 남아 새 신고가 다시 와도 자동으로 안 가려진다 — 그래서 신고 관리에서 먼저 풀게 한다 */
+    @Test
+    fun `what reports hid cannot be reopened on the board until the reports are settled`() {
+        val post = newPost(author)
+        val comment = newComment(author, post)
+        val commentPath = "$POSTS/$post/comments/$comment/moderation"
+        reportByAll(COMMENT, comment)
+        call("PUT", commentPath, moderator, """{"status":"PUBLISHED"}""").fails(409, "BOARD.HIDDEN_BY_REPORTS")
+        reportByAll(POST, post)
+        boardModeration(post, "PUBLISHED").fails(409, "BOARD.HIDDEN_BY_REPORTS")
+        boardModeration(post, "HIDDEN").ok()   // 운영자가 자기 손으로도 가려 둔다 - 그래도 신고 쪽이 먼저다
+        boardModeration(post, "PUBLISHED").fails(409, "BOARD.HIDDEN_BY_REPORTS")
+        assertEquals("HIDDEN", status(post))
+
+        operate(admin, POST, post, "dismiss").ok()
+        assertEquals("HIDDEN", status(post), "the operator's own hide stays")
+        boardModeration(post, "PUBLISHED").ok()
+        view(reader, post).ok()
     }
 
     @Test

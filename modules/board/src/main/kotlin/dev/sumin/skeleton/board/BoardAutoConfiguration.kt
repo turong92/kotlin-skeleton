@@ -107,7 +107,8 @@ class BoardAutoConfiguration {
     @ConditionalOnMissingBean
     fun boardAccess(
         boards: BoardRepository, posts: PostRepository, comments: CommentRepository, policy: BoardPolicy, blocks: ObjectProvider<BoardBlocks>,
-    ): BoardAccess = BoardAccess(boards, posts, comments, policy, blocks.getIfAvailable { BoardBlocks.NONE })
+        holds: ObjectProvider<BoardReportHolds>,
+    ): BoardAccess = BoardAccess(boards, posts, comments, policy, blocks.getIfAvailable { BoardBlocks.NONE }, holds.getIfAvailable { BoardReportHolds.NONE })
 
     /** 신고 · 차단이 글 · 댓글을 찾는 고리 — 그 모듈이 없으면 아무도 부르지 않는다 */
     @Bean

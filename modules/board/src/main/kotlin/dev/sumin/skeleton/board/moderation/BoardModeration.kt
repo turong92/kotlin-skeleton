@@ -6,6 +6,7 @@ import dev.sumin.skeleton.board.BoardActor
 import dev.sumin.skeleton.board.BoardActorKind
 import dev.sumin.skeleton.board.BoardAutoConfiguration
 import dev.sumin.skeleton.board.BoardEvents
+import dev.sumin.skeleton.board.BoardReportHolds
 import dev.sumin.skeleton.board.BoardRevisionRepository
 import dev.sumin.skeleton.board.CommentRepository
 import dev.sumin.skeleton.board.CommentStatus
@@ -17,6 +18,7 @@ import dev.sumin.skeleton.board.RevisionDecided
 import dev.sumin.skeleton.board.RevisionOutcome
 import dev.sumin.skeleton.board.RevisionTarget
 import dev.sumin.skeleton.common.time.TimeProvider
+import dev.sumin.skeleton.moderation.Moderation
 import dev.sumin.skeleton.moderation.ModerationListener
 import dev.sumin.skeleton.moderation.ModerationStatus
 import dev.sumin.skeleton.moderation.ModerationTarget
@@ -69,6 +71,12 @@ class BoardModerationListener(
 @AutoConfiguration(after = [BoardAutoConfiguration::class])
 @ConditionalOnClass(ModerationListener::class)
 class BoardModerationAutoConfiguration {
+    /** 신고가 꺼져 있으면(`Moderation` 빈 없음) 아무것도 막지 않는다 — 끄고 나서도 게시판에서 풀 수 있어야 한다 */
+    @Bean
+    @ConditionalOnMissingBean
+    fun boardReportHolds(moderation: ObjectProvider<Moderation>): BoardReportHolds =
+        BoardReportHolds { kind, id -> moderation.getIfAvailable()?.find(kind, id.toString())?.status == ModerationStatus.HIDDEN }
+
     @Bean
     @ConditionalOnMissingBean
     fun boardModerationListener(
