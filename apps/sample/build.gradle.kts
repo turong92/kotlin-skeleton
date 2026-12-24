@@ -112,3 +112,10 @@ dependencies {
     testRuntimeOnly("com.mysql:mysql-connector-j")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+tasks.test {
+    // MigrationUpgrade 시험이 잠금 파일과 두 방언의 마이그레이션 파일을 레포에서 직접 읽는다
+    inputs.files(rootDir.resolve("migrations.lock"), fileTree(rootDir) {
+        include("modules/*/src/main/resources/db/migration/**", "apps/*/src/main/resources/db/migration/**")
+    })
+}

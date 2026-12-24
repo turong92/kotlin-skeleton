@@ -16,3 +16,11 @@ dependencies {
     testRuntimeOnly("com.h2database:h2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+tasks.test {
+    // WritingGetMarkTest 가 다른 모듈의 컨트롤러 소스를 읽는다
+    inputs.files(fileTree(rootDir) {
+        include("modules/*/src/main/**/web/*Controller.kt")
+        exclude("**/build/**")
+    })
+}

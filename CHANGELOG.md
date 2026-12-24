@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 빌드 · 시험 — 종료 대기 제거, 빌드 캐시 (2026-12-25)
+
+- `apps/sample` 시험: `skeleton.scheduler.shutdown-await-termination: 0s`. 멈춰 둔 캐시 컨텍스트가 닫힐 때마다 10초씩 기다리던 것을 없앴다. 운영 기본값(10초)은 그대로.
+- `org.gradle.caching=true`. 레포의 다른 파일을 읽는 시험(`platform` · `migration-flyway` · `persistence-jdbc` · `apps/api` · `apps/sample`)에 빠져 있던 입력을 적었다 — 전에는 그 파일만 바뀌면 `UP-TO-DATE` 로 넘어갔다. nightly 전체 빌드는 `--no-build-cache`.
+
 ### job-queue-jdbc — 잡 처리 중 일꾼 id 가 바뀌어도 임대 유지 (2026-12-22)
 
 - 폴링 · `runNow` 가 집을 때의 `workerId` 로 임대 갱신 · 종료 · 돌려주기를 한다. 도는 중에 `stop` → `start` 하면 새 id 로 0행이 되어 결과가 버려지고 잡이 다시 돌 수 있었다.

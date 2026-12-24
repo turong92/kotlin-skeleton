@@ -37,3 +37,8 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+tasks.test {
+    // MultiProjectTestAccounts 가 프로젝트 DB 계정 틀을 읽는다
+    inputs.files(rootDir.resolve("scripts/project-account.sql"))
+}
