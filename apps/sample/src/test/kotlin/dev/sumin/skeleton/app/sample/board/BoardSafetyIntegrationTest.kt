@@ -3,6 +3,9 @@ package dev.sumin.skeleton.app.sample.board
 import com.jayway.jsonpath.JsonPath
 import dev.sumin.skeleton.app.sample.TestcontainersConfiguration
 import dev.sumin.skeleton.app.sample.notes.SampleIntegrationTest
+import dev.sumin.skeleton.authorprofile.AuthorAdoption
+import dev.sumin.skeleton.authorprofile.AuthorProfileService
+import dev.sumin.skeleton.common.author.AuthorAdoptionListener
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -12,6 +15,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.ApplicationRunner
+import org.springframework.boot.DefaultApplicationArguments
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
@@ -31,6 +37,9 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.reque
 class BoardSafetyIntegrationTest {
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var jdbc: JdbcClient
+    @Autowired lateinit var profiles: AuthorProfileService
+    @Autowired lateinit var adoptions: List<AuthorAdoptionListener>
+    @Autowired @Qualifier("authorProfileAdoptionRunner") lateinit var adoptionRunner: ApplicationRunner
 
     private lateinit var author: String
     private lateinit var reader: String
@@ -199,7 +208,49 @@ class BoardSafetyIntegrationTest {
         assertTrue("댓글 본문" in comments(reader, mine).body)
     }
 
-    /** 문턱을 넘긴 신고 바로 뒤의 차단 — 대상은 방금 가려졌다. 신고하지 않은 사람 · 운영자의 결정 · 지운 것은 없는 것과 같은 답이다 */
+    /** 작성자 프로필을 켜기 전의 모양 — 글에는 공개 작성자 id 가 없고, 차단은 계정 id 를 가리키고, 넘겨받은 적이 없다 */
+    private fun oldPostBlockedBy(token: String): Long {
+        val post = newPost(author)
+        call("POST", "/api/v1/blocks", token, """{"kind":"$POST","id":"$post"}""").ok()
+        jdbc.sql("update board_posts set author_ref = null").update()
+        jdbc.sql("update user_blocks set blocked_author_id = blocked_account_id").update()
+        jdbc.sql("update author_profiles set adopted_at = null").update()
+        return post
+    }
+
+    private fun assertHiddenFrom(token: String, post: Long) {
+        assertEquals(emptyList<Int>() to 0, listed(token))
+        view(token, post).fails(404, "BOARD.POST_NOT_FOUND")
+    }
+
+    @Test
+    fun `an old block still hides the old post after the startup run moved both to the first profile`() {
+        val post = oldPostBlockedBy(reader)
+
+        adoptionRunner.run(DefaultApplicationArguments())
+
+        assertEquals(1, jdbc.sql("select count(*) from board_posts p join user_blocks b on b.blocked_author_id = p.author_ref where p.id = :id").param("id", post).query(Int::class.java).single())
+        assertHiddenFrom(reader, post)
+        view(third, post).ok()
+    }
+
+    /** 글만 옮겨지면 차단이 풀려 보인다 — 그 계정이 끝난 것으로 표시되지 않아 다음 목록 조회가 마저 옮긴다 */
+    @Test
+    fun `when only the block fails to move, the author's next profile list moves it`() {
+        val post = oldPostBlockedBy(reader)
+        val blockFails = adoptions.map {
+            if (it.name != "user-block") it
+            else object : AuthorAdoptionListener by it { override fun adopt(accountId: String, authorId: String): Int = error("down") }
+        }
+
+        AuthorAdoption({ blockFails }, profiles).run()
+        view(reader, post).ok()
+
+        call("GET", "/api/v1/author-profiles", author).ok()
+        assertHiddenFrom(reader, post)
+    }
+
+    /** 문턱을 넘긴 신고 바로 뒤의 차단 —대상은 방금 가려졌다. 신고하지 않은 사람 · 운영자의 결정 · 지운 것은 없는 것과 같은 답이다 */
     @Test
     fun `those who reported can still block the author of what got hidden, nobody else can tell it exists`() {
         fun block(kind: String, id: Long, token: String = moderator) = call("POST", "/api/v1/blocks", token, """{"kind":"$kind","id":"$id"}""")

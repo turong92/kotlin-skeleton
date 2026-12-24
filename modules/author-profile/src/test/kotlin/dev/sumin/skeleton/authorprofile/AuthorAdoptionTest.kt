@@ -142,6 +142,40 @@ class AuthorAdoptionTest {
         assertEquals(1, h.repository.all().size)
     }
 
+    /** 옛 글만 옮겨지고 그 사람을 막은 차단이 남아 있는 동안은 차단이 풀린다 — 그 틈이 계정 하나를 넘지 않아야 한다 */
+    @Test
+    fun `one account goes through every listener before the next account starts`() {
+        val h = harnessWithAccounts("acc_1", "acc_2", "acc_3")
+        val calls = mutableListOf<String>()
+        fun listener(name: String, vararg pending: String) = object : AuthorAdoptionListener {
+            override val name = name
+            override fun pendingAccounts(limit: Int, after: String?) = pending.filter { after == null || it > after }.take(limit)
+            override fun adopt(accountId: String, authorId: String): Int { calls += "$name $accountId"; return 1 }
+        }
+
+        // acc_2 는 두 고리가 다 돌려주고 acc_3 은 뒤 고리만 안다 — 계정마다 고리를 한 번씩만 부른다
+        assertEquals(6, AuthorAdoption({ listOf(listener("posts", "acc_1", "acc_2"), listener("blocks", "acc_2", "acc_3")) }, h.service, batchSize = 1).run())
+
+        assertEquals(listOf("posts acc_1", "blocks acc_1", "posts acc_2", "blocks acc_2", "posts acc_3", "blocks acc_3"), calls)
+    }
+
+    @Test
+    fun `an account is marked adopted only when every listener succeeded, so the next list call tries again`() {
+        val h = harnessWithAccounts("acc_1", "acc_2")
+        val posts = FakeListener("board", mapOf("acc_1" to 1, "acc_2" to 1))
+        val blocks = FakeListener("user-block", mapOf("acc_1" to 1, "acc_2" to 1), fail = setOf("acc_1"))
+
+        assertEquals(3, AuthorAdoption({ listOf(posts, blocks) }, h.service).run())
+
+        assertEquals(null, h.repository.findPrimary("acc_1")!!.adoptedAt)
+        assertNotNull(h.repository.findPrimary("acc_2")!!.adoptedAt)
+        assertEquals(2, blocks.adoptCalls, "a failed account is not tried twice in one run")
+        val retried = FakeListener("user-block", mapOf("acc_1" to 1))
+        h.adoptionListeners += retried
+        h.service.ensureFirstProfile("acc_1")
+        assertEquals(setOf("acc_1"), retried.adopted.keys)
+    }
+
     @Test
     fun `no listeners is a quiet no-op`() {
         val h = Harness()
