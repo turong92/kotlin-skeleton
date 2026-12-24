@@ -5,6 +5,8 @@ spring:
     hikari:
       minimum-idle: 1
 skeleton:
+  scheduler:
+    shutdown-await-termination: 0s   # 멈춰 둔 캐시 컨텍스트마다 10초씩 기다리지 않는다 (apps/sample 의 같은 설정 참고)
   persistence-jdbc:
     startup-wait:
       enabled: false   # 시험의 연결은 TestcontainersConfiguration 의 JdbcConnectionDetails 가 정한다 — main 의 기본 URL(localhost:5432)을 기다리지 않는다

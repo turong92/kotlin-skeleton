@@ -4,3 +4,6 @@ spring:
   datasource:
     hikari:
       minimum-idle: 1
+skeleton:
+  scheduler:
+    shutdown-await-termination: 0s   # 멈춰 둔 캐시 컨텍스트마다 10초씩 기다리지 않는다 (apps/sample 의 같은 설정 참고)
