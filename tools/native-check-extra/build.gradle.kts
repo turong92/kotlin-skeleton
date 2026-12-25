@@ -9,6 +9,8 @@ dependencies {
     implementation(project(":modules:platform"))
     implementation(project(":modules:auth"))
     implementation(project(":modules:account-jdbc"))
+    implementation(project(":modules:account-password"))   // 가입 · 로그인으로 토큰을 받는다 (native-smoke-extra.sh)
+    implementation(project(":modules:auth-password"))
     implementation(project(":modules:auth-session-jdbc"))
     implementation(project(":modules:legal-jdbc"))
     implementation(project(":modules:persistence-jdbc"))

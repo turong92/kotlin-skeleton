@@ -8,6 +8,8 @@ dependencies {
     implementation(project(":modules:platform"))
     implementation(project(":modules:auth"))
     implementation(project(":modules:account-jdbc"))
+    implementation(project(":modules:account-password"))   // 가입 · 확인 · 재설정 — 흐름 시험이 여기서 시작한다
+    implementation(project(":modules:auth-password"))      // POST /api/v1/auth/login
     implementation(project(":modules:auth-session-jdbc"))
     implementation(project(":modules:legal-jdbc"))
     implementation(project(":modules:persistence-jdbc"))
