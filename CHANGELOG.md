@@ -9,7 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### payment — 같은 품목의 열린 주문은 하나 (2026-12-28)
 
-- `skeleton.payment.open-order-guard.enabled`(기본 **켬** — 이중 청구 방지). 같은 계정 · 품목 · 수량의 결제창 주문이 `PENDING` · `CONFIRMING` 인 동안 키가 다른 새 주문을 만들지 않는다: 금액 · 결제사가 같으면 그 주문을 돌려주고, 다르면 `409 PAYMENT.OPEN_ORDER_EXISTS`, 확인 중이면 `409 PAYMENT.ORDER_CONFIRMING`(둘 다 `data.orderId`). 마감 지난 `PENDING` 은 닫고 새로 만든다. 새 마이그레이션 `V20261228050200__payment_orders_open_item_key`. 결제사가 받았다고 답한 적 있는 표시 줄은 운영자가 처리할 때까지 같은 품목 구매를 막는다.
+- `skeleton.payment.open-order-guard.enabled`(기본 **켬** — 이중 청구 방지). 같은 계정 · 품목 · 수량의 결제창 주문이 `PENDING` · `CONFIRMING` 인 동안 키가 다른 새 주문을 만들지 않는다: 마감 전 · 같은 모드 · 같은 금액 · 같은 결제사의 `PENDING` 이면 그 주문을 돌려주고, 확인 중이면 `409 PAYMENT.ORDER_CONFIRMING`(`data.orderId`), 그 밖은 `409 PAYMENT.OPEN_ORDER_EXISTS`(보통 `data.orderId`). 새 마이그레이션 `V20261228050200__payment_orders_open_item_key`. 결제사가 받았다고 답한 적 있는 표시 줄은 운영자가 처리할 때까지 같은 품목 구매를 막는다.
+- **동작 변경**(기본 켬이라 설정을 건드리지 않은 앱도 받는다): 같은 품목을 **다른 `Idempotency-Key`** 로 다시 주문하면 전에는 늘 `201`(새 주문)이었다. 이제 위 규칙대로 그 주문의 `200` replay 이거나 `409` 다. 같은 품목을 동시에 여러 번 사는 것이 정상인 앱은 `enabled=false`.
+- 마감이 지난 `PENDING` 은 결제사 종류에 따라 닫는다. 서버 승인형(Toss · 카카오 · 네이버)은 조회 없이 닫고 새 주문을 만든다(마감 뒤에는 서버가 승인하지 않는다). 푸시형(Paddle — 웹훅이 사실이라 결제창 안에서 이미 결제됐을 수 있다)은 거래 번호로 **조회해서** 맞추고, 결제됐거나 · 물어 볼 수 없거나 · 아직 진행 중이면 닫지 않고 `409 OPEN_ORDER_EXISTS`. 거래를 만들지 못한 줄만 조회 없이 닫는다.
+- 모드 전환(테스트 키 ↔ 실키): 지금 결제사와 모드가 다른 서버 승인형 `PENDING` 은 마감 전이라도 닫고 새 주문을 만든다(승인이 모드를 거절하므로 돈이 움직일 수 없다). 푸시형은 닫지 않고 `409 OPEN_ORDER_EXISTS`.
+- 판단은 잠근 줄로 한다 — 마감 경계에서 승인이 먼저 이기면 `409 ORDER_CONFIRMING`. 열린 주문이 동시 요청으로 두 번 연달아 닫히면 500 대신 `data` 없는 `409 OPEN_ORDER_EXISTS`(다시 시도하면 된다).
+- 유니크는 상태로 정해진다: `open_item_key` 는 결제창 주문에 한 번 쓰고 닫혀도 지우지 않으며, 유니크는 열린 상태(`PENDING` · `CONFIRMING`)의 줄에만 걸린다(PostgreSQL 부분 인덱스, MySQL 가상 생성 열 `open_item_slot`). 이 열을 모르는 옛 판이 닫은 줄도 새 주문을 막지 않는다.
+- `V20261228050200__payment_orders_open_item_key` 두 방언 파일을 push 전에 다시 썼다(유니크를 상태 파생으로 — 위 줄). 아직 어디에도 나가지 않은 파일이라 `perl scripts/migrations-lock.pl --rewrite` 로 두 줄을 다시 잠갔다(`docs/schema-management.md` 의 예외 줄). 이 파일을 이미 migrate 한 개인 DB 는 Flyway 체크섬이 어긋나므로 새로 만든다.
+- 알려진 한계: 푸시형 결제사의 **만료 작업**(`payment-order-expire`)은 아직 조회 없이 닫는다 — 가드의 조회는 주문 만들기에서만 한다.
 
 ### payment — 같은 환불이 두 번 나가지 않게 (2026-12-28)
 

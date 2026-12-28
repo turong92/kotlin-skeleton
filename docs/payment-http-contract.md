@@ -117,17 +117,21 @@
 | `200 { value: { order, checkout } }` | 같은 `Idempotency-Key` 를 다시 보냈다 — 같은 주문. 주문이 이미 `PENDING` 이 아니거나 **결제 가능 시간이 지났으면**(만료 작업이 아직 안 돌았어도) `checkout` 은 `null` 이다(칸은 늘 온다). `order` 의 `refundPending` · `openRefundStatus` · `refundableAmount` 는 그 주문의 지금 환불 줄로 계산한 값이다 |
 | `400 COMMON.VALIDATION_FAILED` | 헤더 없음 · 본문 모양이 틀림 |
 | `409 PAYMENT.IDEMPOTENCY_CONFLICT` | 같은 키에 `itemType` · `itemRef` · `quantity` 가 다르다 |
-| `409 PAYMENT.OPEN_ORDER_EXISTS` | 같은 계정 · 품목 · 수량의 결제창 주문이 `PENDING` 으로 열려 있는데 금액이나 결제사가 다르다(`skeleton.payment.open-order-guard.enabled`, 기본 켬). 새 주문은 만들지 않았다. `data.orderId` = 열린 주문 |
-| `409 PAYMENT.ORDER_CONFIRMING` | 같은 품목의 결제를 결제사가 아직 확인 중이다(`CONFIRMING`). 새 주문은 만들지 않았다. `data.orderId` = 그 주문 |
+| `409 PAYMENT.OPEN_ORDER_EXISTS` | 같은 계정 · 품목 · 수량의 결제창 주문이 열려 있어 돌려줄 수 없다(`skeleton.payment.open-order-guard.enabled`, 기본 켬): 금액 · 결제사 · 모드가 다르다, 방금 결제됐다, 결제사에 물어 볼 수 없거나 결제사가 아직 진행 중이라고 한다(푸시형), 결제사가 받았다고 답한 적 있다. 새 주문은 만들지 않았다. `data.orderId` = 열린 주문 — 열린 주문이 동시 요청으로 두 번 연달아 닫혔을 때만 `data` 가 없다(다시 시도한다) |
+| `409 PAYMENT.ORDER_CONFIRMING` | 같은 품목의 결제를 결제사가 아직 확인 중이다(`CONFIRMING` — 마감 경계에서 승인이 먼저 이긴 경우 포함). 새 주문은 만들지 않았다. `data.orderId` = 그 주문 |
 | `422 PAYMENT.ITEM_NOT_PURCHASABLE` | 카탈로그가 거절(목록에 없는 상품 · 수량 · 품절) 또는 `quantity` < 1 또는 금액이 0 이하 |
 | `429 COMMON.TOO_MANY_REQUESTS` | 계정마다 · IP 마다 요청 수 한도 (§9). `Retry-After` 헤더와 본문 `data.retryAfterSeconds` |
 | `503 PAYMENT.UNAVAILABLE` | 결제창을 여는 결제사가 없다 **또는 그 결제사가 결제창 값을 못 낸다**(`GET /config` 가 `available: false` 라고 답하는 때와 같은 판정 — **새 주문이면** 주문 · 만료 작업은 만들어지지 않는다. **같은 키의 재전송이면** 앞선 `PENDING` 주문은 그대로 남고 결제창 값만 주지 않으며, 그 주문은 만료 작업이 닫는다) — **같은 키의 재전송에서 주문의 결제사 빈이 없어진 경우도 같은 코드**다(새 주문이든 재전송이든 `400 PROVIDER_NOT_FOUND` 가 아니다) |
 
-**같은 품목의 열린 주문은 하나**(`open-order-guard`, 기본 켬 — 이중 청구 방지): 같은 계정 · `itemType` · `itemRef` · `quantity` 의 결제창 주문이 열려 있으면 `Idempotency-Key` 가 달라도 새 주문을 만들지 않는다. 금액 · 결제사가 같은 `PENDING` 이면 그 주문을 `200` 으로 돌려준다(같은 키 재전송과 같다). 0원 · 결제 면제 · 구독 · 앱 스토어 구매는 대상이 아니다. 마감이 지난 `PENDING` 은 서버가 닫고 새 주문을 만든다. 프런트가 할 일:
-- `409 OPEN_ORDER_EXISTS` → `data.orderId` 주문으로 이어 간다(`GET /orders/{id}` 로 보고 결제창을 다시 열거나, `POST /orders/{id}/abandon` 으로 그만둔 뒤 다시 산다).
+**같은 품목의 열린 주문은 하나**(`open-order-guard`, 기본 켬 — 이중 청구 방지): 같은 계정 · `itemType` · `itemRef` · `quantity` 의 결제창 주문이 열려 있으면 `Idempotency-Key` 가 달라도 새 주문을 만들지 않는다. 마감 전 · 지금 결제사와 같은 모드 · 같은 금액 · 같은 결제사의 `PENDING` 이면 그 주문을 `200` 으로 돌려준다(같은 키 재전송과 같다). 0원 · 결제 면제 · 구독 · 앱 스토어 구매는 대상이 아니다. 전에는 다른 키로 다시 주문하면 늘 `201` 이었다 — 기본 켬이라 설정을 건드리지 않은 앱도 이 동작을 받는다.
+- 마감이 지난 `PENDING`: 서버 승인형 결제사(Toss · 카카오 · 네이버)는 서버가 닫고 새 주문(`201`)을 만든다. 푸시형 결제사(Paddle)는 결제창 안에서 이미 결제됐을 수 있어 서버가 결제사에 조회해서 닫거나, 결제됐거나 · 물어 볼 수 없거나 · 아직 진행 중이면 `409 OPEN_ORDER_EXISTS`.
+- 모드 전환(테스트 키 ↔ 실키) 직후: 모드가 다른 서버 승인형 `PENDING` 은 마감 전이라도 닫고 새 주문(`201`). 푸시형은 `409 OPEN_ORDER_EXISTS`.
+
+프런트가 할 일:
+- `409 OPEN_ORDER_EXISTS` → `data.orderId` 주문으로 이어 간다(`GET /orders/{id}` 로 보고 결제창을 다시 열거나, `POST /orders/{id}/abandon` 으로 그만둔 뒤 다시 산다). **`data.orderId` 가 없을 수 있다**(열린 주문이 동시에 두 번 닫힌 드문 경우) — 그때는 잠시 뒤 같은 요청을 다시 보낸다.
 - `409 ORDER_CONFIRMING` → 「결제 확인 중이에요」로 안내하고 `GET /orders/{data.orderId}` 를 본다. 다시 결제하게 하지 않는다.
 - 승인이 `202`(`CONFIRMING`)로 끝난 뒤에도 같은 `Idempotency-Key` 를 버리지 않는다 — 새 키로 다시 사면 이 `409` 를 받는다.
-- 알려진 한계: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 운영자가 처리할 때까지 같은 품목의 구매를 `OPEN_ORDER_EXISTS` 로 막는다.
+- 알려진 한계: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 운영자가 처리할 때까지 같은 품목의 구매를 `OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 만료 작업은 아직 조회 없이 닫는다(위 조회는 주문 만들기에서만 한다).
 
 주문은 `skeleton.payment.checkout-ttl`(기본 30분) 동안만 결제할 수 있다. 지나면 만료 작업이 결제사에 물어 `EXPIRED` 로 닫거나(결제가 있었으면 `PAID`), 늦게 온 결제를 `PAID` 로 맞춘다.
 
@@ -455,7 +459,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `PAYMENT.REFUND_NOT_FOUND` | 404 | 남의 환불 줄과 없는 줄 |
 | `PAYMENT.ITEM_NOT_PURCHASABLE` | 422 | 주문 만들기 — 카탈로그가 거절 |
 | `PAYMENT.IDEMPOTENCY_CONFLICT` | 409 | 같은 `Idempotency-Key` 에 다른 요청 |
-| `PAYMENT.OPEN_ORDER_EXISTS` | 409 | 주문 만들기 — 같은 품목의 열린 주문이 금액 · 결제사가 다르게 있다. `data.orderId` |
+| `PAYMENT.OPEN_ORDER_EXISTS` | 409 | 주문 만들기 — 같은 품목의 열린 주문이 있어 돌려줄 수 없다(금액 · 결제사 · 모드가 다름, 결제됨, 물어 볼 수 없음 등). `data.orderId`(드물게 없음) |
 | `PAYMENT.ORDER_CONFIRMING` | 409 | 주문 만들기 — 같은 품목의 결제가 확인 중이다. `data.orderId` |
 | `PAYMENT.AMOUNT_MISMATCH` | 400 | 승인 — 금액 불일치(결제사 호출 전) |
 | `PAYMENT.ORDER_NOT_PAYABLE` | 409 | 승인 — 지금 상태에서는 결제할 수 없는 주문 |
