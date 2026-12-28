@@ -116,7 +116,7 @@ fun settledFeeLines(
     }
 
     // 같은 날 결제 · 전액 취소: 결제사는 취소 줄만 보낸다 — 결제 줄이 끝내 없으니 취소 줄이 말한 값으로 결제 줄을 적는다.
-    // 그날 결제한 주문이고, 결제 줄이 하나도 없고, 그날 취소 줄이 모두 환불 수수료 줄이 됐고 그 합이 결제 금액 전부일 때만.
+    // 그날 결제한 주문이고, 결제 줄이 하나도 없고, 그날 취소 줄이 모두 환불 수수료 줄이 됐고 그 합이 결제 금액 전부이며 어느 취소 줄 수수료도 양수가 아닐 때만.
     // 결제 수수료 = 되돌린 수수료의 합(부호 반대, 되돌린 게 없으면 0), 지급액 = 결제 금액 − 수수료 — 결제사가 말한 값의 산수다.
     val paymentKeys = transactions.filter { it.kind == SettlementTransactionKind.PAYMENT }.map { it.providerPaymentId }.toSet()
     val refundLinesByOrder = lines.filter { it.kind == PaymentFeeLineKind.REFUND }.groupBy { it.orderId }
@@ -127,6 +127,8 @@ fun settledFeeLines(
         val written = refundLinesByOrder[order.id].orEmpty()
         val paid = order.paidAmount ?: order.amount.amount
         if (cancels.isEmpty() || written.size != cancels.size || written.sumOf { it.amount } != paid) return@forEach
+        // 취소에 수수료를 더 낸 줄(양수)이 있으면 결제 수수료가 음수가 된다 — 지어내지 않고 「모름」으로 둔다
+        if (!written.all { it.fee <= 0 }) return@forEach
         val fee = -written.sumOf { it.fee }
         lines += PaymentFeeLine(
             provider, key, order.id, refundId = null, PaymentFeeLineKind.PAYMENT, order.amount.normalizedCurrency,

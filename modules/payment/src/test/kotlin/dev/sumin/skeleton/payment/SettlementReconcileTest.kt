@@ -280,6 +280,19 @@ class SettlementReconcileTest {
     }
 
     @Test
+    fun `a same-day full cancel whose cancel line charges a fee writes no payment line - a negative payment fee is not invented`(): Unit = with(Fixture()) {
+        // 취소 줄 수수료가 양수(취소에 더 낸 수수료)면 결제 수수료가 음수가 되어 받을 돈이 0 으로 보인다(실제 −30) — 결제 줄은 「모름」
+        val order = kit.paid()
+        kit.refunds.refund("op_1", order.id, "OPERATOR", order.amount.amount, IdempotencyKey("r-1"))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
+        val refund = kit.store.listRefunds(order.id).single()
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, order.amount.amount, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = 30, payout = -30, transactionKey = refund.providerRefundId)
+        reconcile()
+        assertEquals(null, kit.store.findFeeLine(source.providerId, order.providerPaymentId!!))
+        assertEquals(listOf(PaymentFeeLineKind.REFUND), kit.store.feeLines().map { it.kind })
+    }
+
+    @Test
     fun `a same-day full cancel whose cancel fee is unknown writes no payment line either`(): Unit = with(Fixture()) {
         val order = kit.paid()
         kit.refunds.refund("op_1", order.id, "OPERATOR", order.amount.amount, IdempotencyKey("r-1"))
