@@ -26,6 +26,25 @@ object CloudflareKinds {
     const val PATH = "path"
     const val COUNTRY = "country"
     const val DEVICE = "device"
+    const val VISITS_HOUR = "visits_hour"
+    const val PAGEVIEWS_HOUR = "pageviews_hour"
+
+    /** 시간별 종류 — 차원은 대시보드 시간대의 시 `00` ~ `23` */
+    fun hourKind(kind: String) = if (kind == VISITS) VISITS_HOUR else PAGEVIEWS_HOUR
+
+    /**
+     * 시간대가 UTC 와 정시 단위로만 어긋나는가(지금 쓰는 표준 · 여름시간 오프셋 모두). 아니면(30 · 45분 차이) Cloudflare 의 UTC 한 시가 대시보드의 두 시에 걸려
+     * 나눌 수 없으므로 시간별 적재와 `hourly` 를 끈다. 옛 지방시(LMT) 같은 지난 오프셋은 보지 않는다
+     */
+    fun wholeHours(zone: ZoneId): Boolean {
+        val rules = zone.rules
+        val offsets = buildList {
+            if (rules.isFixedOffset) add(rules.getOffset(Instant.EPOCH))
+            rules.transitions.lastOrNull()?.let { add(it.offsetAfter) }
+            rules.transitionRules.forEach { add(it.standardOffset); add(it.offsetBefore); add(it.offsetAfter) }
+        }
+        return offsets.all { it.totalSeconds % 3600 == 0 }
+    }
 
     /** 경로는 쿼리 문자열과 조각을 뗀다 — 적재분과 오늘 직접 질의분이 같은 키로 합쳐진다 */
     fun withoutQuery(path: String) = path.substringBefore('?').substringBefore('#')
@@ -61,6 +80,9 @@ class CloudflareSource(
 
     fun connected(): Boolean = settings.current().connected
 
+    /** 방문 · 페이지뷰 타일이 요일 × 시간 히트맵에 나오는가 — 대시보드 시간대가 정시 단위일 때만 ([CloudflareKinds.wholeHours]) */
+    fun hourly(): Boolean = CloudflareKinds.wholeHours(zone())
+
     /** 기간의 (방문, 페이지뷰) 합 */
     fun totals(range: DashboardRange): DashboardResult<Pair<Long, Long>> = compose(range) { split, past ->
         var visits = 0L
@@ -76,23 +98,40 @@ class CloudflareSource(
     fun points(range: DashboardRange, interval: DashboardInterval, kind: String): DashboardResult<List<DashboardPoint>> = compose(range) { split, past ->
         val zone = zone()
         val samples = ArrayList<Pair<Instant, Long>>()
-        past(kind).forEach { samples += it.day.atStartOfDay(zone).toInstant() to it.value }
-        val todayRange = split.today
         var fetchedAt: Instant? = null
+        // 하루 전체를 직접 시간별로 — 캐시 키가 날마다 하나라 범위 끝이 지금을 따라 움직여도 캐시 주기당 한 번 부른다. 범위 밖 시는 DashboardBuckets.series 가 버린다
+        // 지난 날은 바뀌지 않으므로 [PAST_DAY_TTL] 동안 담는다(오늘은 live-cache)
+        fun liveHours(day: LocalDate, ttl: java.time.Duration? = null) {
+            val live = live(DashboardRange(day.atStartOfDay(zone).toInstant(), day.plusDays(1).atStartOfDay(zone).toInstant(), zone), listOf(CloudflareAnalyticsClient.Grouping.HOUR), ttl)
+            live.value[CloudflareAnalyticsClient.Grouping.HOUR].orEmpty().forEach { row ->
+                samples += Instant.parse(row.dimension) to if (kind == CloudflareKinds.VISITS) row.visits else row.pageviews
+            }
+            fetchedAt = fetchedAt?.let { minOf(it, live.computedAt) } ?: live.computedAt
+        }
+        if (interval == DashboardInterval.HOUR && split.pastFrom != null && CloudflareKinds.wholeHours(zone)) {
+            // 지난 날의 시간 칸은 시간별 줄에서. 줄이 없는 날(적재 전 — 자정 ~ 새벽 적재, 실패가 이어진 날)은 Cloudflare 가 조회해 주는 최근 날이면 직접 읽고,
+            // 그보다 오래된 날이 하나라도 걸리면 0 으로 채우지 않고 NO_HISTORY
+            val hours = past(CloudflareKinds.hourKind(kind))
+            val loaded = hours.mapTo(HashSet()) { it.day }
+            val missing = generateSequence(split.pastFrom) { it.plusDays(1) }.takeWhile { !it.isAfter(split.pastTo) }.filter { it !in loaded }.toList()
+            val oldest = series.today().minusDays(LIVE_LOOKBACK_DAYS)
+            if (missing.any { it.isBefore(oldest) }) throw NoHistory()
+            hours.forEach { samples += it.day.atTime(it.dimension.toInt(), 0).atZone(zone).toInstant() to it.value }
+            missing.forEach { liveHours(it, PAST_DAY_TTL) }
+        } else {
+            past(kind).forEach { samples += it.day.atStartOfDay(zone).toInstant() to it.value }
+        }
+        val todayRange = split.today
         if (todayRange != null) {
             if (interval == DashboardInterval.HOUR) {
-                val live = live(todayRange, listOf(CloudflareAnalyticsClient.Grouping.HOUR))
-                live.value[CloudflareAnalyticsClient.Grouping.HOUR].orEmpty().forEach { row ->
-                    Instant.parse(row.dimension).let { samples += it to if (kind == CloudflareKinds.VISITS) row.visits else row.pageviews }
-                }
-                fetchedAt = live.computedAt
+                liveHours(series.today())
             } else {
                 val live = live(todayRange, listOf(CloudflareAnalyticsClient.Grouping.TOTAL))
                 live.value[CloudflareAnalyticsClient.Grouping.TOTAL].orEmpty().forEach { samples += todayRange.from to if (kind == CloudflareKinds.VISITS) it.visits else it.pageviews }
                 fetchedAt = live.computedAt
             }
         }
-        // 지난 하루만 시간별로 달라고 하면 표에는 일별 값뿐이라 그날 한 점만 나온다
+        // 시간대가 정시 단위가 아니면 지난 하루를 시간별로 달라고 해도 표에는 일별 값뿐이라 그날 한 점만 나온다
         Composed(DashboardBuckets.series(range, interval, samples) { it.sum() }, fetchedAt)
     }
 
@@ -107,22 +146,24 @@ class CloudflareSource(
         }
 
     /** 하루치를 표에 옮길 값 — 적재기가 쓴다 (캐시를 거치지 않는다) */
-    fun day(day: LocalDate, zone: ZoneId): Map<CloudflareAnalyticsClient.Grouping, List<CloudflareRow>> {
+    fun day(day: LocalDate, zone: ZoneId, hourly: Boolean = false): Map<CloudflareAnalyticsClient.Grouping, List<CloudflareRow>> {
         val from = day.atStartOfDay(zone).toInstant()
         val to = day.plusDays(1).atStartOfDay(zone).toInstant()
-        return client.query(settings.current(), from, to, listOf(
+        val groupings = listOf(
             CloudflareAnalyticsClient.Grouping.TOTAL, CloudflareAnalyticsClient.Grouping.REFERRER, CloudflareAnalyticsClient.Grouping.PATH,
             CloudflareAnalyticsClient.Grouping.COUNTRY, CloudflareAnalyticsClient.Grouping.DEVICE,
-        ))
+        )
+        return client.query(settings.current(), from, to, if (hourly) groupings + CloudflareAnalyticsClient.Grouping.HOUR else groupings)
     }
 
     /** 외부 호출 결과(또는 실패)를 캐시한다 — 실패도 [FAILURE_TTL] 동안 담아 장애 중에 폴링마다 Cloudflare 를 다시 부르지 않는다 */
-    private fun live(range: DashboardRange, groupings: List<CloudflareAnalyticsClient.Grouping>): Cached<Map<CloudflareAnalyticsClient.Grouping, List<CloudflareRow>>> {
+    private fun live(range: DashboardRange, groupings: List<CloudflareAnalyticsClient.Grouping>, ttl: java.time.Duration? = null): Cached<Map<CloudflareAnalyticsClient.Grouping, List<CloudflareRow>>> {
         val properties = settings.current()
+        val okTtl = ttl ?: properties.liveCache
         val cached = cache.get<Outcome>(
             "cf|${properties.siteTag}|${range.from}|${range.to}|${groupings.joinToString { it.alias }}",
             ttl = properties.liveCache,
-            ttlOf = { if (it.failed) FAILURE_TTL else properties.liveCache },
+            ttlOf = { if (it.failed) FAILURE_TTL else okTtl },
         ) {
             try {
                 Outcome(client.query(properties, range.from, range.to, groupings))
@@ -179,5 +220,11 @@ class CloudflareSource(
 
     private companion object {
         val FAILURE_TTL: java.time.Duration = java.time.Duration.ofSeconds(60)
+
+        /** 시간 줄이 없는 지난 날을 직접 읽어 메우는 되돌아보기 — 요청 스레드에서 날마다 한 번씩 부르므로 최근 7일만(Cloudflare 는 한 달 전까지 답한다) */
+        const val LIVE_LOOKBACK_DAYS = 7L
+
+        /** 직접 읽은 지난 날(오늘 아님)의 캐시 수명 — 그날 숫자는 더 바뀌지 않는다. 실패는 [FAILURE_TTL] 그대로 */
+        val PAST_DAY_TTL: java.time.Duration = java.time.Duration.ofHours(1)
     }
 }

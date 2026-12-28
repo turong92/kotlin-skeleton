@@ -17,7 +17,9 @@ class CloudflareMetric(
     private val cloudflare: CloudflareSource,
 ) : DashboardMetric {
     override val unit = DashboardUnit.COUNT
+    override val additive = true // 방문 · 페이지뷰 모두 날마다 더한 값이 기간 값
     override val source = CloudflareKinds.SOURCE
+    override val hourly get() = cloudflare.hourly() // 시간대가 정시 단위일 때만 — 30 · 45분 차이면 UTC 한 시를 나눌 수 없다
 
     override fun value(range: DashboardRange): DashboardResult<List<DashboardAmount>> {
         val totals = cloudflare.totals(range)

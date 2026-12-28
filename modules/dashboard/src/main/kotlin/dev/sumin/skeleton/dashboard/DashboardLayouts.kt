@@ -54,8 +54,8 @@ class DashboardLayouts(
     fun cardKeys(): Set<String> = FIXED_CARDS + COMMON_GROUPS.map { "rankings.$it" } + rankingGroups().map { "rankings.$it" }
 
     companion object {
-        /** 늘 있는 카드: 타일 · 큰 그래프 · 퍼널 · 앱 통계 · 새/재방문 작은 카드(`ga.returning` 이 붙었을 때만 그려진다) */
-        val FIXED_CARDS = setOf("tiles", "chart", "funnel", "app", "returning", "waterfall", "flow")
+        /** 늘 있는 카드: 타일 · 큰 그래프 · 퍼널 · 앱 통계 · 새/재방문 작은 카드(`ga.returning` 이 붙었을 때만 그려진다) · 요일 × 시간 히트맵(시간별 타일이 있을 때만 그려진다) */
+        val FIXED_CARDS = setOf("tiles", "chart", "funnel", "app", "returning", "waterfall", "flow", "heatmap")
         private val COMMON_GROUPS = listOf("traffic", "pages", "geo")
         const val MAX_JSON = 4000
         private const val MAX_KEYS = 100

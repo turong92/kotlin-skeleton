@@ -31,6 +31,9 @@ class DailySeries(private val store: () -> DashboardDailyStore?, private val zon
         return Split(past, past?.let { pastTo }, todayRange)
     }
 
+    /** 대시보드 시간대의 오늘 날짜 */
+    fun today(): LocalDate = now().atZone(zoneSource()).toLocalDate()
+
     /** 지난 날이 없으면 빈 목록(`OK`), 있는데 저장소가 없으면 `NO_HISTORY`. 신선도는 `DAILY`(마지막 적재 시각) */
     fun past(source: String, kind: String, split: Split): DashboardResult<List<DashboardDailyRow>> {
         val from = split.pastFrom ?: return DashboardResult(DashboardResult.Status.OK, emptyList())

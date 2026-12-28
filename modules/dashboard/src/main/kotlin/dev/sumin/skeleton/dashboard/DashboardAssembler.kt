@@ -6,6 +6,7 @@ import dev.sumin.skeleton.common.dashboard.DashboardCohortSegments
 import dev.sumin.skeleton.common.dashboard.DashboardFreshness
 import dev.sumin.skeleton.common.dashboard.DashboardFunnel
 import dev.sumin.skeleton.common.dashboard.DashboardFunnelStep
+import dev.sumin.skeleton.common.dashboard.DashboardInterval
 import dev.sumin.skeleton.common.dashboard.DashboardMetric
 import dev.sumin.skeleton.common.dashboard.DashboardRange
 import dev.sumin.skeleton.common.dashboard.DashboardRanking
@@ -18,6 +19,7 @@ import dev.sumin.skeleton.dashboard.web.DashboardFreshnessResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelReferenceResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelStepResponse
+import dev.sumin.skeleton.dashboard.web.DashboardHeatmapResponse
 import dev.sumin.skeleton.dashboard.web.DashboardMetricResponse
 import dev.sumin.skeleton.dashboard.web.DashboardOverviewResponse
 import dev.sumin.skeleton.dashboard.web.DashboardPointResponse
@@ -27,6 +29,7 @@ import dev.sumin.skeleton.dashboard.web.DashboardRankingResponse
 import dev.sumin.skeleton.dashboard.web.DashboardWaterfallCurrencyResponse
 import dev.sumin.skeleton.dashboard.web.DashboardWaterfallResponse
 import java.time.Duration
+import java.time.Instant
 import org.slf4j.LoggerFactory
 
 /**
@@ -43,10 +46,15 @@ class DashboardAssembler(
     private val maxCohort: Int = 50_000,
     private val segments: () -> DashboardCohortSegments? = { null },
     private val waterfall: () -> DashboardWaterfall? = { null },
+    private val targets: () -> Map<String, DashboardTarget> = { emptyMap() },
+    private val targetsAvailable: () -> Boolean = { false },
+    private val now: () -> Instant = Instant::now,
 ) {
     fun overview(period: DashboardPeriod, compare: Boolean): DashboardOverviewResponse {
         val tiles = metrics().sortedWith(compareBy({ it.order }, { it.key }))
-        val responses = tiles.map { metric(it, period, compare) }
+        val saved = targets()
+        val canSet = targetsAvailable()
+        val responses = tiles.map { metric(it, period, compare, saved[it.key], canSet) }
         val cohort = cohortResult(period.range)
         return DashboardOverviewResponse(
             range = DashboardRangeResponse(period.fromDate.toString(), period.toDate.toString(), period.zone.id, period.interval),
@@ -59,6 +67,22 @@ class DashboardAssembler(
         )
     }
 
+    /**
+     * 요일 × 시간 히트맵 — 범위를 지금에서 잘라 `series(range, HOUR)` 를 한 번 읽고 대시보드 시간대의 (요일, 시) 칸에 접는다.
+     * 모르는 키 · 시간별이 아닌 타일은 `DASHBOARD.HEATMAP_NOT_FOUND`. 캐시 키는 자르기 전 범위라 같은 기간은 캐시 주기당 한 번 읽는다
+     */
+    fun heatmap(key: String, period: DashboardPeriod): DashboardHeatmapResponse {
+        val m = metrics().firstOrNull { it.key == key && it.hourly }
+            ?: throw DashboardException(DashboardErrorCode.HEATMAP_NOT_FOUND, "Unknown hourly metric: $key")
+        val cached = cache.get("h|${m.key}|${period.range.from}|${period.range.to}", cacheable = ::cacheable) {
+            val range = DashboardHeatmap.cut(period.range, now())
+            if (range == null) DashboardResult(DashboardResult.Status.OK, emptyList()) else safe(m.key) { m.series(range, DashboardInterval.HOUR) }
+        }
+        val result = cached.value
+        val grid = if (result.status == DashboardResult.Status.OK) DashboardHeatmap.fold(result.data.orEmpty(), period.zone) else DashboardHeatmap.EMPTY
+        return DashboardHeatmapResponse(m.key, period.zone.id, result.status, freshness(cached), grid.totals, grid.hours)
+    }
+
     /** 「전체 보기」 — 없는 키는 `DASHBOARD.RANKING_NOT_FOUND` */
     fun ranking(key: String, period: DashboardPeriod, limit: Int): DashboardRankingResponse {
         val ranking = rankings().firstOrNull { it.key == key }
@@ -66,17 +90,19 @@ class DashboardAssembler(
         return ranking(ranking, period.range, limit)
     }
 
-    private fun metric(m: DashboardMetric, period: DashboardPeriod, compare: Boolean): DashboardMetricResponse {
+    private fun metric(m: DashboardMetric, period: DashboardPeriod, compare: Boolean, target: DashboardTarget?, canSet: Boolean): DashboardMetricResponse {
         val current = value(m, period.range)
         val withPrevious = compare && m.comparable
         var previous = if (withPrevious) value(m, period.previous).value else null
         var amounts = amounts(m, current.value)
         var previousAmounts = previous?.takeIf { it.status == DashboardResult.Status.OK }?.let { amounts(m, it) }
         if (m.unit == DashboardUnit.MONEY && current.value.status == DashboardResult.Status.OK) {
-            // 돈이 없는 기간은 빈 목록이 아니라 0 한 줄 — 통화는 이번 기간의 첫 통화(이번엔 없고 직전만 비었을 때), 없으면 설정 통화, 그것도 없으면 직전 기간의 통화 (둘 다 없으면 통화를 모른다: 빈 목록)
+            // 돈이 없는 기간은 빈 목록이 아니라 0 한 줄 — 통화는 이번 기간의 첫 통화(이번엔 없고 직전만 비었을 때), 없으면 설정 통화(직전 기간과 같은 통화라 증감이 비교된다),
+            // 없으면 저장된 목표 통화(설정 통화가 비어도 0 과 진도를 낸다), 그것도 없으면 직전 기간의 통화 (모두 없으면 통화를 모른다: 빈 목록)
             if (amounts.isEmpty() || previousAmounts?.isEmpty() == true) {
                 val zero = amounts.firstOrNull()?.currency
                     ?: currency().ifBlank { null }
+                    ?: target?.takeIf { m.additive }?.currency
                     ?: previousAmounts?.firstOrNull()?.currency
                     ?: value(m, period.previous).value.takeIf { it.status == DashboardResult.Status.OK }?.let { amounts(m, it) }?.firstOrNull()?.currency
                 if (zero != null) {
@@ -99,6 +125,11 @@ class DashboardAssembler(
             series = points(m, period.range, period, seriesCurrency),
             previousSeries = if (withPrevious && previousAmounts != null) points(m, period.previous, period, seriesCurrency) else null,
             link = m.link,
+            // 돈 타일은 첫 통화가 목표 통화와 같을 때만(통화를 모르면 없음). 기여가 additive 를 내렸으면 남은 목표도 싣지 않는다
+            target = target?.takeIf { m.additive }?.let { DashboardTargets.periodTarget(it, period, seriesCurrency) },
+            // 저장소(dashboard-jdbc)가 없으면 넣어도 404 라 단추를 내지 않는다
+            canSetTarget = m.additive && canSet,
+            hourly = m.hourly,
         )
     }
 

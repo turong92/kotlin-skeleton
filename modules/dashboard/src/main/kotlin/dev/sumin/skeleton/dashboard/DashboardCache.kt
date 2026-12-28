@@ -52,6 +52,11 @@ class DashboardCache(
         }
     }
 
+    /** 지금 프로젝트의 [key] 칸을 버린다 — 다음 [get] 이 새로 계산한다 */
+    fun evict(key: String) {
+        slots.remove(ProjectContext.scopedKey(key))
+    }
+
     /** 범위를 바꿔 가며 부르면 키가 늘어난다 — 많아지면 만료된 칸을 치운다 */
     private fun sweep() {
         val nowNanos = nanoTime()

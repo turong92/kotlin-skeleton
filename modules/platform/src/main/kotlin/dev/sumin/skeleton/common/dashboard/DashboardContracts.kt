@@ -43,6 +43,18 @@ interface DashboardMetric {
     /** false 면 직전 기간을 계산하지 않는다 (예: 활성 이용자 — 지난 기간 값이 덮어쓰여 적게 나온다) */
     val comparable: Boolean get() = true
 
+    /**
+     * 칸 값의 합이 기간 값인가(방문 · 건수 · 매출처럼 더해지는 숫자). true 면 「하루 목표 × 기간 일수」 목표를 둘 수 있다.
+     * 서로 다른 사람 수(활성 이용자 …)는 날마다 더하면 겹쳐 세므로 false
+     */
+    val additive: Boolean get() = false
+
+    /**
+     * 지난 날도 시간 칸이 진짜 시각인가(가입 · 결제 건수 · 쿠폰 사용처럼 사건 시각이 찍힌 숫자). true 면 요일 × 시간 히트맵에 나온다 — `series(range, HOUR)` 를 그 범위 전체로 부른다.
+     * 하루 단위로만 남는 숫자(활성 이용자 …)는 false. 돈 타일은 켤 수 없다(환불이 음수 칸을 만든다 — 켜면 기동이 실패한다)
+     */
+    val hourly: Boolean get() = false
+
     fun value(range: DashboardRange): DashboardResult<List<DashboardAmount>>
 
     /**

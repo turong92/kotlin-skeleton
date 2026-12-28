@@ -40,7 +40,7 @@ class DashboardFlowTest {
     }
 
     private fun flow(funnel: DashboardFunnel?, segments: DashboardCohortSegments?, maxCohort: Int = 50_000): DashboardFlowResponse? =
-        DashboardAssembler({ emptyList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, maxCohort, { segments }) { null }
+        DashboardAssembler({ emptyList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, maxCohort, { segments })
             .overview(period, compare = false).flow
 
     private fun DashboardFlowResponse.link(from: String, to: String) = links.firstOrNull { it.from == from && it.to == to }?.value
@@ -63,7 +63,7 @@ class DashboardFlowTest {
     @Test
     fun `a step without account ids is left out of the flow but stays in the funnel`() {
         val funnel = DashboardFunnel(cohort("a", "b"), listOf(step("app", 10, null), step("paid", 30, setOf("b"))))
-        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { segments(emptyMap()) }) { null }
+        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { segments(emptyMap()) })
             .overview(period, compare = false)
 
         assertEquals(listOf("reached:account.signed-up", "reached:paid"), response.flow!!.nodes.filter { it.column == "reached" }.map { it.id })
@@ -105,7 +105,7 @@ class DashboardFlowTest {
             override val label = "X"
             override fun segmentOf(cohort: List<DashboardCohortMember>): Map<String, String> = error("db down")
         }
-        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { DashboardFunnel(cohort("a"), emptyList()) }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { broken }) { null }
+        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { DashboardFunnel(cohort("a"), emptyList()) }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { broken })
             .overview(period, compare = false)
 
         assertEquals("ERROR", response.flow!!.status)
@@ -122,7 +122,7 @@ class DashboardFlowTest {
             override fun reached(cohort: List<DashboardCohortMember>): Long = error("the count comes from reachedAccounts")
             override fun reachedAccounts(cohort: List<DashboardCohortMember>) = if (reads++ == 0) setOf("a", "b") else setOf("a", "b", "c")
         }
-        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { DashboardFunnel(cohort("a", "b", "c"), listOf(drifting)) }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { segments(emptyMap()) }) { null }
+        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { DashboardFunnel(cohort("a", "b", "c"), listOf(drifting)) }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { segments(emptyMap()) })
             .overview(period, compare = false)
 
         assertEquals(1, reads)
@@ -140,7 +140,7 @@ class DashboardFlowTest {
             override fun reachedAccounts(cohort: List<DashboardCohortMember>): Set<String> = error("db down")
         }
         val funnel = DashboardFunnel(cohort("a", "b"), listOf(step("active", 20, setOf("a", "b")), failing))
-        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { segments(emptyMap()) }) { null }
+        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { segments(emptyMap()) })
             .overview(period, compare = false)
 
         assertEquals("OK", response.funnel!!.status)
@@ -158,7 +158,7 @@ class DashboardFlowTest {
             override val label = "X"
             override fun segmentOf(cohort: List<DashboardCohortMember>): Map<String, String> = if (calls++ == 0) error("db down") else emptyMap()
         }
-        val assembler = DashboardAssembler({ emptyList() }, { emptyList() }, { DashboardFunnel(cohort("a"), emptyList()) }, DashboardCache(Duration.ofMinutes(5), nanoTime = { nanos }), { "" }, Duration.ofMinutes(5), 50_000, { flaky }) { null }
+        val assembler = DashboardAssembler({ emptyList() }, { emptyList() }, { DashboardFunnel(cohort("a"), emptyList()) }, DashboardCache(Duration.ofMinutes(5), nanoTime = { nanos }), { "" }, Duration.ofMinutes(5), 50_000, { flaky })
 
         assertEquals("ERROR", assembler.overview(period, compare = false).flow!!.status)
         assertEquals("ERROR", assembler.overview(period, compare = false).flow!!.status, "an error is cached briefly - no recount on every refresh")
