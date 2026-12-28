@@ -80,7 +80,8 @@ class RefundSettlementTimingTest {
         kit.gateway.consoleCancel("pay_1", 500)
         absorbWithoutSettling(kit, line.orderId) // 정산 조회와 락 사이에 다른 취소가 장부에 들어왔다
         assertEquals(500, kit.order(line.orderId).refundedAmount)
-        assertNull(kit.order(line.orderId).reviewReason)
+        // 콘솔 취소는 운영자가 본 장부에 없던 돈이라 그 자체로 한 번 표시된다 — 아래 정산이 거짓 표시를 더하지 않는지 본다
+        assertEquals(1, kit.review.flagged.count { it.second == PaymentReviewReason.REFUND_MISMATCH })
 
         val result = kit.store.inTransaction { tx ->
             RefundSettlement(kit.convergence, kit.writer, kit.tasks).settle(
@@ -90,7 +91,7 @@ class RefundSettlementTimingTest {
         }
 
         assertEquals(RefundSettlement.Result.STALE_SNAPSHOT, result)
-        assertNull(kit.order(line.orderId).reviewReason, "no false mismatch")
+        assertEquals(1, kit.review.flagged.count { it.second == PaymentReviewReason.REFUND_MISMATCH }, "no false mismatch")
         assertEquals(PaymentRefundStatus.PENDING, kit.store.findRefund(line.id)!!.status)
     }
 

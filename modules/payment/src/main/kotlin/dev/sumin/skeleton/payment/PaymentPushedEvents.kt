@@ -295,7 +295,7 @@ class PaymentPushedEvents(
                     return REFUND_MISMATCH
                 }
                 if (line != null) refundLines.succeed(tx, order, line, number, event.occurredAt, PaymentActor.PROVIDER, null)
-                else refundLines.addFromProvider(tx, order, ProviderRefund(number, event.amount, event.occurredAt))
+                else refundLines.addFromProvider(tx, order, ProviderRefund(number, event.amount, event.occurredAt), flags, context)
             }
             PushedRefundStatus.REJECTED ->
                 if (line != null && line.status == PaymentRefundStatus.PENDING) {
@@ -326,7 +326,7 @@ class PaymentPushedEvents(
                     flags.flag(tx, order, PaymentReviewReason.REFUND_MISMATCH, context)
                     return REFUND_MISMATCH
                 }
-                val landed = refundLines.addFromProvider(tx, order, ProviderRefund(number, event.amount, event.occurredAt, chargeback = true, warning = event.warning))
+                val landed = refundLines.addFromProvider(tx, order, ProviderRefund(number, event.amount, event.occurredAt, chargeback = true, warning = event.warning), flags, context)
                 // 경고와 금액이 다른 차지백 - 같은 이의로 볼 수 없으니 사람이 본다
                 if (chargebackLines.any { it.status == PaymentRefundStatus.SUCCEEDED && !it.amount.sameAs(event.amount) && (it.failureCode == RefundLines.CHARGEBACK_WARNING) != event.warning }) {
                     flags.flag(tx, landed, PaymentReviewReason.REFUND_MISMATCH, context)

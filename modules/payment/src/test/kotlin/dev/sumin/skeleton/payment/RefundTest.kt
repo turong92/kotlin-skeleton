@@ -140,6 +140,10 @@ class RefundTest {
         val line = kit.refunds.request("acc_1", order.id, "DUPLICATE", 3000, key("1")).refund
         kit.gateway.consoleCancel("pay_1", 1000) // 관리 화면에서 일부를 먼저 취소했다
 
+        // 운영자가 본 장부에는 그 취소가 없었다 — 먼저 맞추게 하고, 맞춘 뒤에 금액을 판정한다
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.approve(op, line.id) }
+        kit.advance(java.time.Duration.ofMinutes(1))
+        kit.refunds.sync(op, order.id)
         assertFailsWith<PaymentRefundAmountExceededException> { kit.refunds.approve(op, line.id) }
 
         assertEquals(PaymentRefundStatus.REQUESTED, kit.store.findRefund(line.id)!!.status)
@@ -262,6 +266,10 @@ class RefundTest {
         val order = kit.paid()
         kit.gateway.consoleCancel("pay_1", 2500)
 
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, order.id, "OPERATOR", 500, key("0")) } // 장부에 넣고, 먼저 맞추게 한다
+        assertEquals(2500, kit.order(order.id).refundedAmount)
+        kit.advance(java.time.Duration.ofMinutes(1))
+        kit.refunds.sync(op, order.id)
         assertFailsWith<PaymentRefundAmountExceededException> { kit.refunds.refund(op, order.id, "OPERATOR", 1000, key("1")) }
         val outcome = kit.refunds.refund(op, order.id, "OPERATOR", 500, key("2"))
 

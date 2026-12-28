@@ -120,6 +120,7 @@ class RefundLateResultTest {
 
         assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(order.id).reviewReason, "the numbers agree, but a person has not looked at the late result")
 
+        kit.advance(java.time.Duration.ofMinutes(1)) // 표시된 뒤에 누른 맞추기만 표시를 지운다
         kit.refunds.sync(op, order.id)
 
         assertNull(kit.order(order.id).reviewReason)

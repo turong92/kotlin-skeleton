@@ -71,7 +71,7 @@ class LedgerRefundConvergence(
                     unnumberedClosed -= late
                     lines.revive(tx, current, late, flags, context, cancel.providerRefundId)
                 }
-                else -> lines.addFromProvider(tx, current, cancel)
+                else -> lines.addFromProvider(tx, current, cancel, flags, context)
             }
             known += cancel.providerRefundId
         }

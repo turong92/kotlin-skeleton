@@ -175,7 +175,9 @@ class RefundReconcileTest {
 
         assertEquals(PaymentRefundStatus.FAILED, kit.store.findRefund(line.id)!!.status)
         assertEquals(700, kit.order(line.orderId).refundedAmount)
-        assertNull(kit.order(line.orderId).reviewReason)
+        // 줄은 맞는 숫자로 닫혔다 — 남는 표시는 장부가 몰랐던 콘솔 취소의 「못 본 환불」 표시뿐이다
+        val console = kit.store.listRefunds(line.orderId).single { it.origin == PaymentRefundOrigin.PROVIDER }
+        assertEquals(RefundSettlement.LANDED_UNSEEN, console.failureCode)
     }
 
     @Test

@@ -67,18 +67,23 @@ internal class RefundLines(private val writer: PaymentLedgerWriter, private val 
     /**
      * 장부가 모르는 결제사 취소를 `origin=PROVIDER` 줄 하나로 넣는다. 같은 취소는 두 번 들어가지 못한다(`(order_id, provider_refund_id)` 유니크).
      * 차지백이면([ProviderRefund.chargeback]) 사유 `CHARGEBACK` - 경고에서 온 줄은 `failure_code=CHARGEBACK_WARNING` 으로 가른다(같은 이의의 차지백이 와도 두 번 세지 않는다).
+     * 차지백이 아닌 줄(콘솔 환불 · 짝짓기 창 밖의 늦은 취소)에는 [RefundSettlement.LANDED_UNSEEN] 을 달고 주문에 `REFUND_MISMATCH` 를 찍는다(칸을 다른 이유가 쥐고 있어도 경보) — 사람이 누른 맞추기(`SYNC`)가 넣은 줄은 그 사람이 보고 있으니 달지 않는다.
+     * 운영자가 본 장부에는 그 돈이 없었으니, 그 장부를 보고 내린 결정(옛 화면의 같은 환불)이 돈을 또 보내지 않게 사람이 누른 맞추기가 표시를 지울 때까지 새 환불을 막는다([revive] 와 같은 규칙).
      */
-    fun addFromProvider(tx: PaymentLedgerTx, order: PaymentOrder, cancel: ProviderRefund): PaymentOrder {
+    fun addFromProvider(tx: PaymentLedgerTx, order: PaymentOrder, cancel: ProviderRefund, flags: PaymentReviewFlags, context: ConvergeContext): PaymentOrder {
         val now = writer.now()
+        val unseen = !cancel.chargeback && context.source != ConvergeSource.SYNC
+        val mark = if (unseen) RefundSettlement.LANDED_UNSEEN else CHARGEBACK_WARNING.takeIf { cancel.chargeback && cancel.warning }
         val line = PaymentRefund(
             id = newRefundId(), orderId = order.id, status = PaymentRefundStatus.SUCCEEDED, origin = PaymentRefundOrigin.PROVIDER, amount = cancel.amount,
             reasonCode = (if (cancel.chargeback) PaymentRefundReason.CHARGEBACK else PaymentRefundReason.PROVIDER_CONSOLE).name, openKey = null, dedupeKey = null,
             providerRefundId = cancel.providerRefundId, expectedRemaining = null, requestedBy = null, decidedBy = null,
-            failureCode = CHARGEBACK_WARNING.takeIf { cancel.chargeback && cancel.warning }, requestedAt = cancel.at, sentAt = null, completedAt = cancel.at, appliedAt = null, createdAt = now, updatedAt = now,
+            failureCode = mark, requestedAt = cancel.at, sentAt = null, completedAt = cancel.at, appliedAt = null, createdAt = now, updatedAt = now,
         )
         // 락 안에서 이미 아는 취소는 걸러 넣으므로 여기서 거절되면 버그다 — 던져서 되돌린다
         val stored = checkNotNull(writer.createRefund(tx, line, PaymentEventType.REFUND_SYNCED, PaymentActor.PROVIDER)) { "the provider cancel could not be recorded as a refund line" }
-        return landed(tx, order, stored, PaymentActor.PROVIDER, null)
+        val landed = landed(tx, order, stored, PaymentActor.PROVIDER, null)
+        return if (!unseen) landed else flags.flag(tx, landed, PaymentReviewReason.REFUND_MISMATCH, context, alertWhenHeld = true)
     }
 
     /**

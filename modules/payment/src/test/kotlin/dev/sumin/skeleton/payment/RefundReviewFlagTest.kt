@@ -75,6 +75,7 @@ class RefundReviewFlagTest {
         assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(order.id).reviewReason)
         assertEquals(State.DEAD, kit.tasks.all(PaymentTaskTypes.REFUND_RECONCILE).single().state, "the job gives up at once instead of spinning")
 
+        kit.advance(Duration.ofMinutes(1)) // 표시된 뒤에 누른 맞추기만 표시를 지운다
         kit.refunds.sync(op, order.id)
 
         assertEquals(PaymentRefundStatus.FAILED, kit.store.findRefund(line.id)!!.status, "sync closes our line - the 1000 never went out")

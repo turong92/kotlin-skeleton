@@ -25,7 +25,9 @@ class RefundConvergenceInputTest {
         val lines = kit.store.listRefunds(order.id)
         assertEquals(listOf("txn_a"), lines.map { it.providerRefundId })
         assertEquals(1000, result.order.refundedAmount)
-        assertNull(result.order.reviewReason, "what is left agrees with the one real cancel")
+        // 남은 금액은 진짜 취소 하나와 맞는다 — 남는 표시는 장부가 몰랐던 그 취소의 「못 본 환불」 표시뿐이다
+        assertEquals(RefundSettlement.LANDED_UNSEEN, lines.single().failureCode)
+        assertEquals(PaymentReviewReason.REFUND_MISMATCH, result.order.reviewReason)
     }
 
     @Test

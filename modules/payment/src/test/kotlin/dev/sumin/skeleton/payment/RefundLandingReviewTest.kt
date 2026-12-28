@@ -42,6 +42,27 @@ class RefundLandingReviewTest {
     }
 
     @Test
+    fun `a refund made in the provider console blocks the old screen's same refund until a sync`() {
+        val kit = PaymentLedgerKit()
+        val order = kit.paid()
+        kit.gateway.consoleCancel("pay_1", 1000) // 다른 운영자가 콘솔에서 같은 민원으로 환불했다 — 장부를 연 화면에는 없다
+        kit.advance(Duration.ofMinutes(1))
+
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, order.id, "OPERATOR", 1000, IdempotencyKey("k-1")) }
+        assertEquals(0, kit.gateway.refundCalls.size, "the old screen's decision is not sent on top of the console refund")
+        val added = kit.store.listRefunds(order.id).single { it.origin == PaymentRefundOrigin.PROVIDER }
+        assertEquals(RefundSettlement.LANDED_UNSEEN, added.failureCode)
+        assertEquals(1000, kit.order(order.id).refundedAmount)
+
+        kit.advance(Duration.ofMinutes(1))
+        kit.refunds.sync(op, order.id)
+        assertNull(kit.store.findRefund(added.id)!!.failureCode, "a sync pressed after the mark reviews it")
+        kit.gateway.scriptRefund(RefundScript.Approve)
+        kit.refunds.refund(op, order.id, "OPERATOR", 1000, IdempotencyKey("k-2"))
+        assertEquals(1, kit.gateway.refundCalls.size)
+    }
+
+    @Test
     fun `a twice-refunded line blocks the next refund and alerts even when another money reason holds the review column`() {
         val kit = PaymentLedgerKit()
         val order = kit.paid()
