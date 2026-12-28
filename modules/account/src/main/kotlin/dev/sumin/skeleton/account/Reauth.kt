@@ -33,8 +33,11 @@ fun interface SocialReauthVerifier {
     fun verify(accountId: String, proof: SocialReauth): Boolean
 }
 
-/** 다시 인증에 쓰는 증거 — 계정이 가진 것에 맞는 하나만 의미가 있다 (비밀번호 · 메일 코드 · 이메일 없는 계정의 소셜 코드) */
-data class ReauthInput(val currentPassword: String? = null, val confirmationCode: String? = null, val social: SocialReauth? = null) {
+/**
+ * 다시 인증에 쓰는 증거 — 계정이 가진 것에 맞는 하나만 의미가 있다 (비밀번호 · 메일 코드 · 이메일 없는 계정의 소셜 코드).
+ * [deletionTicket] 은 삭제만 본다([DeletionService.issueTicket] 이 소셜 증명을 먼저 확인하고 낸 1회용 표) — 다른 재인증은 무시한다.
+ */
+data class ReauthInput(val currentPassword: String? = null, val confirmationCode: String? = null, val social: SocialReauth? = null, val deletionTicket: String? = null) {
     override fun toString() = "ReauthInput(<redacted>)"
 }
 
@@ -70,10 +73,12 @@ class Reauth(private val core: AccountCore) {
     /**
      * 통과하면 [Proof] — 일을 마친 뒤 `commit()`. 코드는 틀리면 [CodeInvalidException](남은 시도), 없음 · 만료 · 소진 · 다른 세션이면 CODE_EXPIRED, 아예 안 보냈으면 REAUTH_REQUIRED.
      * [codePurpose]: 메일 코드의 용도 (삭제는 따로). [passwordFailure]: 비밀번호가 틀렸을 때의 에러.
+     * [socialInsteadOfCode]: 비밀번호 없이 주소가 있는 계정이 소셜 코드를 보내면 메일 코드 대신 그것으로 증명한다 — 삭제만 켠다(주소 · 수단을 바꾸는 일은 여전히 메일 코드).
      */
     fun check(
         account: Account, input: ReauthInput, sessionId: String?,
         codePurpose: String = ChallengePurposes.REAUTH, passwordFailure: AccountErrorCode = AccountErrorCode.CURRENT_PASSWORD_INVALID,
+        socialInsteadOfCode: Boolean = false,
     ): Proof {
         val email = account.email
         // 비밀번호 포트(`account-password`)가 없으면 비밀번호 줄은 없다 — 메일 코드 · 소셜 길로 간다
@@ -83,7 +88,7 @@ class Reauth(private val core: AccountCore) {
             if (input.currentPassword == null || !credentials!!.matches(input.currentPassword, hash)) throw AccountException(passwordFailure)
             return Proof.NONE
         }
-        if (email == null) return socialProof(account, input.social)
+        if (email == null || (socialInsteadOfCode && input.social != null)) return socialProof(account, input.social)
         val code = input.confirmationCode ?: throw AccountException(AccountErrorCode.REAUTH_REQUIRED)
         val row = when (val checked = core.challenges.checkOpen(codePurpose, account.id, code, sessionId)) {
             is CodeCheck.Ok -> checked.row

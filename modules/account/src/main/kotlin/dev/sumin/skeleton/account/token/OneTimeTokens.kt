@@ -15,6 +15,9 @@ object TokenPurposes {
 
     /** 탈퇴 대기 계정의 주인이 로그인에 성공했을 때만 나가는 취소 토큰 — `POST /account/delete/cancel` 말고는 아무 데도 쓸 수 없다 */
     const val DELETION_RESTORE = "deletion_restore"
+
+    /** 소셜 재인증을 먼저 확인해 둔 삭제 표 — 이 계정 + 이 세션에 묶이고 5분 안에 `POST /account/delete` 가 한 번만 쓴다 */
+    const val DELETION_TICKET = "deletion_ticket"
 }
 
 /** 저장소에 있는 토큰 한 줄. 원문이 아니라 SHA-256 [hash] 만 있다 */

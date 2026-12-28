@@ -24,7 +24,9 @@ class SecretsStayOutOfToStringTest {
     @Test
     fun `account request bodies hide passwords and tokens`() {
         assertHidden(ChangeEmailRequest("a@b.co", secret, secret, SocialReauthRequest("kakao", secret)))
-        assertHidden(DeleteAccountRequest(secret, secret, SocialReauthRequest("kakao", secret)))
+        assertHidden(DeleteAccountRequest(secret, secret, SocialReauthRequest("kakao", secret), secret))
+        assertHidden(DeletionReauthRequest(SocialReauthRequest("kakao", secret)))
+        assertHidden(DeletionTicketResponse(secret, java.time.Instant.EPOCH))
         assertHidden(ReauthRequest(secret, secret, SocialReauthRequest("kakao", secret)))
         assertHidden(SocialReauthRequest("kakao", secret))
         assertHidden(LoginIdAvailabilityRequest(secret))

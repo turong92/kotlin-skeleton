@@ -3,6 +3,7 @@ package dev.sumin.skeleton.account.web
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import java.time.Instant
@@ -101,8 +102,19 @@ data class DeleteAccountRequest(
     @field:Size(max = 128) val currentPassword: String? = null,
     @field:Pattern(regexp = "^[0-9]{6}$") val confirmationCode: String? = null,
     @field:Valid val socialReauth: SocialReauthRequest? = null,
+    /** `POST /account/delete/reauth` 가 먼저 확인해 준 1회용 표 — 있으면 다른 증명보다 먼저 본다 */
+    @field:Size(max = 128) val deletionTicket: String? = null,
 ) {
     override fun toString() = "DeleteAccountRequest(<credentials redacted>)"
+}
+
+/** 삭제 앞의 소셜 재인증을 지우기 **전에** 확인만 하는 요청 */
+data class DeletionReauthRequest(@field:NotNull @field:Valid val socialReauth: SocialReauthRequest?) {
+    override fun toString() = "DeletionReauthRequest(<credentials redacted>)"
+}
+
+data class DeletionTicketResponse(val deletionTicket: String, val expiresAt: Instant) {
+    override fun toString() = "DeletionTicketResponse(<ticket redacted>)"
 }
 
 /** 이메일 없는 계정 버리기 — 방금 로그인한 세션이면 본문이 비어도 된다. 옛 세션이면 `socialReauth`(지금 새로 받은 제공자 인가 코드) */

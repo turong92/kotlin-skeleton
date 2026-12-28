@@ -19,7 +19,7 @@
 | `GET /api/v1/account/me/avatar` | 내 프로필 사진을 볼 짧은 서명 주소 `{ url, expiresInSeconds }` - 사진이 없거나 서명 읽기가 꺼졌으면(공개 영역이 꺼지면 함께 꺼진다) 404 | 로그인 |
 | `GET /api/v1/account/identities` · `DELETE …/{id}` · `POST …/social/{provider}` | 수단 목록 · 해제(다시 인증, 마지막은 409) · 소셜 연결(`auth-social` 이 있을 때) | 로그인 |
 | `POST /api/v1/account/reauth/confirmation` | 비밀번호 없는 계정의 다시 인증 코드(6자리, 이 세션에서만) | 로그인 |
-| `POST /api/v1/account/delete/confirmation` · `POST /api/v1/account/delete` | 삭제 확인 코드(비밀번호 없는 계정) · 삭제 예약(202, 다시 인증). 정지된 계정은 403 | 로그인 |
+| `POST /api/v1/account/delete/confirmation` · `POST /api/v1/account/delete/reauth` · `POST /api/v1/account/delete` | 삭제 확인 코드(비밀번호 없는 계정) · 소셜 재인증으로 받는 5분짜리 1회용 삭제 표(비밀번호 없는 계정, 주소가 있어도) · 삭제 예약(202, 다시 인증 또는 표 — 표 쓰기 · 상태 변경 · 세션 닫기는 한 트랜잭션). 정지된 계정은 403 | 로그인 |
 | `POST /api/v1/account/delete/cancel` | 탈퇴 대기 중 로그인 성공 뒤 받은 취소 토큰으로 탈퇴 취소 → 로그인 응답 (`deletion.self-restore=true` 일 때) | 공개 |
 | `/api/v1/admin/accounts` … | 목록(켠 앱은 `loginId` 칸 + `?loginId=` 정확히 일치 검색 · 지워진 계정은 `status=ERASED` 로만) · 정지 · 복구 · 역할 부여/회수 · 정지 계정 즉시 지우기(`/{id}/erase`) · 재가입 차단 목록 · 해제(`/blocks`) (`skeleton.account.admin.enabled=true`) | 권한 `account.read`(목록 · 상세 · 차단 목록) · `account.manage`(정지 · 해제 · 복구 · 지우기 · 차단 해제) · `account.roles`(역할 부여 · 회수) |
 | `POST /api/v1/admin/accounts` | 운영자가 이메일 · 비밀번호 계정을 만든다(이메일은 확인된 것으로 치고 메일을 보내지 않는다, 역할은 `default-roles`, 이미 있거나 차단된 주소는 409, 규칙에 어긋난 비밀번호는 400 + 위반 목록, 이벤트 `ACCOUNT_CREATED_BY_ADMIN`). **`PasswordCredentials` + `PasswordRules` 두 포트가 다 있을 때만 이 핸들러가 등록된다**(`account-password` 가 둘 다 낸다) — 없으면 같은 경로의 `GET` 만 있어 `POST` 는 405 (`skeleton.account.admin.enabled=true`) | 권한 `account.create` |

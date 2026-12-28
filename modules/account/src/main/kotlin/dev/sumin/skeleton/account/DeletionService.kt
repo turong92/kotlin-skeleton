@@ -9,15 +9,19 @@ import dev.sumin.skeleton.account.events.AccountEventType
 import dev.sumin.skeleton.account.mail.AccountMail
 import dev.sumin.skeleton.account.mail.MailKind
 import dev.sumin.skeleton.account.token.TokenPurposes
+import java.time.Duration
 import java.time.Instant
 import org.slf4j.LoggerFactory
 
 /**
- * 계정 삭제 요청 — **다시 인증**해야 한다(비밀번호가 있으면 비밀번호, 없으면 메일로 받은 6자리 코드 · 주소가 없으면 소셜 인가 코드).
+ * 계정 삭제 요청 — **다시 인증**해야 한다(비밀번호가 있으면 비밀번호, 없으면 메일로 받은 6자리 코드 또는 연결된 제공자의 새 소셜 코드 · 주소가 없으면 소셜 코드,
+ * 또는 그 소셜 증명을 먼저 확인해 받은 1회용 삭제 표 [issueTicket]).
  * 요청하면 곧바로 로그인이 막히고(DELETED, 세션 닫힘) 데이터는 `deletion.grace` 뒤에야 지워진다 ([AccountPurgeService]).
  * 그 사이 관리자는 복구할 수 있다.
  */
 class DeletionService(private val core: AccountCore) {
+    private companion object { val TICKET_TTL: Duration = Duration.ofMinutes(5) }
+
     /** 비밀번호가 없는 계정이 쓸 6자리 확인 코드를 메일로 보낸다 — 요청한 세션에서만 쓸 수 있다 (주소가 없으면 조용히, [CodeWindow] 는 같은 계산) */
     fun requestConfirmation(accountId: String, sessionId: String?): CodeWindow {
         val account = core.accounts.findById(accountId) ?: throw AccountException(AccountErrorCode.NOT_FOUND)
@@ -35,29 +39,62 @@ class DeletionService(private val core: AccountCore) {
         return window
     }
 
-    /** 삭제를 예약하고 지워질 시각을 돌려준다. 이미 삭제 중이면 같은 시각(유예를 늘리지 않는다) */
+    /**
+     * 소셜 재인증만 **먼저** 확인하고 삭제 표를 낸다 — 아무것도 지우지 않는다. 앱은 확인이 통과한 **뒤에** 자기 쪽 정리를 하고 표로 [delete] 를 부른다
+     * (자기 데이터를 먼저 지웠는데 재인증이 실패해 반쪽 상태가 되지 않게). 정지 · 막는 이유 · 마지막 관리자는 여기서 미리 거절하고, 그때는 소셜 코드를 쓰지 않는다.
+     * 표는 계정 + 세션에 묶이고 [TICKET_TTL] 뒤 죽으며 성공한 [delete] 에서만 쓰인다. 다시 받으면 앞의 표는 닫힌다.
+     */
+    fun issueTicket(accountId: String, social: SocialReauth, sessionId: String?): DeletionTicket {
+        val account = core.accounts.findById(accountId) ?: throw AccountException(AccountErrorCode.NOT_FOUND)
+        if (account.status == AccountStatus.DELETED) throw AccountException(AccountErrorCode.NOT_FOUND)
+        if (account.status == AccountStatus.SUSPENDED) throw AccountException(AccountErrorCode.SUSPENDED_CANNOT_DELETE)
+        requireNoBlockers(accountId)
+        if (account.status == AccountStatus.ACTIVE && core.superRole in account.roles && core.accounts.countActiveWithRole(core.superRole) <= 1) throw AccountException(AccountErrorCode.LAST_ADMIN)
+        requireReauthAllowance(accountId)
+        Reauth(core).check(account, ReauthInput(social = social), sessionId, ChallengePurposes.DELETE_CONFIRM, AccountErrorCode.REAUTH_FAILED, socialInsteadOfCode = true).commit()
+        val raw = core.tokens.issue(TokenPurposes.DELETION_TICKET, accountId, accountId, TICKET_TTL, payload = sessionId.orEmpty())
+        return DeletionTicket(raw, core.time.now().plus(TICKET_TTL))
+    }
+
+    /** 삭제를 예약하고 지워질 시각을 돌려준다. 이미 삭제 중이면 같은 시각(유예를 늘리지 않는다). [ReauthInput.deletionTicket] 이 있으면 다른 증명보다 먼저 본다 */
     fun delete(accountId: String, input: ReauthInput, sessionId: String?): Instant {
         val account = core.accounts.findById(accountId) ?: throw AccountException(AccountErrorCode.NOT_FOUND)
         if (account.status == AccountStatus.DELETED) return account.purgeAfter ?: core.time.now()
         if (account.status == AccountStatus.SUSPENDED) throw AccountException(AccountErrorCode.SUSPENDED_CANNOT_DELETE)   // 정지는 박제 — 탈퇴로 빠져나가지 못한다
         requireNoBlockers(accountId)   // 다시 인증을 시키기 전에 — 어차피 막힐 일에 비밀번호를 치게 하지 않는다
-        val login = core.props.login
-        val allowance = core.limits.acquire("reauth:account", account.id, login.perAccount, login.window)
-        if (!allowance.allowed) throw RateLimitedException(allowance.retryAfterSeconds)
-        val proof = Reauth(core).check(account, input, sessionId, ChallengePurposes.DELETE_CONFIRM, AccountErrorCode.REAUTH_FAILED)
+        requireReauthAllowance(accountId)
+        val proof = input.deletionTicket?.let { ticketProof(accountId, it, sessionId) }
+            ?: Reauth(core).check(account, input, sessionId, ChallengePurposes.DELETE_CONFIRM, AccountErrorCode.REAUTH_FAILED, socialInsteadOfCode = true)
 
         val now = core.time.now()
         val purgeAfter = now.plus(core.props.deletion.grace)
-        when (core.accounts.updateUnlessLast(accountId, AccountPatch(status = AccountStatus.DELETED, deletedAt = now, purgeAfter = purgeAfter), now, core.superRole)) {
-            GuardedResult.LAST -> throw AccountException(AccountErrorCode.LAST_ADMIN)
-            GuardedResult.NOT_FOUND -> throw AccountException(AccountErrorCode.NOT_FOUND)
-            GuardedResult.DONE -> Unit
+        // 증명 쓰기 · 상태 바꾸기 · 세션 닫기는 한 트랜잭션 — 증명을 먼저 조건부로 쓰고(그 사이 만료 · 재발급이면 REAUTH_FAILED, 아무것도 안 바뀐다),
+        // 뒤 단계가 거절되면(마지막 관리자 · 세션 닫기 실패) 쓴 것도 되돌려져 증명이 살아난다. 메일 · 이벤트는 커밋 뒤에 낸다.
+        core.atomic.run {
+            proof.commit()
+            when (core.accounts.updateUnlessLast(accountId, AccountPatch(status = AccountStatus.DELETED, deletedAt = now, purgeAfter = purgeAfter), now, core.superRole)) {
+                GuardedResult.LAST -> throw AccountException(AccountErrorCode.LAST_ADMIN)
+                GuardedResult.NOT_FOUND -> throw AccountException(AccountErrorCode.NOT_FOUND)
+                GuardedResult.DONE -> Unit
+            }
+            core.sessions()?.revokeAll(accountId, null)
         }
-        proof.commit()
-        core.sessions()?.revokeAll(accountId, null)
         account.email?.let { core.mailer.send(AccountMail(MailKind.DELETION_SCHEDULED, it, account.locale, vars = mapOf("days" to core.props.deletion.grace.toDays().toString()))) }
         core.events.publish(AccountEventType.DELETION_SCHEDULED, accountId, detail = mapOf("purgeAfter" to purgeAfter.toString()))
         return purgeAfter
+    }
+
+    private fun requireReauthAllowance(accountId: String) {
+        val login = core.props.login
+        val allowance = core.limits.acquire("reauth:account", accountId, login.perAccount, login.window)
+        if (!allowance.allowed) throw RateLimitedException(allowance.retryAfterSeconds)
+    }
+
+    /** 표가 이 계정 + 이 세션의 것이고 살아 있으면 통과 — 쓰는 것(`commit`)은 삭제 트랜잭션 안에서 (정책 거절이 표를 태우지 않게). 아니면 REAUTH_FAILED */
+    private fun ticketProof(accountId: String, raw: String, sessionId: String?): Reauth.Proof {
+        val grant = core.tokens.peek(TokenPurposes.DELETION_TICKET, raw)
+        if (grant == null || grant.accountId != accountId || grant.payload != sessionId.orEmpty()) throw AccountException(AccountErrorCode.REAUTH_FAILED)
+        return Reauth.Proof { if (core.tokens.consume(TokenPurposes.DELETION_TICKET, raw) == null) throw AccountException(AccountErrorCode.REAUTH_FAILED) }
     }
 
     /** 다른 모듈의 [dev.sumin.skeleton.common.account.AccountDeletionCheck] 를 모두 모아 하나라도 막으면 `409 ACCOUNT.DELETION_BLOCKED` (`data.blockers`) */
@@ -102,6 +139,11 @@ class DeletionService(private val core: AccountCore) {
         val auth = AccountAuthRepository(core).toAuth(core.accounts.findById(account.id) ?: account) ?: throw AccountException(AccountErrorCode.TOKEN_INVALID)
         return DeletionCancelled(auth, grant.payload?.removeSuffix(AccountAuthRepository.SECOND_FACTOR_MARK) ?: SignInMethods.PASSWORD, passed)
     }
+}
+
+/** [DeletionService.issueTicket] 의 결과 — [ticket] 은 한 번만 보이는 원문(저장소에는 해시만) */
+data class DeletionTicket(val ticket: String, val expiresAt: Instant) {
+    override fun toString() = "DeletionTicket(ticket=<redacted>, expiresAt=$expiresAt)"
 }
 
 /** 탈퇴 취소의 결과 — 로그인할 계정과 취소 토큰을 낳은 로그인 수단 ([method]), 토큰이 2단계를 지난 뒤에 나왔는지 ([secondFactorPassed]) */

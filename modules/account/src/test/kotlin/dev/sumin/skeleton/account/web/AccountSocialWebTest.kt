@@ -192,6 +192,22 @@ class AccountSocialWebTest {
     }
 
     @Test
+    fun `delete-reauth checks the social code first and hands out a ticket that one delete spends`() {
+        val auth = bearer(social("c-noemail-ticket").andExpect(status().isOk).andReturn())
+        mvc.perform(post("/api/v1/account/delete/reauth").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest)
+        mvc.perform(post("/api/v1/account/delete/reauth").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content("""{"socialReauth":{"provider":"fakeidp","authorizationCode":"c-third"}}"""))
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("ACCOUNT.REAUTH_FAILED"))
+        val r = mvc.perform(post("/api/v1/account/delete/reauth").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content("""{"socialReauth":{"provider":"fakeidp","authorizationCode":"c-noemail-ticket"}}"""))
+            .andExpect(status().isOk).andExpect(jsonPath("$.value.expiresAt").exists()).andReturn()
+        val ticket = JsonPath.read<String>(r.response.contentAsString, "$.value.deletionTicket")
+        mvc.perform(get("/api/v1/account/me").header("Authorization", auth)).andExpect(status().isOk)   // nothing deleted yet
+        val del = """{"deletionTicket":"$ticket"}"""
+        mvc.perform(post("/api/v1/account/delete").header("Authorization", auth).header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content(del))
+            .andExpect(status().isAccepted).andExpect(jsonPath("$.value.status").value("DELETION_SCHEDULED"))
+    }
+
+    @Test
     fun `an account without an email also needs the fresh provider code to change its email or link another provider`() {
         val auth = bearer(social("c-noemail-chg").andExpect(status().isOk).andReturn())
         mvc.perform(post("/api/v1/account/email/change").header("Authorization", auth).header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON).content("""{"newEmail":"first-address@example.com"}"""))

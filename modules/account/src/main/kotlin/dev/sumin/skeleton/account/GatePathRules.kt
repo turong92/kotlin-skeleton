@@ -49,6 +49,7 @@ class GatePathRule private constructor(val method: String?, val pattern: PathPat
             "POST /api/v1/account/discard",
             "POST /api/v1/account/delete",
             "POST /api/v1/account/delete/confirmation",
+            "POST /api/v1/account/delete/reauth",
             "/api/v1/auth/**",
             "/api/v1/legal/**",
             "/api/v1/docs/**",

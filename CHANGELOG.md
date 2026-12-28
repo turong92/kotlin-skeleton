@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 계정 탈퇴 — 소셜 재인증으로 받는 1회용 삭제 표 (2026-12-28)
+
+- `POST /api/v1/account/delete/reauth {socialReauth}` 가 제공자 코드를 확인하고 5분짜리 1회용 삭제 표(계정 · 세션에 묶임)를 준다. `POST /account/delete {deletionTicket}` 가 그것을 쓴다. 표 쓰기 · 상태 변경 · 세션 닫기는 한 트랜잭션이라 마지막 관리자로 거절되면 표도 되살아난다.
+- 비밀번호 없는 계정은 주소가 있어도 삭제에 소셜 재인증을 쓸 수 있다(삭제만 — 다른 재인증은 그대로). 정지 · 마지막 관리자 · 삭제 막는 모듈은 코드를 쓰기 전에 거절한다.
+- 이메일 · 아이디 게이트 허용 목록에 `POST /account/delete/reauth` 를 더했다.
+
 ### 이미지 빌드에서 비밀 파일 빼기 (2026-12-28)
 
 - `.dockerignore` 가 `.env` · 비밀 설정 yml · SSM 덤프 · CI 자격증명 · terraform 상태를 뺀다. 빌드나 실행에 쓰던 파일이 아니라 동작은 그대로다.
