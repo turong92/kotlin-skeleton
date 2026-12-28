@@ -115,6 +115,8 @@ skeleton:
       attempts-per-ip: 20                 # 같은 IP 의 인증 코드 입력 / 1h (모듈 기본 30) — 6자리 코드 추측을 막는다. 한 주소의 총 추측은 guesses-per-email(40)이 따로 묶는다
     reset:
       per-ip: 5                           # 같은 IP 의 비밀번호 찾기 요청 / 1h (모듈 기본 10). 한 주소에 보낼 메일은 per-email 3 / 1h(모듈 기본 그대로)
+    signup-source:
+      enabled: true                       # 이 앱의 선택: 가입 때 쿠키 sk_signup_source(첫 접촉 UTM · 유입 호스트)를 남겨 대시보드 유입 흐름도를 그린다 (모듈 기본은 꺼짐). 처리방침에 수집 항목을 적었다
   auth-magic-link:
     sign-up: true                         # 메일함을 증명하면 가입까지 끝나는 앱 — 이 앱의 선택 (모듈 기본은 이미 있는 계정으로만)
     per-ip: 5                             # 같은 IP 의 로그인 링크 요청 / 1h (모듈 기본 10) — 한 주소에 보낼 링크는 per-email 3 / 1h(모듈 기본 그대로)
