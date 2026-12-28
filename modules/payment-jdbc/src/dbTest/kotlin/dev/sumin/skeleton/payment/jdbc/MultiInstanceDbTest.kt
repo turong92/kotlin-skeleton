@@ -68,7 +68,7 @@ class MultiInstanceDbTest {
         LedgerCluster().use { c ->
             c.rounds(ROUNDS) { round ->
                 val first = c.instances[0].create("a-$round").order
-                val second = c.instances[1].create("b-$round").order
+                val second = c.instances[1].create("b-$round", itemRef = "cheer-5000").order // 한 계정 · 한 품목의 열린 주문은 하나라 다른 품목으로 두 번째 주문을 만든다
                 c.provider.duringConfirm = { Thread.sleep(40) }
 
                 val results = c.raceAcross(4) { inst, t ->

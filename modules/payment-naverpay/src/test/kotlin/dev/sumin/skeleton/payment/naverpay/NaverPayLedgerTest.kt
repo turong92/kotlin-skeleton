@@ -35,8 +35,9 @@ class NaverPayLedgerTest {
     @AfterTest
     fun tearDown() = server.close()
 
-    private fun order(key: String = "k1"): PaymentOrder =
-        kit.orders.create(CreateOrderCommand("acc_1", "cheer", "cheer-3000", IdempotencyKey(key), provider = "naverpay")).order
+    // 한 계정 · 한 품목의 열린 주문은 하나라서(같은 품목을 다시 만들면 그 주문이 돌아온다) 두 주문이 필요한 시험은 다른 계정으로 만든다
+    private fun order(key: String = "k1", account: String = "acc_1"): PaymentOrder =
+        kit.orders.create(CreateOrderCommand(account, "cheer", "cheer-3000", IdempotencyKey(key), provider = "naverpay")).order
 
     private fun applies() = server.requests.count { it.path.endsWith("/apply/payment") }
 
@@ -79,7 +80,7 @@ class NaverPayLedgerTest {
     @Test
     fun `a payment id made for another order is cancelled in full and never pays this order - and the other order is not stuck, it pays through a new window`() {
         val mine = order("k1")
-        val other = order("k2")
+        val other = order("k2", account = "acc_2")
         val othersPaymentId = payOrderWindow(server, other.id)
 
         val result = runCatching { kit.orders.confirm("acc_1", mine.id, othersPaymentId, mine.amount) }
@@ -90,16 +91,16 @@ class NaverPayLedgerTest {
         assertEquals(0, server.paymentOf(othersPaymentId)!!.available, "the money taken by the wrong approval went back")
         assertEquals(PaymentOrderStatus.PENDING, kit.order(other.id).status, "the real owner's order is untouched")
 
-        val reopened = kit.orders.create(CreateOrderCommand("acc_1", "cheer", "cheer-3000", IdempotencyKey("k2"), provider = "naverpay")).order
+        val reopened = order("k2", account = "acc_2")
         assertEquals(other.id, reopened.id)
-        val paid = kit.orders.confirm("acc_1", other.id, payOrderWindow(server, other.id), other.amount)
+        val paid = kit.orders.confirm("acc_2", other.id, payOrderWindow(server, other.id), other.amount)
         assertEquals(PaymentOrderStatus.PAID, paid.status)
     }
 
     @Test
     fun `a lookup that runs while the mismatch cancel is in flight marks the order, and the refusal that follows clears the mark - the money is back, nobody needs to look`() {
         val mine = order("k1")
-        val other = order("k2")
+        val other = order("k2", account = "acc_2")
         val othersPaymentId = payOrderWindow(server, other.id)
         var markedMidway: PaymentReviewReason? = null
         server.beforeCancel = {
