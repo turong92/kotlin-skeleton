@@ -122,7 +122,8 @@ class PaymentLedgerAutoConfiguration {
         router: PaymentProviderRouter,
         convergence: PaymentConvergence,
         subscriptions: ObjectProvider<SubscriptionLifecycle>,
-    ): OrderReconcileTaskHandler = OrderReconcileTaskHandler(store, router, convergence).also { it.subscriptions = subscriptions.getIfAvailable() }
+        properties: PaymentProperties,
+    ): OrderReconcileTaskHandler = OrderReconcileTaskHandler(store, router, convergence, properties).also { it.subscriptions = subscriptions.getIfAvailable() }
 
     @Bean
     @ConditionalOnMissingBean

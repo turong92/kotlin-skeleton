@@ -22,6 +22,7 @@ class PaymentOrderTransitionsTest {
         PENDING to PAID, // 조회가 "받았다"
         CONFIRMING to PAID, // 승인 응답 · 조회
         CONFIRMING to FAILED, // 확정 거절 · 조회가 실패
+        CONFIRMING to EXPIRED, // 창 마감 결제사의 「진행 중」이 마감 + 유예를 넘김
         CONFIRMING to CONFIRMING, // 모름 — 상태를 바꾸지 않는다
         FAILED to PAID, // 결제사 조회 증거로만
         EXPIRED to PAID,

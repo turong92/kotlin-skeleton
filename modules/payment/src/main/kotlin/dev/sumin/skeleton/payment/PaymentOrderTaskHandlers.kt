@@ -189,12 +189,17 @@ class OrderExpireTaskHandler(
  * - 금액 · 주문 불일치는 [PaymentConvergence] 가 표시한다
  * 결제사 **빈이 없는 것**은 설정으로 고쳐지는 상태라 영구가 아니다 — 재시도하고 마지막 시도에서 `CONFIRM_UNRESOLVED`.
  *
+ * **예외 — 창 마감 결제사**([PaymentProperties.capturesAtWindowProviders]): 조회가 「진행 중」이고 마감 + 유예([PaymentProperties.closableAt])가 지났으면 표시 없이 `EXPIRED`
+ * ([PaymentConvergence.expireAbandonedWindow]) — 결제창을 열고 그만둔 뒤 승인만 부른 주문이 경보로 굳지 않게. 결제 없음(null) · 조회 실패는 그대로 위 규칙.
+ *
  * **바깥 트랜잭션 안에서 부르면 던진다**([IllegalStateException], [PaymentLedgerStore.hasOpenTransaction]) — 결제사를 부르는 코드다.
  */
 class OrderReconcileTaskHandler(
     private val store: PaymentLedgerStore,
     private val router: PaymentProviderRouter,
     private val convergence: PaymentConvergence,
+    /** 창 마감 결제사 목록 · 유예를 읽는다([PaymentProperties.capturesAtWindowProviders]). 기본값 = 목록 없음(지금과 같다). */
+    private val properties: PaymentProperties = PaymentProperties(),
 ) : PaymentTaskHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -234,7 +239,14 @@ class OrderReconcileTaskHandler(
         val settled = store.inTransaction { tx ->
             val locked = tx.lockOrder(id) ?: return@inTransaction null
             if (locked.status != PaymentOrderStatus.CONFIRMING) return@inTransaction locked
-            var after = if (snapshot != null) convergence.converge(tx, locked, snapshot, context).order else locked
+            var after = when {
+                snapshot == null -> locked
+                // 창 마감 결제사의 「진행 중」 = 결제창을 열고 그만뒀다(돈은 창이 끝나야 잡힌다) - 마감 + 유예 뒤에는 영원히 묻지 않고 만료처럼 닫는다(늦은 결제는 `REOPENED_PAID`).
+                // null(결제 없음)로는 닫지 않는다 - 결제 키로만 묻는 결제사는 같은 주문의 결제된 다른 시도를 못 보고 null 을 낸다
+                snapshot.status == ProviderPaymentStatus.IN_PROGRESS && properties.capturesAtWindow(locked.provider) && !convergence.before(properties.closableAt(locked)) ->
+                    convergence.expireAbandonedWindow(tx, locked, context).order
+                else -> convergence.converge(tx, locked, snapshot, context).order
+            }
             if (after.status == PaymentOrderStatus.CONFIRMING && after.reviewReason == null && run.lastAttempt) {
                 after = convergence.flagReview(tx, after, PaymentReviewReason.CONFIRM_UNRESOLVED, context).order
             }

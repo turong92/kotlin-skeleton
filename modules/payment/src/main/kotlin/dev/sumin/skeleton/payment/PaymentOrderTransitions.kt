@@ -19,7 +19,8 @@ import dev.sumin.skeleton.payment.PaymentOrderStatus.REFUNDED
 object PaymentOrderTransitions {
     private val allowed: Map<PaymentOrderStatus, Set<PaymentOrderStatus>> = mapOf(
         PENDING to setOf(CONFIRMING, CANCELED, EXPIRED, PAID),
-        CONFIRMING to setOf(PAID, FAILED, CONFIRMING),
+        // `CONFIRMING` → `EXPIRED` 는 창 마감 결제사의 「진행 중」 승인 대기만(마감 + 유예 뒤, [PaymentConvergence.expireAbandonedWindow])
+        CONFIRMING to setOf(PAID, FAILED, EXPIRED, CONFIRMING),
         FAILED to setOf(PAID),
         EXPIRED to setOf(PAID),
         CANCELED to setOf(PAID),

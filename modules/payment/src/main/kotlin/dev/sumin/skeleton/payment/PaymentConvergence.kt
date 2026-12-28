@@ -84,6 +84,20 @@ class PaymentConvergence(
     }
 
     /**
+     * 창 마감 결제사([PaymentProperties.capturesAtWindowProviders])의 `CONFIRMING` 을 `EXPIRED` 로 닫는다 — 조회가 「진행 중」이고 마감 + 유예가 지났을 때만 조회 작업이 부른다.
+     * 창 마감 결제사의 「진행 중」은 창만 열렸고 결제는 없다는 뜻이라(만료 작업과 같은 근거) 표시 · 경보는 없다. 늦은 결제는 승인 요청 · 웹훅이 `REOPENED_PAID` 로 다시 연다.
+     * 결제사가 받았다고 답한 적 있는 줄(`AMOUNT_MISMATCH` · `ORDER_MISMATCH`)은 닫지 않는다. 이미 `CONFIRMING` 이 아니면 그대로.
+     */
+    internal fun expireAbandonedWindow(tx: PaymentLedgerTx, order: PaymentOrder, context: ConvergeContext): ConvergeResult {
+        if (order.status != PaymentOrderStatus.CONFIRMING || order.reviewReason in PROVIDER_RECEIVED_MARKS) return ConvergeResult(order, changed = false)
+        val closed = writer.transition(tx, order, PaymentOrderStatus.EXPIRED, PaymentEventType.EXPIRED, context.actor, context.actorId) {
+            it.copy(failureCode = EXPIRED_UNPAID, closedAt = writer.now(), reviewReason = it.reviewReason.unlessConfirmUnresolved())
+        }
+        notifyClosed(tx, closed)
+        return result(order, closed)
+    }
+
+    /**
      * 지금 결제사([currentMode])와 모드가 다른 **서버 승인형** 결제창 `PENDING` 을 마감 전이라도 `EXPIRED` 로 닫는다 - 같은 품목의 새 주문이 그 자리를 쓴다(모드 전환 직후).
      * 선점한 적이 없고 승인이 모드를 거절하므로 앞으로도 돈이 움직일 수 없다 - 표시 · 경보는 없다. 모드가 같거나 결제사가 받았다고 답한 적 있는 줄은 그대로.
      * 푸시형 결제사(서버 승인 없이 웹훅이 사실)의 줄에는 쓰지 않는다.

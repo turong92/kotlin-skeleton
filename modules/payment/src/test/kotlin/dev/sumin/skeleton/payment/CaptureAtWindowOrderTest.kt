@@ -310,6 +310,99 @@ class CaptureAtWindowOrderTest {
         assertNull(kit.order(closed.id).reviewReason)
     }
 
+    // --- 결제창을 그만두고 승인만 부른 `CONFIRMING`(조회가 「진행 중」) ---
+
+    private val reconcile = setOf(PaymentTaskTypes.ORDER_RECONCILE)
+
+    /** 결제창은 열렸지만 결제가 끝나지 않은 채 승인이 불렸다 - 승인 응답이 모름이라 `CONFIRMING`, 결제사 쪽 결제는 진행 중. */
+    private fun confirmingInProgress(kit: PaymentLedgerKit): PaymentOrder {
+        val order = kit.createAuthenticated()
+        kit.gateway.script(ScriptedGateway.ConfirmScript.TimeoutNotApplied)
+        check(kit.orders.confirm("acc_1", order.id, "pay_1", order.amount).status == PaymentOrderStatus.CONFIRMING)
+        return order
+    }
+
+    @Test
+    fun `a confirming order whose window is still in progress after the deadline and grace expires without a review mark`(): Unit {
+        val kit = kit()
+        val order = confirmingInProgress(kit)
+        kit.advance(ttl.plus(grace))
+
+        kit.runTasks(reconcile)
+
+        assertEquals(PaymentOrderStatus.EXPIRED, kit.order(order.id).status)
+        assertNull(kit.order(order.id).reviewReason, "no CONFIRM_UNRESOLVED alert a user can raise per order")
+        assertEquals(State.DONE, kit.tasks.all(PaymentTaskTypes.ORDER_RECONCILE).single().state)
+    }
+
+    @Test
+    fun `a confirming capturing order in progress before the deadline and grace stays confirming`(): Unit {
+        val kit = kit()
+        val order = confirmingInProgress(kit)
+        kit.advance(ttl.plusMinutes(5))
+
+        kit.runTasks(reconcile)
+
+        assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(order.id).status)
+        assertNull(kit.order(order.id).reviewReason)
+        assertEquals(State.PENDING, kit.tasks.all(PaymentTaskTypes.ORDER_RECONCILE).single().state, "it keeps asking")
+    }
+
+    @Test
+    fun `a confirming capturing order the provider has no payment for is not closed`(): Unit {
+        val kit = kit()
+        val order = kit.create().order // 결제창 인증 없음 - 결제사는 그 결제를 모른다(null)
+        kit.gateway.script(ScriptedGateway.ConfirmScript.ServerError)
+        check(kit.orders.confirm("acc_1", order.id, "pay_1", order.amount).status == PaymentOrderStatus.CONFIRMING)
+        kit.advance(ttl.plus(grace))
+
+        kit.runTasks(reconcile)
+
+        assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(order.id).status, "an empty answer may hide another attempt that was paid")
+    }
+
+    @Test
+    fun `a confirming order in progress of a provider that does not capture at the window stays confirming`(): Unit {
+        val kit = PaymentLedgerKit()
+        val order = kit.createAuthenticated()
+        kit.gateway.script(ScriptedGateway.ConfirmScript.TimeoutNotApplied)
+        check(kit.orders.confirm("acc_1", order.id, "pay_1", order.amount).status == PaymentOrderStatus.CONFIRMING)
+        kit.advance(ttl.plus(grace))
+
+        kit.runTasks(reconcile)
+
+        assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(order.id).status)
+    }
+
+    @Test
+    fun `a late confirm on a stuck confirming order closed after the grace reopens it as paid`(): Unit {
+        val kit = kit()
+        val order = confirmingInProgress(kit)
+        kit.advance(ttl.plus(grace))
+        kit.runTasks(reconcile)
+        check(kit.order(order.id).status == PaymentOrderStatus.EXPIRED)
+        kit.gateway.settle("pay_1")
+
+        assertEquals(PaymentOrderStatus.PAID, kit.orders.confirm("acc_1", order.id, "pay_1", order.amount).status)
+        assertEquals(1, kit.store.listEvents(order.id).count { it.type == PaymentEventType.REOPENED_PAID })
+    }
+
+    @Test
+    fun `a late webhook on a stuck confirming order closed after the grace reopens it as paid`(): Unit {
+        val kit = kit()
+        val order = confirmingInProgress(kit)
+        kit.advance(ttl.plus(grace))
+        kit.runTasks(reconcile)
+        check(kit.order(order.id).status == PaymentOrderStatus.EXPIRED)
+        kit.gateway.settle("pay_1")
+
+        kit.deliver(kit.gateway.webhookDelivery(orderId = order.id))
+        kit.runWebhooks()
+
+        assertEquals(PaymentOrderStatus.PAID, kit.order(order.id).status)
+        assertEquals(1, kit.store.listEvents(order.id).count { it.type == PaymentEventType.REOPENED_PAID })
+    }
+
     @Test
     fun `a new order for the same item does not silently close a capturing order past its deadline`() {
         val kit = kit()

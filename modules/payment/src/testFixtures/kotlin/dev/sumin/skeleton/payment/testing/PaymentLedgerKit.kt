@@ -196,7 +196,7 @@ class PaymentLedgerKit(
     val fulfillment = PaymentFulfillment(store, listener, writer, lifecycle, discounts)
     val orders = PaymentOrders(store, tasks, router, catalog, convergence, fulfillment, writer, properties, discounts = discounts, exemption = exemption)
     val expire = OrderExpireTaskHandler(store, router, convergence, properties)
-    val reconcile = OrderReconcileTaskHandler(store, router, convergence).also { it.subscriptions = lifecycle }
+    val reconcile = OrderReconcileTaskHandler(store, router, convergence, properties).also { it.subscriptions = lifecycle }
     val fulfil = OrderFulfilTaskHandler(fulfillment, store, convergence)
     val applier = PaymentRefundApplier(store, listener, fulfillment, writer, lifecycle)
     val refunds = PaymentRefunds(store, tasks, router, convergence, applier, writer, properties)
