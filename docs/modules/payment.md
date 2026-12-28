@@ -145,7 +145,7 @@
 
 **환불**: `REQUESTED` → `PENDING` · `REJECTED` · `WITHDRAWN` / `PENDING` → `SUCCEEDED` · `FAILED`. 표에 없지만 **결제사 증거로만** `FAILED` → `SUCCEEDED` 가 열려 있다(`PaymentRefundTransitions.isAllowedByProviderEvidence`): 우리가 닫은 줄(적용 안 됨 · 거절)에 같은 번호 · 같은 금액의 환불을 결제사가 이뤄졌다고 알려 오면(웹훅 승인 · 조회 맞추기 · 늦게 온 응답) 줄이 되살아나 주문에 한 번 반영된다(합계가 결제액을 넘으면 되살리지 않고 `REFUND_MISMATCH` 로 사람이 본다). 번호 없이 `NOT_APPLIED` 로 닫은 줄은 번호 대신 시간 창으로 짝짓는다 — 같은 금액, 보낸 1분 전 ~ 닫은 뒤 2일 안의 결제사 취소(여럿이면 가장 늦게 보낸 줄, 차지백 제외). 창 밖은 결제사 쪽(`PROVIDER`) 줄로 남는다. 닫힌 줄이 웹훅 · 재조회 · 맞추기로 되살아나면 운영자가 본 장부에 없던 성공이라 줄에 `failureCode` `LANDED_UNSEEN`(두 번 나갔으면 `REFUNDED_TWICE`)을 남기고 `REFUND_MISMATCH` 를 찍는다. 그 줄을 보낸 요청의 응답이 되살리면 표시하지 않는다. 장부가 몰랐던 결제사 쪽 취소(콘솔 환불 · 짝짓기 창 밖의 늦은 취소)를 자동 맞추기 · 웹훅 · 환불 전 확인이 `PROVIDER` 줄로 넣을 때도 같은 `LANDED_UNSEEN` 을 단다(사람이 누른 맞추기가 넣은 줄 · 차지백 줄도 — 차지백 경고 줄은 경고라는 구분을 지키려 `CHARGEBACK_WARNING_UNSEEN`, 확인 뒤 `CHARGEBACK_WARNING`) — 옛 화면이 같은 민원으로 한 번 더 보내지 않게. 스토어(App Store REFUND · Google Play voided) · 조회 능력이 없는 결제사의 웹훅 환불은 표시도 `REFUND_MISMATCH` 도 달지 않는다(서버가 환불을 보내지 못해 두 번 환불이 없고, 표시를 지울 맞추기도 없다). 줄을 넣은 맞추기는 그 줄의 표시를 지우지 못하고(줄이 스냅샷보다 늦다) 다음 맞추기가 지운다. 표시가 남은 줄이 있으면 새 환불(구독 중도 해지 포함)은 보내지 않고, 표시가 찍힌 **뒤에** 누른 「결제사와 맞추기」가 풀어 준다(`REFUNDED_TWICE` 는 `REFUNDED_TWICE_REVIEWED` 로 남는다). 줄이 처음 생길 때의 상태는 `REQUESTED`(본인 요청) · `PENDING`(운영자 직접 환불) · `SUCCEEDED`(결제사 쪽 취소를 장부에 맞춰 넣은 줄). 주문당 열린 환불(`REQUESTED` · `PENDING`)은 하나뿐이다(`open_key` 유니크).
 
-흐름: 주문 만들기 → (결제창) → 승인(`confirm`: 선점 → 호출 → 확정) → 지급. 승인에서 결제사의 답을 모르면 `CONFIRMING` 에 두고 **조회 작업**(`reconcile.first-delay` 뒤 첫 조회, `max-attempts` 번)이 결제사가 끝 상태를 말할 때까지 묻는다. 안 만든 결제는 **만료 작업**(`checkout-ttl` 뒤)이 결제사에 물어 닫는다. 작업 일곱 종: `payment-order-expire` · `payment-order-reconcile` · `payment-order-fulfil` · `payment-refund-reconcile` · `payment-refund-apply` · `payment-refund-recheck` · `payment-webhook`.
+흐름: 주문 만들기 → (결제창) → 승인(`confirm`: 선점 → 호출 → 확정) → 지급. 승인에서 결제사의 답을 모르면 `CONFIRMING` 에 두고 **조회 작업**(`reconcile.first-delay` 뒤 첫 조회, `max-attempts` 번)이 결제사가 끝 상태를 말할 때까지 묻는다. 안 만든 결제는 **만료 작업**(`checkout-ttl` 뒤)이 결제사에 물어 닫는다. 작업 여덟 종: `payment-order-expire` · `payment-order-reconcile` · `payment-order-fulfil` · `payment-refund-reconcile` · `payment-refund-apply` · `payment-refund-recheck` · `payment-paid-recheck`(켰을 때만) · `payment-webhook`.
 
 ## 같은 품목의 열린 주문 (`open-order-guard`)
 
@@ -198,6 +198,15 @@
 
 다시 눌러도 안전하지만, 16명이 동시에 누르면 지급 · 회수 작업이 최대 16개 들어갈 수 있다(작업은 멱등이라 적용은 한 번).
 환불 전 확인(운영자 직접 환불 · 승인 앞의 조회 → 맞추기)은 **한 번 · 재시도 없음**이고 실패하면 환불을 보내지 않는다(`503 UNAVAILABLE`). 결제사가 그 결제를 모르거나 「받지 않았다」(진행 중 · 실패 · 만료)고 답해도 보내지 않는다 — `REFUND_MISMATCH` 를 찍고 `409 REFUND_NOT_ALLOWED`, 환불 줄은 만들지 않는다 — 오류 뒤 멱등 키를 바꿔 같은 요청을 다시 보내는 것은 위험하다.
+
+### 결제 뒤 다시 조회 (`paid-recheck`, 기본 꺼짐)
+
+웹훅이 없는 결제사(카카오페이 · 네이버페이)나 웹훅 수신을 끈(`webhook.enabled=false`) 결제사는 결제사 콘솔에서 직접 한 취소 · 환불을 알려 주지 않는다 — 운영자가 「결제사와 맞추기」를 누르기 전까지 장부는 `PAID` 그대로다. 켜면 그런(조회되는) 결제사의 주문을 **지급할 때** 같은 트랜잭션에서 `paid-recheck.after` 마다 `payment-paid-recheck` 작업을 하나씩 건다(결제 시각부터). 작업은 주문이 아직 `PAID` · `PARTIALLY_REFUNDED` 면 결제사에 묻고(락 밖) 위 4번과 같은 `converge` 를 한다(출처 `RECONCILE`) — 콘솔 취소는 같은 `PROVIDER` 줄 · 같은 `REFUND_MISMATCH` 표시로 들어온다.
+
+- **한 번만**: 지급은 주문마다 한 번이라 작업도 한 번만 걸리고, 작업 줄 하나는 큐의 임대(`SKIP LOCKED`)로 한 서버만 돈다 — 서버가 여럿이어도 회차마다 결제사 호출은 한 번. 주기 타이머로 훑지 않는 까닭이다(타이머는 서버마다 돈다).
+- **비용**: 주문 하나당 결제사 조회 = `after` 길이(1 ~ 5). 기본 1일 · 3일 · 7일(청약철회 기간)에 세 번.
+- **실패**: 조회가 실패한 회차는 다시 하지 않고 로그만 남긴다(재시도 · `DEAD` · 경보 없음) — 다음 회차가 맡는다. 마지막 회차 뒤의 취소는 사람의 「결제사와 맞추기」만 잡는다.
+- 결제사 빈이 없거나 · 그 뒤 웹훅을 켰거나 · 모드가 다르면 조회 없이 끝낸다(표시 없음). 켜기 전에 지급된 주문에는 작업이 없다.
 
 ## 웹훅
 
@@ -277,6 +286,7 @@
 | `refund.settle-delay` | `2m` | 환불 선점 뒤 첫 조회까지. 결제사 응답 제한보다 길어야 한다(어기면 기동 실패 — 「적용 안 됨」으로 닫은 뒤 앞선 요청이 늦게 적용되는 경우를 줄인다) |
 | `refund.provider-pending-timeout` | `24h` | 결제사가 **접수했다**고 답했는데 조회에 안 보이는 환불 줄을, 이 시간 뒤 사람이 누른 「결제사와 맞추기」가 `NOT_APPLIED` 로 닫을 수 있다 |
 | `refund.recheck-after` | `[3h, 24h]` | 「적용 안 됨」(`NOT_APPLIED`)으로 닫은 환불을 닫은 시각부터 이 지연마다 결제사에 다시 묻는다(`payment-refund-recheck`, 조회 실패는 재시도만 · 표시 없음). 늦게 이뤄졌으면 번호 없는 줄도 금액 · 시간 창(보낸 1분 전 ~ 닫은 뒤 2일)으로 짝지어 되살린다. 빈 목록이면 다시 묻지 않는다 |
+| `paid-recheck.enabled` · `.after` | `false` · `[1d, 3d, 7d]` | 웹훅이 없거나 꺼진, 조회되는 결제사의 주문을 결제 시각부터 이 지연마다 다시 조회한다(`payment-paid-recheck`) — 아래 「결제 뒤 다시 조회」. 1 ~ 5개, 양수 |
 | `webhook.enabled` | `true` | 웹훅 경로를 연다 (`PaymentWebhookGateway` 빈이 있을 때만 뜻이 있다). 수신함 서비스 · 처리 작업은 이 값과 무관하게 선다 |
 | `webhook.path-token` | `""` | 주소 끝의 비밀 조각. 서명 없는 결제사는 이 값이 맞아야 닿는다(비면 늘 404). 보호 환경에서 비었거나 약하면 기동 실패. 비밀이라 `toString` 이 찍지 않는다 |
 | `webhook.max-body-bytes` | `65536` | 본문 크기 제한. 넘으면 413. 1 ~ 1048576 |

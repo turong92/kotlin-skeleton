@@ -92,7 +92,20 @@ class PaymentLedgerAutoConfiguration {
         writer: PaymentLedgerWriter,
         subscriptions: ObjectProvider<SubscriptionLifecycle>,
         discounts: ObjectProvider<PaymentDiscounts>,
-    ): PaymentFulfillment = PaymentFulfillment(store, listener, writer, subscriptions.getIfAvailable(), discounts.getIfAvailable())
+        paidRecheck: PaidRecheckTaskHandler,
+    ): PaymentFulfillment = PaymentFulfillment(store, listener, writer, subscriptions.getIfAvailable(), discounts.getIfAvailable(), paidRecheck)
+
+    /** 결제 뒤 다시 조회(`skeleton.payment.paid-recheck`, 기본 꺼짐) — 꺼져 있으면 작업을 걸지도 돌지도 않는다. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun paidRecheckTaskHandler(
+        store: PaymentLedgerStore,
+        tasks: PaymentTasks,
+        router: PaymentProviderRouter,
+        convergence: PaymentConvergence,
+        writer: PaymentLedgerWriter,
+        properties: PaymentProperties,
+    ): PaidRecheckTaskHandler = PaidRecheckTaskHandler(store, tasks, router, convergence, writer, properties)
 
     /** [PaymentCatalog] 빈이 없으면 서비스는 있되 주문 만들기가 [PaymentUnavailableException] 이다. */
     @Bean

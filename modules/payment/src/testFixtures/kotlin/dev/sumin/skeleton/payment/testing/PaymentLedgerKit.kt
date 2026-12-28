@@ -39,6 +39,7 @@ import dev.sumin.skeleton.payment.PaymentWebhookTaskHandler
 import dev.sumin.skeleton.payment.WebhookDelivery
 import dev.sumin.skeleton.payment.WebhookReceipt
 import dev.sumin.skeleton.payment.PaymentRefunds
+import dev.sumin.skeleton.payment.PaidRecheckTaskHandler
 import dev.sumin.skeleton.payment.RefundApplyTaskHandler
 import dev.sumin.skeleton.payment.RefundReconcileTaskHandler
 import dev.sumin.skeleton.payment.RefundRecheckTaskHandler
@@ -193,7 +194,8 @@ class PaymentLedgerKit(
     val lifecycle = SubscriptionLifecycle(tasks, writer, properties, review).also { it.discounts = subscriptionDiscounts; it.plans = { plans } }
     val convergence = PaymentConvergence(writer, tasks, review, LedgerRefundConvergence(writer, tasks, review)).also { it.subscriptions = lifecycle }
     val plans = TestSubscriptionPlans()
-    val fulfillment = PaymentFulfillment(store, listener, writer, lifecycle, discounts)
+    val paidRecheck = PaidRecheckTaskHandler(store, tasks, router, convergence, writer, properties)
+    val fulfillment = PaymentFulfillment(store, listener, writer, lifecycle, discounts, paidRecheck)
     val orders = PaymentOrders(store, tasks, router, catalog, convergence, fulfillment, writer, properties, discounts = discounts, exemption = exemption)
     val expire = OrderExpireTaskHandler(store, router, convergence, properties)
     val reconcile = OrderReconcileTaskHandler(store, router, convergence, properties).also { it.subscriptions = lifecycle }
@@ -224,7 +226,7 @@ class PaymentLedgerKit(
     val cancelAtProvider = dev.sumin.skeleton.payment.ProviderSubscriptionCancelTaskHandler(store, router)
     val renew = SubscriptionRenewTaskHandler(store, router, plans, ReversibleTestEncryptor, lifecycle, charges, SubscriptionRenewalGuard { it !in blocked }, writer, properties.subscription.renewal.retryInterval, subscriptionDiscounts)
     val erasure = PaymentAccountErasure(store, writer, properties.erasure.accountId, lifecycle)
-    val runner: PaymentTaskRunner = DefaultPaymentTaskRunner(listOf(expire, reconcile, fulfil, refundReconcile, refundApply, refundRecheck, webhook, revoke, renew, cancelRefund, cancelAtProvider))
+    val runner: PaymentTaskRunner = DefaultPaymentTaskRunner(listOf(expire, reconcile, fulfil, refundReconcile, refundApply, refundRecheck, webhook, revoke, renew, cancelRefund, cancelAtProvider, paidRecheck))
 
     /** 지금 시각까지 시간이 된 작업을 한 번씩 돈다. */
     fun runTasks(only: Set<String>? = null): Int = tasks.runDue(runner, time.now(), only)

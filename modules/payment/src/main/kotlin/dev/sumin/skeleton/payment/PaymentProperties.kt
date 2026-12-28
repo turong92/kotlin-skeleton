@@ -40,6 +40,8 @@ data class PaymentProperties(
      * 만료 작업이 유예 전에 시도를 다 써 죽고 `CONFIRM_UNRESOLVED` 로 남는다 - 「결제사와 맞추기」 · 손 마감([stuckCapture])이 닫는다. 목록 밖 결제사에는 쓰이지 않는다. 0 이상.
      */
     val captureCloseGrace: Duration = Duration.ofHours(1),
+    /** (장부) 웹훅이 없거나 꺼진 결제사의 결제된 주문을 지급 뒤 다시 조회 — 기본 꺼짐. [PaidRecheck] */
+    val paidRecheck: PaidRecheck = PaidRecheck(),
 ) {
     init {
         require(checkoutTtl > Duration.ZERO) { "skeleton.payment.checkout-ttl must be positive" }
@@ -144,6 +146,27 @@ data class PaymentProperties(
             require(recheckAfter.all { it <= LedgerRefundConvergence.LATE_WINDOW_AFTER_CLOSE }) {
                 "skeleton.payment.refund.recheck-after must not exceed ${LedgerRefundConvergence.LATE_WINDOW_AFTER_CLOSE} - a later cancel is no longer matched to the closed line"
             }
+        }
+    }
+
+    /**
+     * 웹훅이 없거나([PaymentWebhookGateway] 가 아님) 웹훅 수신이 꺼진(`webhook.enabled=false`), 조회되는 결제사의 주문을 **지급할 때** [after] 의 지연마다
+     * 다시 조회 작업 하나씩을 건다(결제 시각부터). 결제사 콘솔에서 직접 한 취소 · 환불이 「결제사와 맞추기」 없이 장부에 들어온다. 주문 하나당 결제사 호출은 [after] 길이만큼.
+     * 조회가 실패한 회차는 다시 하지 않고 다음 회차가 맡는다(경보 없음). 기본 꺼짐 — 켜면 켠 뒤 지급된 주문부터.
+     */
+    data class PaidRecheck(
+        val enabled: Boolean = false,
+        /** 결제 시각부터의 지연. 기본 1일 · 3일 · 7일(전자상거래 청약철회 기간). 1 ~ [MAX_ROUNDS] 개, 모두 양수. */
+        val after: List<Duration> = listOf(Duration.ofDays(1), Duration.ofDays(3), Duration.ofDays(7)),
+    ) {
+        init {
+            require(after.size in 1..MAX_ROUNDS) { "skeleton.payment.paid-recheck.after must have 1..$MAX_ROUNDS durations" }
+            require(after.all { it > Duration.ZERO }) { "skeleton.payment.paid-recheck.after must be positive durations" }
+        }
+
+        companion object {
+            /** 주문 하나당 결제사 호출 상한. */
+            const val MAX_ROUNDS = 5
         }
     }
 

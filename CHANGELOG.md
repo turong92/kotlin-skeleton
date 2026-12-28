@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### payment — 웹훅 없는 결제사의 결제 뒤 다시 조회 (2026-12-28)
+
+- `skeleton.payment.paid-recheck`(기본 꺼짐, `after: [1d, 3d, 7d]`, 1~5개): 웹훅이 없거나 꺼진, 조회되는 결제사의 주문을 지급할 때 회차마다 `payment-paid-recheck` 작업을 걸어 결제사에 다시 묻고 「결제사와 맞추기」와 같은 `converge` 로 맞춘다 — 결제사 콘솔에서 직접 한 취소 · 환불이 장부에 들어온다(`PROVIDER` 줄 + `REFUND_MISMATCH`). 조회 실패 회차는 다음 회차로(경보 없음). `PaymentFulfillment` 에 선택 인자 `paidRecheck`, 빈 `PaidRecheckTaskHandler`.
+
 ### payment-danal — 다날 카드 결제사, 조회 없음 (2026-12-28)
 
 - 새 모듈 `payment-danal`(`skeleton.payment-danal`, 기본 꺼짐): 다날 ONE API 카드 결제. 결제창 값(`clientKey`), 서버 승인(`/payments/confirm`, 금액은 장부 값, 응답 `transactionId` 대조), 취소(`/payments/cancel`, 늘 부분 취소 `P` + 금액). 조회 · 결과 통보 · 가상계좌 · 웹훅은 없다. 승인 확정 거절은 4xx(401 · 429 제외) 또는 200 본문에서 `LIMIT_` · `INVALID_` · `INACTIVE_` · `UNREGISTERED_` 코드일 때만이고, 나머지 · 5xx · 401 · 시간 초과 · 읽지 못한 응답은 모름. 취소 오류는 모두 모름. 취소 응답에 금액 칸이 없어 깨끗한 `SUCCESS` 는 요청 금액의 환불로 읽고(`remaining` 은 비움, 원거래 번호가 오면 대조 - 다르면 모름), 승인 응답의 `orderId` 도 주문 id 와 대조한다. 원화만(`supported-currencies` 기본 `[KRW]`, 다른 통화는 보내기 전에 거절). 비밀 키가 `SK_` 가 아니거나 클라이언트 키 칸에 `SK_` 키가 있으면 기동 실패(프로젝트 모드는 프로젝트마다, `project '<id>': `), 장부가 있으면 `reconcile.first-delay` · `refund.settle-delay` 가 승인 · 취소 제한 시간보다 짧거나 같을 때 기동 실패, 시험 모드가 아닌데 `SK_TEST_` 면 경고. 프로젝트 모드 키 `payment-danal.` 추가. workbench 가 `payment-danal` · `payment-portone` · `payment-portone-v1` 을 꺼진 채 싣는다(설정 스니펫 시험) - 두 포트원 스니펫의 `skeleton.payment` 줄은 주석으로 옮겼다.

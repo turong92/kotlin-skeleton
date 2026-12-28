@@ -14,6 +14,8 @@ class PaymentFulfillment(
     private val subscriptions: SubscriptionLifecycle? = null,
     /** 주문에 붙은 할인(쿠폰)을 쓴 것으로 굳히는 고리(할인 수단이 붙은 조립에서만) - 앱 리스너보다 먼저, 같은 주문 줄 락 안에서 돈다. */
     private val discounts: PaymentDiscounts? = null,
+    /** 결제 뒤 다시 조회를 거는 고리(`paid-recheck`) - 지급과 같은 트랜잭션이라 주문마다 한 번만 걸린다. 대상이 아니면 아무것도 하지 않는다. */
+    private val paidRecheck: PaidRecheckTaskHandler? = null,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -31,6 +33,7 @@ class PaymentFulfillment(
             listener.onPaid(order)
             // 구독 고리가 주문 줄에 「확인 필요」를 찍었을 수 있다 — 낡은 값으로 덮지 않게 다시 읽는다
             val fulfilled = writer.touch(tx, checkNotNull(tx.lockOrder(orderId)), PaymentEventType.FULFILLED, PaymentActor.SYSTEM) { it.copy(fulfilledAt = writer.now()) }
+            paidRecheck?.schedule(fulfilled)
             if (discountConflict) {
                 // 낡은 지급 표시(이 지급이 방금 성공해 푼다)는 덮어쓴다. 돈 쪽 이유가 이미 찍혀 있으면 그 표시는 두되 충돌은 이력에 남긴다 - 운영자가 놓치지 않게
                 if (fulfilled.reviewReason == null || fulfilled.reviewReason == PaymentReviewReason.FULFILMENT_UNRESOLVED) {

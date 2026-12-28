@@ -51,7 +51,7 @@ class PaymentLedgerAutoConfigurationTest {
             assertEquals(
                 setOf(
                     PaymentTaskTypes.ORDER_EXPIRE, PaymentTaskTypes.ORDER_RECONCILE, PaymentTaskTypes.ORDER_FULFIL,
-                    PaymentTaskTypes.REFUND_RECONCILE, PaymentTaskTypes.REFUND_APPLY, PaymentTaskTypes.REFUND_RECHECK, PaymentTaskTypes.WEBHOOK,
+                    PaymentTaskTypes.REFUND_RECONCILE, PaymentTaskTypes.REFUND_APPLY, PaymentTaskTypes.REFUND_RECHECK, PaymentTaskTypes.PAID_RECHECK, PaymentTaskTypes.WEBHOOK,
                 ),
                 context.getBean(PaymentTaskRunner::class.java).types,
             )
