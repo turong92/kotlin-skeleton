@@ -36,7 +36,7 @@
 | 능력 | 하는 일 |
 |---|---|
 | `PaymentConfirmGateway` | 승인. `acceptsPaymentKey`(결제 키 **모양** 확인 — 선점 전에 불리고 **락 안이라 I/O 금지**) · `confirmDeclineCategory`(확정 거절 코드 → `DECLINED` 의 `data.category`) |
-| `PaymentRefundGateway` | 전액 · 부분 환불. `refundDeclineCategory`(확정 거절 코드 → `REFUND_DECLINED` 의 `data.category`). **환불은 이 능력과 `PaymentLookupGateway`(환불 전 확인) 둘 다 있어야 한다** — 하나라도 없으면 운영자 환불 · 승인은 결제사를 부르기 전에 `409 REFUND_UNSUPPORTED`, 운영자 응답의 `refundBlock` 이 미리 말한다 |
+| `PaymentRefundGateway` | 전액 · 부분 환불. `refundDeclineCategory`(확정 거절 코드 → `REFUND_DECLINED` 의 `data.category`). **환불은 이 능력과 `PaymentLookupGateway`(환불 전 확인) 둘 다 있어야 한다** — 하나라도 없으면 운영자 환불 · 승인은 결제사를 부르기 전에 `409 REFUND_UNSUPPORTED`, 운영자 응답의 `refundBlock` 이 미리 말한다. 예외: `refundsWithoutLookup = true`(기본 false — 환불 응답이 결과를 분명히 말하는 결제사만)면 조회 없이도 환불한다 — 환불 전 확인은 장부만 보고, 깨끗한 답만 끝으로 치며, 모르는 답은 줄을 `PENDING` 으로 두고 정산 작업이 `REFUND_MISMATCH` 를 찍고(경보) 멈춘다(사람이 마감) |
 | `PaymentLookupGateway` | 결제사가 아는 지금 상태(이뤄진 취소 `refunds`, 결제사가 **검토 중으로 쥔** 환불 `pendingRefunds` 포함). 결제가 없으면 null. `answersByOrderId`(기본 true)가 false 인 결제사(거래 번호로만 조회되는 Paddle)는 주문 번호만 든 조회가 결제사를 부르지 않고 null 이다. 만료 작업은 그런 서버 승인형 결제사(카카오페이)의 `PENDING` 은 조회 없이 마감 뒤 닫고, 푸시형(Paddle)의 `PENDING` 은 거래 번호로 조회해서 닫는다 |
 | `PaymentCheckoutGateway` | 결제창을 여는 데 프론트가 필요한 공개 값. **계약: 결제창 결제사는 서버 승인 없이 돈을 움직이지 않는다** — 모드가 다르거나 결제사 빈이 없는 `PENDING` 을 조회 없이 닫는 규칙이 이것에 기댄다. 서버 승인 없이 결제가 끝나는 결제사를 붙이려면 그 규칙을 먼저 고친다 |
 | `PaymentWebhookGateway` | 웹훅의 진위를 확인하고 「어느 자원의 어떤 일」만 꺼낸다. `signed=false` 면 주소의 비밀 조각이 필수 |

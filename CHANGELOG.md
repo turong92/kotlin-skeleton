@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### payment — 조회 없는 결제사의 환불 · 운영자가 본 화면 확인 (2026-12-28)
+
+- 운영자 환불(`POST /api/v1/admin/payments/orders/{id}/refunds`)이 선택 칸 `expectedRemaining`(환불 뒤 남을 금액) · `customerId` 를 받는다. 보내면 주문 줄 락 안에서 장부와 맞춰 보고, 다르면 결제사를 부르지 않고 `409 PAYMENT.REFUND_STALE_VIEW`. 보내지 않으면 예전과 같다. 결제사 환불 요청(`PaymentRefundRequest.expectedRemaining`)에도 실린다 — 남은 금액을 받는 결제사가 쓴다.
+- `PaymentRefundGateway.refundsWithoutLookup`(기본 `false`). 환불 응답이 결과를 분명히 말하는 결제사만 `true` 로 겹쳐 쓴다. 그러면 조회 능력(`PaymentLookupGateway`)이 없어도 서버 환불이 열린다: 환불 전 확인은 장부만 보고, 깨끗한 답(환불됨 · 확정 거절)만 끝으로 친다. 모르는 답은 줄을 `PENDING` 으로 두고 정산 작업이 `REFUND_MISMATCH` 를 찍고(경보) 멈춘다 — 자동으로 닫지 않는다. `refundBlock` 도 같은 규칙. 기본값은 그대로라 기존 결제사의 동작은 바뀌지 않는다.
+
 ### payment — 같은 품목의 열린 주문은 하나 (2026-12-28)
 
 - `skeleton.payment.open-order-guard.enabled`(기본 **켬** — 이중 청구 방지). 같은 계정 · 품목 · 수량의 결제창 주문이 `PENDING` · `CONFIRMING` 인 동안 키가 다른 새 주문을 만들지 않는다: 마감 전 · 같은 모드 · 같은 금액 · 같은 결제사의 `PENDING` 이면 그 주문을 돌려주고, 확인 중이면 `409 PAYMENT.ORDER_CONFIRMING`(`data.orderId`), 그 밖은 `409 PAYMENT.OPEN_ORDER_EXISTS`(보통 `data.orderId`). 새 마이그레이션 `V20261228050200__payment_orders_open_item_key`. 결제사가 받았다고 답한 적 있는 표시 줄은 운영자가 처리할 때까지 같은 품목 구매를 막는다.

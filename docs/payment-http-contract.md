@@ -214,6 +214,8 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 ### POST /orders/{id}/refunds — 바로 환불
 헤더 `Idempotency-Key`. 본문 `{ "reasonCode": "OPERATOR", "amount": 1000, "endSubscription": true }` — `reasonCode` 는 `OPERATOR` · `CUSTOMER_REQUEST` · `DUPLICATE` · `NOT_DELIVERED`(그 밖은 `400`), `amount` 생략하면 남은 전액. `endSubscription`(선택, 생략 = `true`)은 **구독 결제를 전액 환불하면 구독도 해지**할지다 — `false` 면 환불만 하고 구독은 다음 갱신에서 계속 과금된다(지금 기간의 구독 결제를 전액 환불할 때만 뜻이 있다; 부분 환불은 어느 쪽이든 구독을 건드리지 않는다). 선택은 환불 줄에 남아(`keepSubscription`) 결제사가 며칠 뒤 끝내는 환불에도 그대로 적용된다. 같은 `Idempotency-Key` 에 다른 값이면 `409 IDEMPOTENCY_CONFLICT`. 칸이 `true`/`false` 가 아니면 `400 COMMON.VALIDATION_FAILED`. **Paddle 은 대개 `202 PENDING`** 이다 — Paddle 이 검토한 뒤 승인 · 거절을 웹훅으로 알린다(`PROVIDER_PENDING`). 실행 순서는 **환불 전 확인(결제사 조회 → 맞추기) → 선점(`PENDING`, 커밋) → 결제사 호출 → 확정**이다. 서버가 조회와 환불을 둘 다 하므로 프론트는 **45초**를 기다린다.
 
+선택 칸 `expectedRemaining`(정수 — 화면이 보여 준 **환불 뒤 남을 금액**)과 `customerId`(1~64자 — 화면이 보여 준 주문의 계정 id). 보내면 서버가 주문 줄을 잠근 채 장부와 맞춰 보고, 하나라도 다르면 결제사를 부르지 않고 `409 PAYMENT.REFUND_STALE_VIEW` 다(화면을 다시 읽고 다시 정한다). 생략하면 맞춰 보지 않는다. 같은 `Idempotency-Key` 재전송은 맞춰 보지 않고 앞선 줄을 돌려준다. 조회 능력이 없는 결제사(`refundsWithoutLookup`)는 환불 전 확인에서 결제사에 묻지 않으므로, 이 칸이 운영자가 본 것과 장부가 같다는 유일한 확인이다.
+
 | 응답 | 뜻 |
 |---|---|
 | `200 { value: AdminRefund }` | `SUCCEEDED`. **같은 `Idempotency-Key` 재전송**이면 그 줄을 **지금 상태 그대로**(`FAILED` · `REJECTED` 여도) 200 으로 — 결제사를 부르지 않는다 |
@@ -224,7 +226,8 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `402 PAYMENT.REFUND_DECLINED` | 결제사가 확정 거절. 줄은 `FAILED` 로 닫히고 주문은 다시 환불할 수 있다. `data.category`: `ALREADY_REFUNDED` · `AMOUNT_EXCEEDED` · `PARTIAL_NOT_ALLOWED` · `PERIOD_EXPIRED` · `TEMPORARY` · `OTHER`, `data.providerCode`(코드 없는 거절이면 줄의 `failureCode` 는 `REFUND_DECLINED`) |
 | `404 PAYMENT.ORDER_NOT_FOUND` | |
 | `409 PAYMENT.REFUND_IN_PROGRESS` | 이 주문에 열린 환불이 있다(본인의 `REQUESTED` 요청 포함 — 그것은 승인 · 거절로 처리한다) · **결제사가 검토 중으로 쥔 환불이 있는 거래**(Paddle — 환불 전 확인이 알아내고 보내지 않는다) |
-| `409 PAYMENT.REFUND_UNSUPPORTED` | 그 결제사는 서버에서 환불을 못 한다(환불 · 조회 능력이 없다 — 예 `payment-stripe`). **결제사를 부르기 전에** 나간다. 결제사 관리 화면에서 환불한 뒤 요청을 거절한다 — 응답의 `refundBlock` 이 미리 말해 준다 |
+| `409 PAYMENT.REFUND_STALE_VIEW` | 보낸 `expectedRemaining` · `customerId` 가 장부와 다르다 — 화면을 읽은 뒤 주문이 바뀌었다. **결제사를 부르지 않았다** |
+| `409 PAYMENT.REFUND_UNSUPPORTED` | 그 결제사는 서버에서 환불을 못 한다(환불 · 조회 능력이 없다 — 예 `payment-stripe`. 조회 없이 환불만 밝힌 결제사(`refundsWithoutLookup`)는 환불 능력만 있으면 된다). **결제사를 부르기 전에** 나간다. 결제사 관리 화면에서 환불한 뒤 요청을 거절한다 — 응답의 `refundBlock` 이 미리 말해 준다 |
 | `409 PAYMENT.REFUND_NOT_ALLOWED` | 결제된 주문이 아니다 · 결제사 결제 번호가 없다 · **`REFUND_MISMATCH` 표시가 있다 · 환불 줄에 운영자가 못 본 성공 표시(`failureCode` `LANDED_UNSEEN` · `REFUNDED_TWICE` · `CHARGEBACK_WARNING_UNSEEN` — 닫힌 줄이 웹훅 · 재조회 · 맞추기로 되살아났거나, 장부가 몰랐던 결제사 쪽 취소 · 차지백이 들어왔다)가 남아 있다 · 확인하는 사이 앞선 환불이 성공으로 끝났다 · 또는 환불 전 확인에서 결제사에 그 결제가 없거나 「받지 않았다」(진행 중 · 실패 · 만료)고 했거나 결제사의 남은 금액이 장부와 달랐다**(이 어긋남에는 `REFUND_MISMATCH` 가 찍히고 환불 호출 · 환불 줄은 없다) — 이때는 먼저 「결제사와 맞추기」 |
 | `409 PAYMENT.MODE_MISMATCH` | 주문의 키 모드와 지금 키의 모드가 다르다 |
 | `409 PAYMENT.IDEMPOTENCY_CONFLICT` | 같은 키에 주문 · 사유 · 금액이 다르다 |
