@@ -39,6 +39,9 @@ dependencies {
     implementation(project(":modules:payment-naverpay"))
     implementation(project(":modules:payment-appstore"))   // 꺼진 채 공존한다 - 흐름은 apps/sample
     implementation(project(":modules:payment-googleplay"))
+    implementation(project(":modules:payment-portone"))   // 꺼진 채 공존한다(설정 스니펫 시험)
+    implementation(project(":modules:payment-portone-v1"))   // 꺼진 채 공존한다(설정 스니펫 시험)
+    implementation(project(":modules:payment-danal"))   // 꺼진 채 공존한다(설정 스니펫 시험)
     implementation(project(":modules:payment-iap"))   // 앱 인앱결제 HTTP - 기본 꺼짐(skeleton.payment-iap.enabled)
     implementation(project(":modules:payment-jdbc"))   // + payment (api) — 결제 장부(주문 · 환불 · 웹훅 수신함 · 작업)가 켜진다: /api/v1/payments. PaymentCatalog 빈이 없어 주문 만들기는 닫혀 있다(상품은 앱이 정한다 — 실제 흐름은 apps/sample 의 cheer/)
     implementation(project(":modules:persistence-jdbc"))

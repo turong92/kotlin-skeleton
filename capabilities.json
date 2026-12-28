@@ -3664,7 +3664,7 @@
       "module": "payment-danal",
       "path": "modules/payment-danal",
       "status": "experimental",
-      "summary": "다날 ONE API 카드 결제사(기본 꺼짐), 조회 없는 판. 서버 승인형: 결제창(clientKey)이 인증하면 서버가 /payments/confirm 으로 승인한다(금액은 장부 값, 응답 transactionId 대조). 확정 거절은 LIMIT_ · INVALID_ · INACTIVE_ · UNREGISTERED_ 코드뿐, 나머지 · 5xx · 401 · 시간 초과는 모름. 취소는 늘 부분 취소(P) + 금액, 취소 오류는 모두 모름. 취소 응답에 금액이 없어 환불은 refundsWithoutLookup 길에서 운영자 확인으로 닫는다. 키 칸이 뒤바뀌면 기동 가드.",
+      "summary": "다날 ONE API 카드 결제사(기본 꺼짐), 조회 없는 판. 서버 승인형: 결제창(clientKey)이 인증하면 서버가 /payments/confirm 으로 승인한다(금액은 장부 값, 응답 transactionId 대조). 확정 거절은 LIMIT_ · INVALID_ · INACTIVE_ · UNREGISTERED_ 코드뿐, 나머지 · 5xx · 401 · 시간 초과는 모름. 취소는 늘 부분 취소(P) + 금액, 취소 오류는 모두 모름. 깨끗한 취소 SUCCESS 는 요청 금액의 환불로 닫고(원거래 번호가 오면 대조), 모르는 답은 운영자 확인. 원화(KRW)만. 키 칸이 뒤바뀌면 기동 가드.",
       "starter": false,
       "newProjectFlag": "--modules payment-danal",
       "autoIncludes": ["crypto", "payment"],
@@ -3689,7 +3689,7 @@
       "notFor": [
         "payment 없이는 쓰지 않는다(따라온다)",
         "조회 · 결과 통보(NOTI) · 웹훅 · 가상계좌가 없다 — 응답을 잃은 승인 · 취소는 운영자가 다날 관리 화면에서 맞춘다",
-        "환불을 자동으로 닫지 못한다 — 취소 응답에 금액이 없어 모든 환불이 운영자 확인으로 간다",
+        "원화(KRW) 말고 다른 통화는 받지 않는다 — 결제창 · 승인 · 취소를 보내기 전에 거절한다",
         "카드 말고 다른 결제수단(휴대폰 · 계좌이체 · 상품권)은 아직 없다"
       ],
       "keywords": {

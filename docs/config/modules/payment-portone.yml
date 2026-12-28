@@ -15,6 +15,7 @@ skeleton:
     refund-timeout: 10s                  # 취소 호출의 제한 시간 - 넘으면 결과를 모르는 것으로 읽고 다시 보내지 않는다
     supported-currencies: []             # 비우면 통화로 라우팅하지 않는다
     supported-countries: []              # 비우면 국가로 라우팅하지 않는다
-  payment:
-    captures-at-window-providers: [portone]   # 켰으면 필수 — 없으면 기동 실패 (창 마감형)
+  # 켰으면 payment 모듈 쪽에 이것도 (payment.yml 의 키 - 기본값이 아니라서 주석으로 둔다):
+  # payment:
+  #   captures-at-window-providers: [portone]   # 켰으면 필수 — 없으면 기동 실패 (창 마감형)
 # 프로젝트 여럿(skeleton.projects)이면 skeleton.projects.<id>.config.payment-portone.* 로 프로젝트마다

@@ -21,11 +21,19 @@ class DanalBootTest {
     )
     private val neutral = DeployContext(env = null, activeProfiles = emptySet())
 
+    /** 가드는 컨텍스트가 살아 있을 때 읽는다(장부가 있는지를 컨텍스트에 묻는다) - 안에서 읽은 답을 돌려준다. */
     private fun guard(vararg extra: String): DeployGuard {
         var found: DeployGuard? = null
         runner.withPropertyValues(*on, *extra).run { context ->
             assertThat(context).hasNotFailed()
-            found = context.getBeansOfType(DeployGuard::class.java).values.single { it.name == "payment-danal" }
+            val live = context.getBeansOfType(DeployGuard::class.java).values.single { it.name == "payment-danal" }
+            val problems = live.problems(neutral)
+            val warnings = live.warnings(neutral)
+            found = object : DeployGuard {
+                override val name = live.name
+                override fun problems(context: DeployContext) = problems
+                override fun warnings(context: DeployContext) = warnings
+            }
         }
         return found!!
     }

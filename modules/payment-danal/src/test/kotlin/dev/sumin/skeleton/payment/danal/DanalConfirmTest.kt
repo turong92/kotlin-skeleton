@@ -5,10 +5,12 @@ import dev.sumin.skeleton.payment.PaymentAmount
 import dev.sumin.skeleton.payment.PaymentConfirmRequest
 import dev.sumin.skeleton.payment.PaymentFailureOutcome
 import dev.sumin.skeleton.payment.PaymentOperationStatus
+import dev.sumin.skeleton.payment.PaymentUnavailableException
 import java.time.Duration
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -26,6 +28,7 @@ class DanalConfirmTest {
         assertEquals(PaymentOperationStatus.CONFIRMED, result.status)
         assertEquals(TX, result.providerPaymentId)
         assertEquals(PaymentAmount(10000, "KRW"), result.amount)
+        assertEquals("ord_1", result.trace.metadata["orderId"])
         val sent = danal.requests.single()
         assertEquals("Basic " + Base64.getEncoder().encodeToString("$SECRET:".toByteArray()), sent.auth)
         assertThat(sent.body).contains("\"method\":\"CARD\"").contains("\"transactionId\":\"$TX\"").contains("\"merchantId\":\"A010084435\"")
@@ -36,6 +39,32 @@ class DanalConfirmTest {
     fun `a SUCCESS naming another transaction is unknown`(): Unit = FakeDanal().use { danal ->
         danal.on("/payments/confirm", 200, answer(transactionId = "999"))
         assertEquals(PaymentFailureOutcome.UNKNOWN, outcomeOf { gateway(danal.baseUrl).confirm(request) })
+    }
+
+    @Test
+    fun `a SUCCESS naming another order is unknown`(): Unit = FakeDanal().use { danal ->
+        danal.on("/payments/confirm", 200, answer(orderId = "ord_2"))
+        assertEquals(PaymentFailureOutcome.UNKNOWN, outcomeOf { gateway(danal.baseUrl).confirm(request) })
+    }
+
+    @Test
+    fun `only won is supported by default`(): Unit =
+        assertEquals(setOf("KRW"), DanalProperties().supportedCurrencies)
+
+    @Test
+    fun `a confirm in another currency is declined before anything is sent`(): Unit = FakeDanal().use { danal ->
+        danal.on("/payments/confirm", 200, answer())
+        val usd = request.copy(amount = PaymentAmount(1000, "USD"))
+
+        assertEquals(PaymentFailureOutcome.DEFINITIVE, outcomeOf { gateway(danal.baseUrl).confirm(usd) })
+        assertTrue(danal.requests.isEmpty())
+    }
+
+    @Test
+    fun `a checkout in another currency is refused`(): Unit {
+        assertFailsWith<PaymentUnavailableException> {
+            gateway().checkout(dev.sumin.skeleton.payment.CheckoutOrder("ord_1", "cheer", PaymentAmount(1000, "USD")))
+        }
     }
 
     @Test

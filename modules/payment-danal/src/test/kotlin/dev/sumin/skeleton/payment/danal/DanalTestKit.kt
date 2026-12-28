@@ -76,5 +76,9 @@ internal class FakeDanal : AutoCloseable {
     override fun close() = server.stop(0)
 }
 
-internal fun answer(code: String = "SUCCESS", transactionId: String = TX) =
-    """{"code":"$code","message":"m","transactionId":"$transactionId","orderId":"ord_1"}"""
+internal fun answer(code: String = "SUCCESS", transactionId: String = TX, orderId: String = "ord_1") =
+    """{"code":"$code","message":"m","transactionId":"$transactionId","orderId":"$orderId"}"""
+
+/** 취소 응답 - 새 취소 거래 번호와 원거래 번호(`originalTid`). */
+internal fun cancelAnswer(cancelId: String, originalTid: String?) =
+    """{"code":"SUCCESS","message":"m","transactionId":"$cancelId"${originalTid?.let { ",\"originalTid\":\"$it\"" } ?: ""}}"""

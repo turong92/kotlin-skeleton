@@ -11,6 +11,6 @@ skeleton:
     base-url: ""                         # 비우면 https://one-api.danalpay.com (시험의 가짜 서버는 여기에)
     confirm-timeout: 10s                 # 승인 호출의 제한 시간 - 넘으면 결과를 모르는 것으로 읽는다
     refund-timeout: 10s                  # 취소 호출의 제한 시간 - 넘으면 결과를 모르는 것으로 읽고 다시 보내지 않는다
-    supported-currencies: []             # 비우면 통화로 라우팅하지 않는다 (금액은 정수 - KRW 전용)
+    supported-currencies: [KRW]          # KRW 전용 - 다른 통화의 결제창 · 승인 · 취소는 보내기 전에 거절한다
     supported-countries: []              # 비우면 국가로 라우팅하지 않는다
 # 프로젝트 여럿(skeleton.projects)이면 skeleton.projects.<id>.config.payment-danal.* 로 프로젝트마다

@@ -24,15 +24,40 @@ class DanalRefundTest {
     }
 
     @Test
-    fun `a clean SUCCESS is refunded without an amount so the ledger keeps the line for a person`(): Unit = FakeDanal().use { danal ->
-        danal.on("/payments/cancel", 200, answer(transactionId = "202412081738529164827305"))
+    fun `a clean SUCCESS is refunded with the amount it asked for and no invented remaining`(): Unit = FakeDanal().use { danal ->
+        danal.on("/payments/cancel", 200, cancelAnswer("202412081738529164827305", originalTid = TX))
 
         val result = gateway(danal.baseUrl).refund(refund(3000, 7000))
 
         assertEquals(PaymentOperationStatus.REFUNDED, result.status)
         assertEquals(TX, result.providerPaymentId)
-        assertNull(result.amount)
+        assertEquals(PaymentAmount(3000, "KRW"), result.amount)
+        assertNull(result.remaining)
         assertEquals("202412081738529164827305", result.providerOperationId)
+    }
+
+    @Test
+    fun `a SUCCESS without an original transaction id is still read`(): Unit = FakeDanal().use { danal ->
+        danal.on("/payments/cancel", 200, cancelAnswer("c1", originalTid = null))
+        assertEquals(PaymentAmount(3000, "KRW"), gateway(danal.baseUrl).refund(refund(3000, 7000)).amount)
+    }
+
+    @Test
+    fun `a SUCCESS naming another original transaction is unknown`(): Unit = FakeDanal().use { danal ->
+        danal.on("/payments/cancel", 200, cancelAnswer("c1", originalTid = "999"))
+        assertEquals(PaymentFailureOutcome.UNKNOWN, outcomeOf { gateway(danal.baseUrl).refund(refund(3000, 7000)) })
+    }
+
+    @Test
+    fun `a refund or a cancel in another currency is not sent`(): Unit = FakeDanal().use { danal ->
+        danal.on("/payments/cancel", 200, cancelAnswer("c1", originalTid = TX))
+        val g = gateway(danal.baseUrl)
+
+        assertFailsWith<IllegalArgumentException> {
+            g.refund(PaymentRefundRequest(providerPaymentId = TX, amount = PaymentAmount(300, "USD"), reason = null, expectedRemaining = null))
+        }
+        assertFailsWith<IllegalArgumentException> { g.cancel(PaymentCancelRequest(providerPaymentId = TX, amount = PaymentAmount(300, "USD"))) }
+        assertTrue(danal.requests.isEmpty())
     }
 
     @Test

@@ -22,7 +22,8 @@ data class DanalProperties(
     /** 승인 호출 한 번의 제한 시간 - 넘으면 결과를 모르는 것으로 읽는다 */
     val confirmTimeout: Duration = Duration.ofSeconds(10),
     val refundTimeout: Duration = Duration.ofSeconds(10),
-    val supportedCurrencies: Set<String> = emptySet(),
+    /** 다날은 원화만 받는다 */
+    val supportedCurrencies: Set<String> = setOf("KRW"),
     val supportedCountries: Set<String> = emptySet(),
 ) {
     val resolvedBaseUrl: String get() = baseUrl.ifBlank { DEFAULT_BASE_URL }.trimEnd('/')

@@ -15,11 +15,15 @@
 
 **확정 거절**: 승인에서 4xx(401 · 429 제외) 또는 200 본문의 `code` 가 `LIMIT_` · `INVALID_` · `INACTIVE_` · `UNREGISTERED_` 로 시작할 때만. 처리 중 · 시스템 · 기타 · 처음 보는 코드, 5xx, 401(자격 오류, code `UNAUTHORIZED`), 시간 초과, 읽지 못한 응답, 다른 거래를 가리킨 성공은 모두 모름이다. `LIMIT_` 은 `LIMIT_OR_BALANCE` 분류. **취소의 오류는 접두어 코드도 모두 모름이다** — 「금액이 맞지 않음」이 응답을 잃은 우리의 앞선 취소 때문일 수 있다.
 
-**환불은 모두 운영자 확인으로 간다**: 취소 응답에 금액이 없어 결과 `amount` 를 비운다(`providerOperationId` = 응답의 취소 거래 id). 장부는 금액을 확인하지 못한 환불을 스스로 닫지 않는다.
+**환불**: 취소 응답에 금액 칸이 없어, 깨끗한 `SUCCESS` 는 **요청한 금액**의 취소로 읽는다(`amount` = 요청 금액, `remaining` 은 지어내지 않고 비운다, `providerOperationId` = 응답의 취소 거래 id). 응답에 원거래 번호(`originalTid`)가 오면 요청한 거래 번호와 같을 때만 성공이고, 다르면 모름이다. 장부는 깨끗한 답이면 환불을 닫고, 모르는 답은 줄을 `PENDING` 으로 두고 사람이 맞춘다.
+
+**원화만**: 기본 `supported-currencies=[KRW]`. 다른 통화의 결제창은 열지 않고(`PaymentUnavailableException`), 승인은 보내기 전에 확정 거절(`UNSUPPORTED_CURRENCY`, 아무것도 보내지 않았으니 주문은 실패로 닫힌다), 취소는 보내기 전에 거절한다. 승인 응답의 `orderId` 가 주문 id 와 다르면 모름이다.
+
+**모름이면 경보 둘**: 승인 · 환불이 모름으로 남으면 사람 확인 경보(`PAYMENT_REVIEW_NEEDED`)와 작업이 멈춘 경보(`JOB_DEAD`) 둘이 함께 온다.
 
 **부분 취소만 쓰는 이유**: 다날의 전체 취소(`C`, 기본값)는 앞선 환불이 없을 때만 맞는데, 장부의 환불 요청에는 앞선 환불이 있었는지가 실려 오지 않는다. 금액 없는 `cancel()`(남은 전부)은 보내지 않고 거절한다.
 
-**기동 가드**(`DanalKeyGuard`): 비밀 키가 `SK_` 로 시작하지 않으면(클라이언트 키 `CL_` 를 넣은 경우 등), 클라이언트 키 칸에 `SK_` 키가 있으면 기동 실패. `test-mode=false` 인데 `SK_TEST_` 키면 경고. 메시지에 값은 싣지 않는다.
+**기동 가드**(`DanalKeyGuard`): 비밀 키가 `SK_` 로 시작하지 않으면(클라이언트 키 `CL_` 를 넣은 경우 등), 클라이언트 키 칸에 `SK_` 키가 있으면 기동 실패. `test-mode=false` 인데 `SK_TEST_` 키면 경고. 장부가 있으면 `skeleton.payment.reconcile.first-delay` 가 `confirm-timeout` 보다, `skeleton.payment.refund.settle-delay` 가 `refund-timeout` 보다 길어야 한다(아니면 기동 실패). 프로젝트 모드에서는 다날을 켠 프로젝트마다 같은 검사를 하고 메시지 앞에 `project '<id>': ` 를 붙인다. 메시지에 값은 싣지 않는다.
 
 프로젝트 여럿([multi-project](../multi-project.md) "결제"): 프로젝트마다 자기 `payment-danal.*`.
 
