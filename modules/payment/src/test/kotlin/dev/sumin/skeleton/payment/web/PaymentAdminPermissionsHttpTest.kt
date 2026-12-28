@@ -103,6 +103,19 @@ class PaymentAdminPermissionsHttpTest {
     }
 
     @Test
+    fun `closing a refund line as succeeded counts money back, so it also needs the refund permission`() {
+        fun resolve(body: String, permissions: Set<String>) =
+            mvc.perform(staff(permissions)(request(HttpMethod.POST, "/api/v1/admin/payments/refunds/rfd_x/resolve").contentType(MediaType.APPLICATION_JSON).content(body))).andReturn().response.status
+        val succeeded = """{"succeeded":true,"providerRefundId":"rf_1","confirmedAtProvider":true}"""
+        val notApplied = """{"succeeded":false,"confirmedAtProvider":true}"""
+        val operate = setOf("payment.read", "payment.operate")
+
+        assertEquals(403, resolve(succeeded, operate))
+        assertNotEquals(403, resolve(notApplied, operate))
+        assertNotEquals(403, resolve(succeeded, operate + "payment.refund"))
+    }
+
+    @Test
     fun `revoking the permission closes the next call with the same token`() {
         val list = ADMIN_CALLS.first()
         assertNotEquals(403, mvc.send(list, staff(READ)).andReturn().response.status)

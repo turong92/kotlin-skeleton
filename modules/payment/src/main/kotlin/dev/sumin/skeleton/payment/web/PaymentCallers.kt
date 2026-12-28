@@ -23,10 +23,15 @@ class PaymentCallers(private val policy: PaymentOperatorPolicy?) {
     fun operator(authentication: Authentication?, handler: HandlerMethod): String {
         val id = account(authentication)
         val permission = handler.getMethodAnnotation(OperatorPermission::class.java)?.value
-        if (permission == null || policy == null || !policy.permits(authentication!!, permission)) {
+        require(authentication, permission)
+        return id
+    }
+
+    /** 본문에 따라 권한이 하나 더 필요한 핸들러용 — 허락하지 않으면 403. */
+    fun require(authentication: Authentication?, permission: String?) {
+        if (permission == null || policy == null || authentication == null || !policy.permits(authentication, permission)) {
             throw ApplicationException("Missing permission: ${permission ?: "(none declared)"}", PlatformErrorCode.FORBIDDEN)
         }
-        return id
     }
 }
 

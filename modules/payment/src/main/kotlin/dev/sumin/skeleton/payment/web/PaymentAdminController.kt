@@ -223,16 +223,21 @@ class PaymentAdminController(
 
     @Operation(
         summary = "Resolve an unknown refund line by hand (operator)",
-        description = "Only for a provider that cannot be looked up, on a PENDING line whose order is flagged REFUND_MISMATCH. Nothing is sent to the provider. " +
-            "Body { succeeded, providerRefundId, confirmedAtProvider: true }: succeeded counts the line once (SUCCEEDED) and then needs the provider's refund id (400 without it), otherwise it closes as FAILED (NOT_APPLIED). The order's flag clears when no other line is open or unreviewed. " +
+        description = "Only for a provider that cannot be looked up (a switched-off provider is refused: switch it back on and sync), on a PENDING line sent at least refund.settle-delay ago " +
+            "(the settle task has given up on it, whatever reason holds the order's review flag). Nothing is sent to the provider. " +
+            "Body { succeeded, providerRefundId, confirmedAtProvider: true }: succeeded counts the line once (SUCCEEDED), needs payment.refund as well as payment.operate (403) and the provider's refund id (400 without it), otherwise it closes as FAILED (NOT_APPLIED). The order's flag clears when no other line is open or unreviewed. " +
             "409 ORDER_CLOSE_NEEDS_CONFIRMATION · 409 REFUND_NOT_ALLOWED for a provider that can be looked up, a line that is not waiting for a person (also the second time) or a provider refund id already on another line · 409 MANUAL_AMOUNT_MISMATCH · 404 REFUND_NOT_FOUND.",
     )
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminRefundResponse::class)
     @OperatorPermission(PaymentPermissions.OPERATE)
     @PostMapping("/refunds/{id}/resolve")
-    fun resolveRefund(@RequestAttribute(OPERATOR_ATTRIBUTE) operator: String, @PathVariable id: String, @RequestBody body: JsonNode): ResponseEntity<DataResponse<AdminRefundResponse>> {
+    fun resolveRefund(
+        @RequestAttribute(OPERATOR_ATTRIBUTE) operator: String, @PathVariable id: String, @RequestBody body: JsonNode, request: HttpServletRequest,
+    ): ResponseEntity<DataResponse<AdminRefundResponse>> {
         val succeeded = body["succeeded"]?.takeUnless { it.isNull || it.isMissingNode }?.let { PaymentRequests.flag(it, "succeeded", default = false) }
             ?: throw FieldValidationException("succeeded", "Required", "succeeded is required")
+        // 이뤄졌다고 닫으면 환불을 세고 회수 작업을 넣는다 — record-refund 와 같은 환불 권한도 있어야 한다
+        if (succeeded) callers.require(request.userPrincipal as? Authentication, PaymentPermissions.REFUND)
         val refundKey = body["providerRefundId"]?.takeUnless { it.isNull || it.isMissingNode }?.let { PaymentRequests.text(it, "providerRefundId", 200) }
         return outcome(manual.resolveRefund(operator, id, succeeded, refundKey, confirmed(body)))
     }
