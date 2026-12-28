@@ -168,11 +168,14 @@ fails when this table and the prefixes found in module code differ.
 | `notification-websocket` | `skeleton.notification-websocket` |
 | `payment` | `skeleton.payment` |
 | `payment-appstore` | `skeleton.payment-appstore` |
+| `payment-danal` | `skeleton.payment-danal` |
 | `payment-googleplay` | `skeleton.payment-googleplay` |
 | `payment-iap` | `skeleton.payment-iap` |
 | `payment-kakaopay` | `skeleton.payment-kakaopay` |
 | `payment-naverpay` | `skeleton.payment-naverpay` |
 | `payment-paddle` | `skeleton.payment-paddle` |
+| `payment-portone` | `skeleton.payment-portone` |
+| `payment-portone-v1` | `skeleton.payment-portone-v1` |
 | `payment-stripe` | `skeleton.payment-stripe` |
 | `payment-toss` | `skeleton.payment-toss` |
 | `platform` | `skeleton.authz` |
