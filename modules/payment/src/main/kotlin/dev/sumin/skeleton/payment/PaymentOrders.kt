@@ -86,6 +86,7 @@ class PaymentOrders(
     private val exemption: PaymentExemption? = null,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+    private val captures = CaptureAtWindowOrders(store, router, convergence)
 
     /** 주문을 만들지 않고 금액을 본다 - 부수 효과가 없다. 할인 오류(`PAYMENT.DISCOUNT_*`)는 주문 만들기와 같다. */
     fun quote(command: QuoteCommand): OrderQuote {
@@ -213,7 +214,7 @@ class PaymentOrders(
             if (!tx.insertOrderIfAbsent(order)) return@inTransaction false
             tx.appendEvent(writer.event(order.id, PaymentEventType.ORDER_CREATED, PaymentActor.USER, command.accountId, to = order.status))
             held = reserve(tx, order, command, plan)
-            tasks.enqueue(PaymentTask(PaymentTaskTypes.ORDER_EXPIRE, order.id, runAt = order.checkoutExpiresAt, maxAttempts = properties.reconcile.maxAttempts))
+            tasks.enqueue(PaymentTask(PaymentTaskTypes.ORDER_EXPIRE, order.id, runAt = properties.closableAt(order), maxAttempts = properties.reconcile.maxAttempts))
             true
         }
         if (!inserted) {
@@ -322,6 +323,11 @@ class PaymentOrders(
             throw FieldValidationException("providerPaymentId", "Size", "providerPaymentId must be 1 to $PAYMENT_ID_MAX characters")
         }
         val claim = claim(accountId, orderId, providerPaymentId, amount, approvalToken)
+        if (claim.reopen) {
+            val reopened = captures.reopenIfPaid(claim.order, providerPaymentId, amount)
+            if (reopened.status.isPaidFamily) fulfillment.tryFulfil(reopened.id)
+            return store.findOrder(reopened.id) ?: reopened
+        }
         val gateway = claim.gateway ?: return claim.order
         val order = claim.order
         val request = PaymentConfirmRequest(
@@ -350,19 +356,29 @@ class PaymentOrders(
     }
 
     /** 결제창에서 그만뒀다 — `PENDING` 일 때만 `CANCELED`. 이미 끝난 주문이면 지금 상태 그대로(오류가 아니다). */
-    fun abandon(accountId: String, orderId: String): PaymentOrder =
-        store.inTransaction { tx ->
+    fun abandon(accountId: String, orderId: String): PaymentOrder {
+        val seen = ownedOrNull(store.findOrder(orderId), accountId) ?: throw PaymentOrderNotFoundException()
+        if (seen.status == PaymentOrderStatus.PENDING && properties.capturesAtWindow(seen.provider)) {
+            // 창 마감 결제사는 창을 떠난 순간 돈이 잡혔을 수 있다 - 닫지 않고 한 번 묻는다(결제됐으면 맞추고 지급, 아니면 그대로 두고 만료 작업이 닫는다)
+            store.requireNoOpenTransaction("PaymentOrders.abandon")
+            val after = captures.payIfTaken(seen)
+            if (after.status.isPaidFamily) fulfillment.tryFulfil(after.id)
+            return store.findOrder(after.id) ?: after
+        }
+        return store.inTransaction { tx ->
             val order = ownedOrNull(tx.lockOrder(orderId), accountId) ?: throw PaymentOrderNotFoundException()
             if (order.status != PaymentOrderStatus.PENDING) return@inTransaction order
             writer.transition(tx, order, PaymentOrderStatus.CANCELED, PaymentEventType.CANCELED, PaymentActor.USER, accountId) {
                 it.copy(closedAt = writer.now())
             }
         }
+    }
 
     fun get(accountId: String, orderId: String): PaymentOrder =
         ownedOrNull(store.findOrder(orderId), accountId) ?: throw PaymentOrderNotFoundException()
 
-    private class Claim(val order: PaymentOrder, val gateway: PaymentConfirmGateway?)
+    /** [reopen] = 닫힌 창 마감 주문의 늦은 승인 - 승인 대신 결제 키로 묻는다([CaptureAtWindowOrders.reopenIfPaid]). */
+    private class Claim(val order: PaymentOrder, val gateway: PaymentConfirmGateway?, val reopen: Boolean = false)
 
     /** ① 선점. 락 안에서 모든 조건을 다시 보고, 통과하면 `CONFIRMING` + 결제 키 + 조회 작업을 한 트랜잭션에 커밋한다. */
     private fun claim(accountId: String, orderId: String, providerPaymentId: String, amount: PaymentAmount, approvalToken: String?): Claim =
@@ -372,10 +388,11 @@ class PaymentOrders(
                 order.status.isPaidFamily ->
                     if (order.providerPaymentId == providerPaymentId) return@inTransaction Claim(order, null) else throw PaymentOrderNotPayableException()
                 order.status == PaymentOrderStatus.CONFIRMING -> return@inTransaction Claim(order, null) // 이미 결제사를 불렀거나 부르는 중 — 다시 부르지 않는다
+                order.status.isClosed && properties.capturesAtWindow(order.provider) -> return@inTransaction Claim(order, null, reopen = true)
                 order.status != PaymentOrderStatus.PENDING -> throw PaymentOrderNotPayableException() // FAILED · EXPIRED · CANCELED 는 클라이언트 호출로 열리지 않는다
             }
             val now = writer.now()
-            if (now.isAfter(order.checkoutExpiresAt)) throw PaymentOrderNotPayableException()
+            if (now.isAfter(properties.closableAt(order))) throw PaymentOrderNotPayableException() // 창 마감 결제사는 마감 + 유예까지 받는다
             if (!amount.sameAs(order.amount)) throw PaymentAmountMismatchException() // 결제사를 부르지 않는다
             val gateway = router.gateway(order.provider, PaymentConfirmGateway::class)
             if (gateway.mode != order.providerMode) throw PaymentModeMismatchException()
@@ -569,6 +586,8 @@ class PaymentOrders(
             when {
                 locked.status != PaymentOrderStatus.PENDING -> locked
                 push -> convergence.settlePushOrder(tx, locked, asked)
+                // 창 마감 결제사는 마감 뒤에도 돈이 잡혔을 수 있다 - 새 주문이 조용히 닫지 않는다(만료 작업이 유예 뒤 묻고 닫는다). 마감이 지났으면 아래에서 409
+                properties.capturesAtWindow(locked.provider) -> locked
                 locked.providerMode != mode -> convergence.expireOtherMode(tx, locked, mode).order
                 else -> convergence.expireUnpaid(tx, locked, ConvergeContext(locked.providerMode, ConvergeSource.EXPIRE)).order
             }

@@ -100,6 +100,9 @@ class PaymentConvergence(
     /** 결제 마감 전이다 - 푸시형 줄은 이때 결제사에 묻지도 거래를 취소하지도 않는다(결제창에서 결제 중일 수 있다). */
     internal fun checkoutOpen(order: PaymentOrder): Boolean = writer.now().isBefore(order.checkoutExpiresAt)
 
+    /** 아직 [at] 전이다 - 창 마감 결제사의 닫기 유예([PaymentProperties.closableAt])를 같은 시계로 잰다. */
+    internal fun before(at: java.time.Instant): Boolean = writer.now().isBefore(at)
+
     internal fun settlePushOrder(tx: PaymentLedgerTx, locked: PaymentOrder, asked: PushAnswer?): PaymentOrder = when {
         checkoutOpen(locked) -> locked
         locked.providerPaymentId == null -> expireUnpaid(tx, locked, ConvergeContext(locked.providerMode, ConvergeSource.EXPIRE)).order

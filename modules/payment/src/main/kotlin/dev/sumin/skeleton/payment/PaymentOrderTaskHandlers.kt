@@ -47,6 +47,9 @@ private fun lookupGatewayOrNull(router: PaymentProviderRouter, order: PaymentOrd
  * **결제사 빈이 없거나 꺼진 경우도 같다**(같은 근거 — 선점한 적 없다): 마감이 지났으면 조회 없이 닫고 마감 전이면 재시도. 예외는 결제사가 "받았다"고 답한 적이 있는 줄(`AMOUNT_MISMATCH` ·
  * `ORDER_MISMATCH` 표시) — 조회 없는 길에서는 닫지 않고 영구 실패로 던진다(같은 모드 경로의 끝과 같다).
  *
+ * **창 마감 결제사**([PaymentProperties.capturesAtWindowProviders])는 위 전제가 서지 않는다 — 결제창이 끝나는 순간 돈이 잡힌다. 마감 + 유예([PaymentProperties.closableAt]) 전에는
+ * 묻지도 닫지도 않고, 그 뒤 한 번 묻는다(「진행 중」 = 결제 없음 → `EXPIRED`). 물을 수 없으면(결제사 빈 없음 · 모드가 다름 · 조회 능력 없음) 닫지 않고 `CONFIRM_UNRESOLVED` 를 표시해 영구 실패.
+ *
  * **바깥 트랜잭션 안에서 부르면 던진다**([IllegalStateException]) — 결제사를 부르는 코드라 락 · 트랜잭션 밖이어야 한다
  * ([PaymentLedgerStore.hasOpenTransaction]). 큐 워커는 처리기를 트랜잭션으로 감싸지 않는다.
  */
@@ -54,6 +57,8 @@ class OrderExpireTaskHandler(
     private val store: PaymentLedgerStore,
     private val router: PaymentProviderRouter,
     private val convergence: PaymentConvergence,
+    /** 창 마감 결제사 목록 · 유예를 읽는다([PaymentProperties.capturesAtWindowProviders]). 기본값 = 목록 없음(지금과 같다). */
+    private val properties: PaymentProperties = PaymentProperties(),
 ) : PaymentTaskHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -64,6 +69,10 @@ class OrderExpireTaskHandler(
         val id = run.subjectId
         val order = store.findOrder(id) ?: return
         if (order.status != PaymentOrderStatus.PENDING) return
+        // 창 마감 결제사 - 마감 + 유예 전(옛 주문의 마감 시각 작업 · 앞당겨 도는 작업)에는 묻지도 닫지도 않는다. 결제창이 마감 뒤에도 살아 있어 늦게 결제될 수 있다
+        if (properties.capturesAtWindow(order.provider) && convergence.before(properties.closableAt(order))) {
+            throw PaymentTaskRetryException("Order $id is a capture-at-window order and its close grace has not passed")
+        }
         if (router.isPushProvider(order.provider)) {
             // 푸시형(Paddle) - 서버 승인 없이 결제창 안에서 이미 결제됐을 수 있다. 거래 번호로 물어서 맞추고, 물을 수 없으면 닫지 않는다(같은 품목 새 주문과 같은 길)
             settlePush(order)
@@ -102,7 +111,13 @@ class OrderExpireTaskHandler(
         val settled = store.inTransaction { tx ->
             val locked = tx.lockOrder(id) ?: return@inTransaction null
             if (locked.status != PaymentOrderStatus.PENDING) return@inTransaction locked
-            if (snapshot == null) convergence.convergeAbsent(tx, locked, context).order else convergence.converge(tx, locked, snapshot, context).order
+            when {
+                snapshot == null -> convergence.convergeAbsent(tx, locked, context).order
+                // 창 마감 결제사의 「진행 중」은 창만 열렸고 결제는 없다는 뜻이다(돈은 창이 끝나야 잡힌다) - 유예가 지났으면 영원히 재시도하지 않고 닫는다.
+                // 그 뒤 창이 끝나 결제되면 승인 요청이 닫힌 주문을 결제 키로 물어 다시 연다([PaymentOrders.confirm])
+                snapshot.status == ProviderPaymentStatus.IN_PROGRESS && properties.capturesAtWindow(order.provider) -> convergence.expireUnpaid(tx, locked, context).order
+                else -> convergence.converge(tx, locked, snapshot, context).order
+            }
         } ?: return
         if (settled.status != PaymentOrderStatus.PENDING) return
         if (settled.reviewReason in PERMANENT_REVIEWS) throw PaymentTaskPermanentException("Order $id needs a person to review it")
@@ -133,10 +148,16 @@ class OrderExpireTaskHandler(
     private fun closeWithoutLookup(id: String, context: ConvergeContext, stillOpen: String) {
         val closed = store.inTransaction { tx ->
             val locked = tx.lockOrder(id) ?: return@inTransaction null
-            if (locked.status != PaymentOrderStatus.PENDING) locked else convergence.expireUnpaid(tx, locked, context).order
+            when {
+                locked.status != PaymentOrderStatus.PENDING -> locked
+                // 창 마감 결제사는 돈이 이미 잡혔을 수 있다 - 묻지 못한 채 닫으면 돈만 받고 지급이 없다. 유예가 지났으니(위 [handle]) 사람이 보게 표시하고 닫지 않는다
+                properties.capturesAtWindow(locked.provider) -> convergence.flagReview(tx, locked, PaymentReviewReason.CONFIRM_UNRESOLVED, context).order
+                else -> convergence.expireUnpaid(tx, locked, context).order
+            }
         } ?: return
         if (closed.status != PaymentOrderStatus.PENDING) return
-        if (closed.reviewReason in PROVIDER_RECEIVED_MARKS) throw PaymentTaskPermanentException("Order $id needs a person to review it")
+        val captureFlagged = properties.capturesAtWindow(closed.provider) && closed.reviewReason == PaymentReviewReason.CONFIRM_UNRESOLVED
+        if (closed.reviewReason in PROVIDER_RECEIVED_MARKS || captureFlagged) throw PaymentTaskPermanentException("Order $id needs a person to review it")
         throw PaymentTaskRetryException(stillOpen)
     }
 
@@ -144,8 +165,16 @@ class OrderExpireTaskHandler(
      * 만료 작업이 죽어도 이 처리기가 표시하는 것은 없다 — 줄은 아직 `PENDING` 이라 승인을 선점한 적이 없고(전이표에 `CONFIRMING` → `PENDING` 이 없다) 우리 쪽에서 돈이 움직인 적이 없다.
      * 죽는 길마다: 모드가 달라도 · 결제사 빈이 없어도 표시하지 않는다(마감이 지나면 [handle] 이 `EXPIRED` 로 닫는다) · 결제사가 돈이 들어왔다고 말했는데 금액 · 주문이 어긋나면 [PaymentConvergence] 가 표시했다
      * (그 표시가 있는 줄은 조회 없는 길에서는 닫지 않는다) · 조회가 계속 안 되거나 결제가 계속 진행 중이면 **표시 없이** 남는다 — 열려 있는 결제창으로 사용자가 승인하면 그 길이 줄을 이어 가고, 작업이 죽은 사실은 `alert` 의 `JOB_DEAD` 와 작업 줄이 말한다.
+     *
+     * **예외 — 창 마감 결제사**([PaymentProperties.capturesAtWindowProviders]): 돈이 이미 잡혔을 수 있으니 죽은 작업이 남긴 `PENDING` 에 `CONFIRM_UNRESOLVED` 를 표시한다(사람이 본다).
      */
-    override fun onDead(run: PaymentTaskRun) = Unit
+    override fun onDead(run: PaymentTaskRun) {
+        store.inTransaction { tx ->
+            val locked = tx.lockOrder(run.subjectId) ?: return@inTransaction
+            if (locked.status != PaymentOrderStatus.PENDING || !properties.capturesAtWindow(locked.provider)) return@inTransaction
+            convergence.flagReview(tx, locked, PaymentReviewReason.CONFIRM_UNRESOLVED, ConvergeContext(locked.providerMode, ConvergeSource.EXPIRE))
+        }
+    }
 }
 
 /**

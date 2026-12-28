@@ -77,6 +77,7 @@ class PaymentController(
                 choices = routing.choices(route),
                 subscriptionChoices = routing.subscriptionChoices(route),
                 currency = routing.currencyOf(route),
+                testModes = providers.associateWith { orders.openableCheckout(null, null, it)?.mode == PaymentMode.TEST },
             ),
         )
     }

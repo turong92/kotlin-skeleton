@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### payment — 창 마감 결제사 (2026-12-28)
+
+- `skeleton.payment.captures-at-window-providers`(기본 `[]`) · `capture-close-grace`(기본 `1h`): 결제창이 끝나는 순간 돈을 잡는 결제사의 `PENDING` 을 장부가 묻지 않고 닫지 않는다. 만료 작업은 마감 + 유예에 돌고(그 전에는 재시도), 유예 뒤 한 번 묻는다 — 결제됐으면 `PAID`, 「진행 중」이면 `EXPIRED`, 물을 수 없으면(결제사 빈 없음 · 모드가 다름 · 조회 능력 없음) `CONFIRM_UNRESOLVED` 표시 후 작업 끝(작업이 죽어도 같은 표시). 유예 안의 승인은 받는다. 결제창 그만둠은 닫지 않고 한 번 묻는다. 닫힌 주문의 늦은 승인은 승인을 다시 부르지 않고 결제 키로 물어 결제됐으면 `REOPENED_PAID` + 지급. 같은 품목의 새 주문은 그 결제사의 마감 지난 `PENDING` 을 닫지 않고 `409 OPEN_ORDER_EXISTS`. 목록이 비면 지금과 같다.
+- `GET /payments/config` 에 `testModes`(결제사 id → 테스트 키인가)를 더했다 — 결제사가 여럿일 때 화면이 고른 결제사의 시험 표시를 그린다.
+
 ### payment — 조회 없는 결제사의 손 마감 (2026-12-28)
 
 - 운영자 경로 다섯(`skeleton.payment.admin.enabled`): `POST /orders/{id}/clear-refund-review`(`payment.operate`) — 줄은 모두 닫혔는데 남은 `REFUND_MISMATCH` 를 주문 단위로 푼다, `POST /orders/{id}/resolve-paid` · `POST /orders/{id}/resolve-unpaid`(`payment.operate`) — 결제사가 끝내 답하지 않은 `CONFIRM_UNRESOLVED` 주문을 `PAID` · `FAILED` 로, `POST /refunds/{id}/resolve`(`payment.operate`, `succeeded: true` 는 `payment.refund` 도) — 정산 작업이 손을 뗀(보낸 지 `refund.settle-delay` 가 지난) `PENDING` 환불 줄을 `SUCCEEDED` · `FAILED` 로, `POST /orders/{id}/record-refund`(`payment.refund`, `Idempotency-Key`) — 결제사 관리 화면에서 한 환불을 `origin` `PROVIDER` 의 `SUCCEEDED` 줄로 적는다.

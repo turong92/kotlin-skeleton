@@ -27,10 +27,30 @@ data class PaymentProperties(
     val erasure: Erasure = Erasure(),
     /** (장부) 구독 — 기본 꺼짐. 켜는 앱이 플랜([SubscriptionPlans])과 암호 키(`crypto`)를 낸다. */
     val subscription: Subscription = Subscription(),
+    /**
+     * (장부) **결제창이 끝나는 순간 돈이 잡히는** 결제사 id - 「결제창 결제사는 서버 승인 없이 돈을 움직이지 않는다」([PaymentCheckoutGateway])를 따르지 않는 결제사다.
+     * 이 결제사의 `PENDING` 은 조회 없이 조용히 닫지 않는다: 만료 작업은 마감 + [captureCloseGrace] 에 한 번 묻고 닫으며, 물을 수 없으면 사람이 보게 표시한다(`CONFIRM_UNRESOLVED`).
+     * 「그만둠」은 닫지 않고 묻기만 하고, 닫힌 주문에 승인 요청이 오면 결제 키로 물어 결제됐으면 다시 연다. **빈이 꺼져 있어도 읽어야 해서 결제사 빈이 아니라 설정에 둔다.**
+     * 기본 빈 목록 = 모든 결제사가 지금과 같다.
+     */
+    val capturesAtWindowProviders: Set<String> = emptySet(),
+    /**
+     * (장부) 그런 결제사의 주문은 결제 마감이 아니라 **마감 + 이 유예** 에 처음 만료 작업이 돈다 - 마감 뒤에도 결제창이 살아 있어 늦게 결제될 수 있다(재열기 · 인증 지연).
+     * 결제창이 마감 뒤에 살아 있을 수 있는 시간보다 길게, 만료 작업 재시도 총합보다 짧게. 목록 밖 결제사에는 쓰이지 않는다. 0 이상.
+     */
+    val captureCloseGrace: Duration = Duration.ofHours(1),
 ) {
     init {
         require(checkoutTtl > Duration.ZERO) { "skeleton.payment.checkout-ttl must be positive" }
+        require(!captureCloseGrace.isNegative) { "skeleton.payment.capture-close-grace must not be negative" }
     }
+
+    /** [capturesAtWindowProviders] 에 든 결제사인가(앞뒤 공백 · 대소문자 무시). */
+    fun capturesAtWindow(providerId: String): Boolean = capturesAtWindowProviders.any { it.trim().equals(providerId.trim(), ignoreCase = true) }
+
+    /** 이 결제사 주문을 닫아도 되는 가장 이른 때 - 창 마감 결제사는 마감 + 유예, 나머지는 마감. */
+    fun closableAt(order: PaymentOrder): java.time.Instant =
+        if (capturesAtWindow(order.provider)) order.checkoutExpiresAt.plus(captureCloseGrace) else order.checkoutExpiresAt
 
     /**
      * 같은 계정 · 같은 품목(`itemType` · `itemRef` · 수량)으로 결제사 주문이 열려 있는(`PENDING` · `CONFIRMING`) 동안 새 주문을 만들지 않는다.

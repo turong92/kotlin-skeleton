@@ -112,8 +112,8 @@ class PaymentLedgerAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun orderExpireTaskHandler(store: PaymentLedgerStore, router: PaymentProviderRouter, convergence: PaymentConvergence): OrderExpireTaskHandler =
-        OrderExpireTaskHandler(store, router, convergence)
+    fun orderExpireTaskHandler(store: PaymentLedgerStore, router: PaymentProviderRouter, convergence: PaymentConvergence, properties: PaymentProperties): OrderExpireTaskHandler =
+        OrderExpireTaskHandler(store, router, convergence, properties)
 
     @Bean
     @ConditionalOnMissingBean

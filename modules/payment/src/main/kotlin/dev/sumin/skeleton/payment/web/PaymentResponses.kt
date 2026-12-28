@@ -205,6 +205,8 @@ data class PaymentConfigResponse(
     val choices: List<String> = emptyList(),   // 칸은 늘 나간다(비어도 `[]`) - pricePreviews 와 같다
     /** 이 요청의 결제 통화(ISO-4217) - 나라 → 결제사를 정하는 라우팅이 같이 정한다. 정할 수 없으면 null(칸은 늘 나간다). */
     val currency: String? = null,
+    /** 결제사 id -> 그 결제사가 시험 키로 끼워져 있다([providers] 마다). [testMode] 는 이 요청이 쓸 결제사 하나의 값 - 결제사가 여럿이면 화면이 고른 결제사의 값을 이것으로 읽는다. */
+    val testModes: Map<String, Boolean> = emptyMap(),
 )
 
 /** [key] 는 정책 이름(`korea` · `period-end-only` …) - 화면이 요약 문구를 고른다. 숫자는 한국 정책일 때만(설정값). */

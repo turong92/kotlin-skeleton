@@ -97,6 +97,7 @@ class PaymentUserHttpTest {
     fun `config says whether payments can be taken, and when it says not available creating an order is 503 UNAVAILABLE and makes no order`() {
         val account = account()
         mvc.perform(get("$base/config").asUser(account)).andExpect(jsonPath("$.value.available").value(true)).andExpect(jsonPath("$.value.testMode").value(true))
+            .andExpect(jsonPath("$.value.testModes.scripted").value(true)) // 결제사마다 - 화면이 고른 결제사의 시험 표시를 그린다
         val orders = store.allOrders().size
         gateway.checkoutReady = false
         try {
