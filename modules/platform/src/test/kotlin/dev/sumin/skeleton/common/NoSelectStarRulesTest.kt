@@ -26,9 +26,7 @@ class NoSelectStarRulesTest {
     fun `module main SQL names its columns instead of select star`() {
         val violations = moduleMainSqlSources().flatMap { file ->
             val relative = repoRoot.relativize(file).invariantSeparatorsPathString
-            file.readLines().mapIndexedNotNull { index, line ->
-                if (!line.isCommentLine() && SELECT_STAR.containsMatchIn(line)) "$relative:${index + 1} ${line.trim()}" else null
-            }
+            selectStars(file.readLines()).map { (line, text) -> "$relative:$line $text" }
         }
         assertEquals(
             emptyList(),
@@ -39,8 +37,30 @@ class NoSelectStarRulesTest {
         )
     }
 
-    // Kotlin 주석 줄(// · /* · KDoc *)은 SQL 이 아니다 — 「select * 를 쓰지 않는다」 같은 설명 문구에 걸리지 않게 건너뛴다.
-    private fun String.isCommentLine(): Boolean = trimStart().let { it.startsWith("//") || it.startsWith("/*") || it.startsWith("*") }
+    @Test
+    fun `the rule catches every shape of a star but not count`() {
+        listOf(
+            listOf("select * from t"), listOf("select distinct t.* from t"), listOf("select a.id, b.* from a join b"),
+            listOf("insert into t values (1) returning *"), listOf("select", "    *", "from t"), listOf("select ${'$'}A.* from t"),
+        ).forEach { assertEquals(1, selectStars(it).size, it.toString()) }
+        listOf("select count(*) from t", "select id, count(*) from t", "// select * 를 쓰지 않는다", " * select * 를 쓰지 않는다").forEach {
+            assertEquals(emptyList(), selectStars(listOf(it)), it)
+        }
+    }
+
+    /** (줄 번호, 그 줄) — 여러 줄에 걸친 SQL 도 보려고 이어 붙여 찾는다. 주석 줄은 SQL 이 아니라 비운다 */
+    private fun selectStars(lines: List<String>): List<Pair<Int, String>> {
+        val text = lines.joinToString("\n") { if (it.isCommentLine()) "" else it }
+        return SELECT_STAR.findAll(text).map { match ->
+            val line = text.substring(0, match.range.first).count { it == '\n' }
+            line + 1 to lines[line].trim()
+        }.toList()
+    }
+
+    // Kotlin 주석 줄(// · /* · KDoc `* 글자`)은 SQL 이 아니다 — 「select * 를 쓰지 않는다」 같은 설명 문구에 걸리지 않게 비운다.
+    // 여러 줄 SQL 의 별표 줄은 `*` 하나거나 `*,` 라 주석으로 치지 않는다.
+    private fun String.isCommentLine(): Boolean =
+        trimStart().let { it.startsWith("//") || it.startsWith("/*") || it.startsWith("* ") || it.startsWith("*/") }
 
     private fun moduleMainSqlSources(): List<Path> =
         Files.list(repoRoot.resolve("modules")).use { modules ->
@@ -55,7 +75,7 @@ class NoSelectStarRulesTest {
         }
 
     private companion object {
-        // select * · select distinct * · select t.* (count(*) 는 맞지 않는다)
-        val SELECT_STAR = Regex("""\bselect\s+(?:distinct\s+)?(?:\w+\.)?\*""", RegexOption.IGNORE_CASE)
+        // select * · select distinct * · select t.* · returning * · , t.* (count(*) 는 맞지 않는다)
+        val SELECT_STAR = Regex("""\b(?:select|returning)\s+(?:distinct\s+|all\s+)?(?:[\w$"{}]+\.)?\*|,\s*[\w$"{}]+\.\*""", RegexOption.IGNORE_CASE)
     }
 }
