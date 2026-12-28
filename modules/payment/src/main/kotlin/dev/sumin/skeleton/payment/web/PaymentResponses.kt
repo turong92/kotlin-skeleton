@@ -16,6 +16,7 @@ import dev.sumin.skeleton.payment.PaymentRefund
 import dev.sumin.skeleton.payment.PaymentRefundStatus
 import dev.sumin.skeleton.payment.PaymentWebhookEvent
 import dev.sumin.skeleton.payment.RefundOrderInfo
+import dev.sumin.skeleton.payment.manualRefundFrom
 import java.time.Instant
 
 /*
@@ -252,6 +253,8 @@ data class AdminOrderResponse(
     val discountAmount: Long,
     val discounts: List<DiscountLineResponse>,
     val settlement: String,
+    /** 손 마감(`resolve-paid` · `resolve-unpaid` · `clear-refund-review` · `record-refund`)의 문이 열렸는지 — 조회 없는 결제사이거나 창 마감 결제사의 표시된 `PENDING`. 주문 상태 조건은 경로마다 따로다. 칸은 늘 온다. */
+    val manualResolution: Boolean,
 ) {
     companion object {
         fun of(view: OperatorOrderView): AdminOrderResponse {
@@ -267,6 +270,7 @@ data class AdminOrderResponse(
                 accountErasedAt = view.order.accountErasedAt,
                 refundBlock = view.refundBlock?.name,
                 originalAmount = o.originalAmount, discountAmount = o.discountAmount, discounts = o.discounts, settlement = o.settlement,
+                manualResolution = view.manualResolution,
             )
         }
     }
@@ -293,6 +297,8 @@ data class AdminRefundResponse(
     val orderKind: String?,
     /** 그 주문에 서버에서 환불을 보낼 수 없는 이유 - [AdminOrderResponse.refundBlock] 과 같다. */
     val refundBlock: String?,
+    /** 이 `PENDING` 줄을 손으로 닫을 수 있는 가장 이른 때(`resolve`) — 보낸 때 + `refund.settle-delay`. 조회되는 결제사이거나 열린 줄이 아니면 `null`. 칸은 늘 온다. */
+    val manualResolvableAt: Instant?,
 ) {
     companion object {
         fun of(refund: PaymentRefund, order: RefundOrderInfo? = null): AdminRefundResponse {
@@ -301,6 +307,7 @@ data class AdminRefundResponse(
                 id = r.id, orderId = r.orderId, status = r.status, amount = r.amount, reasonCode = r.reasonCode, origin = r.origin, requestedAt = r.requestedAt, completedAt = r.completedAt,
                 closedBy = r.closedBy, requestedBy = refund.requestedBy, decidedBy = refund.decidedBy, failureCode = refund.failureCode, requestedAmount = r.requestedAmount,
                 keepSubscription = refund.keepSubscription, orderKind = order?.kind?.name, refundBlock = order?.block?.name,
+                manualResolvableAt = order?.manualRefundAfter?.takeIf { refund.status == PaymentRefundStatus.PENDING }?.let { manualRefundFrom(refund, it) },
             )
         }
     }
@@ -341,7 +348,7 @@ data class AdminOrderDetailResponse(val order: AdminOrderResponse, val refunds: 
     companion object {
         fun of(detail: OperatorOrderDetail) = AdminOrderDetailResponse(
             order = AdminOrderResponse.of(detail.view),
-            refunds = detail.view.refunds.map { AdminRefundResponse.of(it, RefundOrderInfo(detail.view.order.kind, detail.view.refundBlock)) },
+            refunds = detail.view.refunds.map { AdminRefundResponse.of(it, RefundOrderInfo(detail.view.order.kind, detail.view.refundBlock, detail.view.manualRefundAfter)) },
             events = detail.events.mapIndexed { index, event -> EventResponse.of(index + 1, event) },
         )
     }

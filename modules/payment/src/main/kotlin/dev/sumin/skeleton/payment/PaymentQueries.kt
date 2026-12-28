@@ -9,8 +9,19 @@ data class OrderView(val order: PaymentOrder, val refunds: List<PaymentRefund>, 
 
 data class OrderPage(val values: List<OrderView>, val next: OrderCursor?)
 
-/** 운영자가 보는 주문 — [reviewReason] 은 줄에 찍힌 이유가 있으면 그것, 없으면 [ReviewReasons] 가 오래됨 · 지급 · 회수로 파생한 것. */
-data class OperatorOrderView(val order: PaymentOrder, val refunds: List<PaymentRefund>, val reviewReason: String?, val refundBlock: RefundBlock? = null, val discounts: List<OrderDiscount> = emptyList()) {
+/**
+ * 운영자가 보는 주문 — [reviewReason] 은 줄에 찍힌 이유가 있으면 그것, 없으면 [ReviewReasons] 가 오래됨 · 지급 · 회수로 파생한 것.
+ * [manualResolution] 은 주문 손 마감의 문([manualResolutionOpen]), [manualRefundAfter] 는 환불 줄을 손으로 닫을 수 있게 되기까지의 시간(조회되는 결제사면 `null`).
+ */
+data class OperatorOrderView(
+    val order: PaymentOrder,
+    val refunds: List<PaymentRefund>,
+    val reviewReason: String?,
+    val refundBlock: RefundBlock? = null,
+    val discounts: List<OrderDiscount> = emptyList(),
+    val manualResolution: Boolean = false,
+    val manualRefundAfter: java.time.Duration? = null,
+) {
     val summary: PaymentRefundSummary get() = PaymentRefundSummary.of(order, refunds)
 }
 
@@ -26,8 +37,8 @@ enum class RefundBlock {
     MODE_MISMATCH,
 }
 
-/** 환불 줄이 가리키는 주문의 종류와 환불이 막힌 이유 - 환불 요청 목록이 주문을 따로 열지 않고도 단추를 정할 수 있게. */
-data class RefundOrderInfo(val kind: PaymentOrderKind, val block: RefundBlock?)
+/** 환불 줄이 가리키는 주문의 종류와 환불이 막힌 이유 - 환불 요청 목록이 주문을 따로 열지 않고도 단추를 정할 수 있게. [manualRefundAfter] 는 [OperatorOrderView.manualRefundAfter] 와 같다. */
+data class RefundOrderInfo(val kind: PaymentOrderKind, val block: RefundBlock?, val manualRefundAfter: java.time.Duration? = null)
 
 data class OperatorOrderPage(val values: List<OperatorOrderView>, val next: OrderCursor?)
 
@@ -89,9 +100,15 @@ class PaymentQueries(
     private val store: PaymentLedgerStore,
     private val router: PaymentProviderRouter,
     private val writer: PaymentLedgerWriter,
-    properties: PaymentProperties,
+    private val properties: PaymentProperties,
 ) {
     private val reasons = ReviewReasons(properties.admin.staleAfter)
+
+    private fun operatorView(order: PaymentOrder, refunds: List<PaymentRefund>, now: Instant, discounts: List<OrderDiscount>) =
+        OperatorOrderView(order, refunds, reasons.of(order, refunds, now), refundBlockOf(order), discounts, manualResolutionOpen(router, properties, order), manualRefundAfter(order))
+
+    /** 조회 없는 결제사의 환불 줄만 손으로 닫는다([PaymentManualResolutions.resolveRefund] 와 같은 문) — 그때까지의 시간은 `settle-delay`. */
+    private fun manualRefundAfter(order: PaymentOrder): java.time.Duration? = if (syncIsTheAnswer(router, order)) null else properties.refund.settleDelay
 
     /** 내 결제 내역 — 결제하지 않은 시도(`PENDING`)는 빠진다. */
     fun myOrders(accountId: String, before: OrderCursor?, size: Int): OrderPage {
@@ -112,7 +129,7 @@ class PaymentQueries(
         val page = rows.take(limit)
         val refunds = refundsOf(page)
         val discounts = discountsOf(page)
-        return OperatorOrderPage(page.map { OperatorOrderView(it, refunds[it.id].orEmpty(), reasons.of(it, refunds[it.id].orEmpty(), now), refundBlockOf(it), discounts[it.id].orEmpty()) }, nextOf(rows.size > limit, page.lastOrNull()))
+        return OperatorOrderPage(page.map { operatorView(it, refunds[it.id].orEmpty(), now, discounts[it.id].orEmpty()) }, nextOf(rows.size > limit, page.lastOrNull()))
     }
 
     /** 주문 id 또는 결제사 결제 번호의 정확한 값 — 한두 줄이라 커서가 없다. 결제 번호는 `provider in (아는 결제사)` 와 같이 찾아 유니크 인덱스를 탄다. */
@@ -123,7 +140,7 @@ class PaymentQueries(
             .filter { query.settlement == null || it.settlement == query.settlement }
         val refunds = refundsOf(found)
         val discounts = discountsOf(found)
-        val views = found.map { OperatorOrderView(it, refunds[it.id].orEmpty(), reasons.of(it, refunds[it.id].orEmpty(), now), refundBlockOf(it), discounts[it.id].orEmpty()) }
+        val views = found.map { operatorView(it, refunds[it.id].orEmpty(), now, discounts[it.id].orEmpty()) }
             .filter { !query.review || it.reviewReason != null }
             .sortedWith(compareByDescending<OperatorOrderView> { it.order.createdAt }.thenByDescending { it.order.id })
             .take(limit)
@@ -157,7 +174,7 @@ class PaymentQueries(
 
     fun operatorView(order: PaymentOrder): OperatorOrderView {
         val refunds = store.listRefunds(order.id)
-        return OperatorOrderView(order, refunds, reasons.of(order, refunds, writer.now()), refundBlockOf(order), store.listOrderDiscounts(listOf(order.id)))
+        return operatorView(order, refunds, writer.now(), store.listOrderDiscounts(listOf(order.id)))
     }
 
     /** 환불 줄 목록, 최신순. */
@@ -169,7 +186,7 @@ class PaymentQueries(
         return RefundPage(page, if (rows.size > limit) page.lastOrNull()?.let { RefundCursor(it.requestedAt, it.id) } else null, orders)
     }
 
-    fun refundInfo(order: PaymentOrder): RefundOrderInfo = RefundOrderInfo(order.kind, refundBlockOf(order))
+    fun refundInfo(order: PaymentOrder): RefundOrderInfo = RefundOrderInfo(order.kind, refundBlockOf(order), manualRefundAfter(order))
 
     /**
      * 서버에서 환불을 보낼 수 없는 이유 - 환불 전 확인과 같은 판정을 **설정만 보고** 한다(외부 호출 없음). 환불·조회 능력이 둘 다 있어야 하고(없으면 [RefundBlock.UNSUPPORTED] - 조회 없이 환불만 밝힌 결제사([PaymentRefundGateway.refundsWithoutLookup])는 환불 능력만),

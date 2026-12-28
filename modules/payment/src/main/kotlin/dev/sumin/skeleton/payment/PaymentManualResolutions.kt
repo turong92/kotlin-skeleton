@@ -72,8 +72,7 @@ class PaymentManualResolutions(
             val now = writer.now()
             // 정산 작업이 손을 뗀 줄만 — 보낸 지 settle-delay 가 지났으면 작업이 이미 봤다(조회가 없으니 표시만 하고 멈춘다).
             // 표시 칸은 보지 않는다: 다른 돈 이유가 칸을 쥐면 REFUND_MISMATCH 가 안 찍혀도 줄은 사람을 기다린다
-            val sentAt = refund.sentAt ?: refund.requestedAt
-            if (refund.status != PaymentRefundStatus.PENDING || now.isBefore(sentAt.plus(settleDelay))) throw PaymentRefundNotAllowedException()
+            if (refund.status != PaymentRefundStatus.PENDING || now.isBefore(manualRefundFrom(refund, settleDelay))) throw PaymentRefundNotAllowedException()
             val ctx = ConvergeContext(order.providerMode, ConvergeSource.SYNC, PaymentActor.OPERATOR, operatorId, now)
             val after = if (succeeded) {
                 // 결제사가 접수 때 준 번호가 줄에 있으면 그 번호여야 한다 — 덮어쓰면 그 번호의 승인 웹훅이 짝을 못 찾아 한 번 더 센다
@@ -170,7 +169,7 @@ class PaymentManualResolutions(
         store.requireNoOpenTransaction("PaymentManualResolutions.resolveOrder")
         if (!confirmedAtProvider) throw PaymentOrderCloseNeedsConfirmationException()
         val order0 = store.findOrder(orderId) ?: throw PaymentOrderNotFoundException()
-        if (!stuckCapture(order0) && syncIsTheAnswer(order0)) throw PaymentOrderNotClosableException()
+        if (!manualResolutionOpen(router, properties, order0)) throw PaymentOrderNotClosableException()
         return store.inTransaction { tx ->
             val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
             val unresolved = order.status == PaymentOrderStatus.CONFIRMING && order.reviewReason == PaymentReviewReason.CONFIRM_UNRESOLVED
@@ -193,19 +192,7 @@ class PaymentManualResolutions(
         return if (held != null) convergence.flagReview(tx, cleared, held, ctx).order else cleared
     }
 
-    /**
-     * 결제사 조회가 되면 사람이 아니라 「결제사와 맞추기」가 답이다. 꺼진 결제사도 손으로 닫지 않는다 — 다시 켜고 맞춘다
-     * (손으로 번호 없이 적은 줄 옆에 다시 켠 뒤의 맞추기가 한 줄을 더 만든다). 조회 능력이 없는 결제사만 사람이 닫는다.
-     */
-    private fun syncIsTheAnswer(order: PaymentOrder): Boolean =
-        try {
-            router.gateway(order.provider, PaymentLookupGateway::class)
-            true
-        } catch (_: PaymentCapabilityUnsupportedException) {
-            false
-        } catch (_: PaymentProviderNotFoundException) {
-            true
-        }
+    private fun syncIsTheAnswer(order: PaymentOrder): Boolean = syncIsTheAnswer(router, order)
 
     private fun sameRecord(existing: PaymentRefund, orderId: String, amount: Long, cancelId: String): PaymentRefund {
         if (existing.orderId != orderId || existing.origin != PaymentRefundOrigin.PROVIDER || existing.amount.amount != amount || existing.providerRefundId != cancelId) {
@@ -223,3 +210,25 @@ class PaymentManualResolutions(
         const val OPERATOR_CLOSED = "OPERATOR_CLOSED"
     }
 }
+
+/**
+ * 결제사 조회가 되면 사람이 아니라 「결제사와 맞추기」가 답이다. 꺼진 결제사도 손으로 닫지 않는다 — 다시 켜고 맞춘다
+ * (손으로 번호 없이 적은 줄 옆에 다시 켠 뒤의 맞추기가 한 줄을 더 만든다). 조회 능력이 없는 결제사만 사람이 닫는다.
+ */
+internal fun syncIsTheAnswer(router: PaymentProviderRouter, order: PaymentOrder): Boolean =
+    try {
+        router.gateway(order.provider, PaymentLookupGateway::class)
+        true
+    } catch (_: PaymentCapabilityUnsupportedException) {
+        false
+    } catch (_: PaymentProviderNotFoundException) {
+        true
+    }
+
+/** 주문 손 마감의 문 — 조회 없는 결제사이거나 [PaymentProperties.stuckCapture]. 운영자 응답의 `manualResolution` 칸도 이것으로 정한다(상태 조건은 경로마다 따로). */
+internal fun manualResolutionOpen(router: PaymentProviderRouter, properties: PaymentProperties, order: PaymentOrder): Boolean =
+    properties.stuckCapture(order) || !syncIsTheAnswer(router, order)
+
+/** `PENDING` 환불 줄을 손으로 닫을 수 있는 가장 이른 때 — 정산 작업이 손을 뗀 때(보낸 때 + `settle-delay`). */
+internal fun manualRefundFrom(refund: PaymentRefund, settleDelay: java.time.Duration): java.time.Instant =
+    (refund.sentAt ?: refund.requestedAt).plus(settleDelay)

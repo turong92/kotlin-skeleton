@@ -181,7 +181,7 @@
 
 ### 손 마감 (`PaymentManualResolutions`)
 
-조회 능력이 없는 결제사는 「결제사와 맞추기」가 물을 곳이 없어 `CONFIRM_UNRESOLVED` 주문 · 정산 작업이 손을 뗀(보낸 지 `refund.settle-delay` 가 지난) `PENDING` 환불 줄이 그대로 남는다 — 다른 돈 이유가 검토 칸을 쥐어 `REFUND_MISMATCH` 가 못 찍혀도 경보는 나가고 같은 길로 닫는다. 운영자가 결제사 관리 화면에서 본 것을 장부에 적어 닫는다: 주문은 `PAID` · `FAILED` 로, 환불 줄은 `SUCCEEDED` · `FAILED`(`NOT_APPLIED`)로, 콘솔에서 직접 한 환불은 `origin` `PROVIDER` 의 `SUCCEEDED` 줄로. 표시가 찍힌 뒤 웹훅 · 늦은 응답이 줄을 닫아 `REFUND_MISMATCH` 만 남으면(조회가 없어 자동으로 풀 길이 없다) `clear-refund-review` 가 주문 단위로 푼다. **결제사를 부르지 않고 돈을 움직이지 않는다.** `confirmedAtProvider: true` 가 있어야 하고, 금액이 장부와 맞지 않으면 `409 MANUAL_AMOUNT_MISMATCH`, 조회되는 결제사 · 꺼진 결제사(다시 켜고 맞춘다) · 이미 깨끗한 줄은 `409`. 행동마다 `OperatorAuditLog` 한 줄. 경로 · 권한은 [계약 §3](../payment-http-contract.md).
+조회 능력이 없는 결제사는 「결제사와 맞추기」가 물을 곳이 없어 `CONFIRM_UNRESOLVED` 주문 · 정산 작업이 손을 뗀(보낸 지 `refund.settle-delay` 가 지난) `PENDING` 환불 줄이 그대로 남는다 — 다른 돈 이유가 검토 칸을 쥐어 `REFUND_MISMATCH` 가 못 찍혀도 경보는 나가고 같은 길로 닫는다. 운영자가 결제사 관리 화면에서 본 것을 장부에 적어 닫는다: 주문은 `PAID` · `FAILED` 로, 환불 줄은 `SUCCEEDED` · `FAILED`(`NOT_APPLIED`)로, 콘솔에서 직접 한 환불은 `origin` `PROVIDER` 의 `SUCCEEDED` 줄로. 표시가 찍힌 뒤 웹훅 · 늦은 응답이 줄을 닫아 `REFUND_MISMATCH` 만 남으면(조회가 없어 자동으로 풀 길이 없다) `clear-refund-review` 가 주문 단위로 푼다. **결제사를 부르지 않고 돈을 움직이지 않는다.** `confirmedAtProvider: true` 가 있어야 하고, 금액이 장부와 맞지 않으면 `409 MANUAL_AMOUNT_MISMATCH`, 조회되는 결제사 · 꺼진 결제사(다시 켜고 맞춘다) · 이미 깨끗한 줄은 `409`. 행동마다 `OperatorAuditLog` 한 줄. 운영자 응답이 같은 판정을 미리 싣는다 — 주문 `manualResolution`(조회 없는 결제사 또는 창 마감 결제사의 표시된 `PENDING`), 환불 줄 `manualResolvableAt`(보낸 때 + `settle-delay`, 조회되는 결제사면 `null`). 경로 · 권한은 [계약 §3](../payment-http-contract.md).
 
 ## `sync` — 결제사와 맞추기가 하는 일
 

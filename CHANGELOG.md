@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - jdbc 모듈 저장소가 select * 대신 칸을 적는다 — PgBouncer 트랜잭션 풀링 뒤에서 칸을 더하는 마이그레이션이 남은 준비 문장 때문에 0A000(cached plan must not change result type) 간헐 500 을 냈다. NoSelectStarRulesTest 가 모든 모듈 main 을 막는다(허용 목록 없음).
 
+### payment — 운영자 응답에 손 마감 칸 (2026-12-28)
+
+- `AdminOrder.manualResolution`(늘 온다): 손 마감의 문이 열린 주문 — 조회 없는 결제사이거나 창 마감 결제사의 표시된 `PENDING`(`stuckCapture`). `PaymentManualResolutions` 가 받아 주는 판정을 그대로 쓴다(판정 함수 하나를 응답과 경로가 같이 부른다). `AdminRefund.manualResolvableAt`(늘 온다): `PENDING` 줄을 손으로 닫을 수 있는 가장 이른 때(보낸 때 + `refund.settle-delay`), 조회되는 결제사 · 닫힌 줄은 `null`. 화면이 기본 결제사(모두 조회됨)에서 늘 `409` 로 끝나는 단추를 보이지 않게.
+
 ### payment — 결제사 정산 내역 일괄 대사 (2026-12-28)
 
 - `skeleton.payment.settlement-reconcile`(기본 꺼짐): 결제사 모듈의 `PaymentSettlementSource`(지금은 `payment-toss` 의 `TossSettlementSource`, `GET /v1/settlements`)가 준 하루치 결제 · 취소 줄을 장부와 맞춘다 — 결제사엔 있고 장부엔 없음 · 장부 결제가 결제사에 없음 · 금액 · 통화 다름 · 취소 합계 다름. **장부를 고치지 않고** 날짜당 경보 한 번(`PAYMENT_SETTLEMENT_MISMATCH`, 읽지 못하면 `PAYMENT_SETTLEMENT_RECONCILE_FAILED`)과 `payment_settlement_runs` 한 줄(새 마이그레이션, 두 방언)만 남긴다 — 고치는 길은 운영자의 「결제사와 맞추기」. 날짜당 한 번은 DB 기본 키가 지킨다. 기동 때 가장 최근 날짜부터 걸고 지난 날짜는 소급하지 않는다.
