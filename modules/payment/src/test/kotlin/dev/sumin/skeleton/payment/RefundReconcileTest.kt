@@ -179,7 +179,7 @@ class RefundReconcileTest {
         val skewed = kit.gateway.lookup(PaymentLookupQuery("pay_1", null))!!.copy(remaining = PaymentAmount(1234, "KRW"))
 
         val result = kit.store.inTransaction { tx ->
-            RefundSettlement(kit.convergence, kit.writer).settle(
+            RefundSettlement(kit.convergence, kit.writer, kit.tasks).settle(
                 tx, tx.lockOrder(line.orderId)!!, line.id, skewed, kit.time.now(),
                 ConvergeContext(PaymentMode.TEST, ConvergeSource.REFUND), PaymentProperties.Refund(settleDelay = settleDelay),
             )

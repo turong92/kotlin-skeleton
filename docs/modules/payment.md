@@ -142,7 +142,7 @@
 
 **환불**: `REQUESTED` → `PENDING` · `REJECTED` · `WITHDRAWN` / `PENDING` → `SUCCEEDED` · `FAILED`. 표에 없지만 **결제사 증거로만** `FAILED` → `SUCCEEDED` 가 열려 있다(`PaymentRefundTransitions.isAllowedByProviderEvidence`): 우리가 닫은 줄(적용 안 됨 · 거절)에 같은 번호 · 같은 금액의 환불을 결제사가 이뤄졌다고 알려 오면(웹훅 승인 · 조회 맞추기 · 늦게 온 응답) 줄이 되살아나 주문에 한 번 반영된다(합계가 결제액을 넘으면 되살리지 않고 `REFUND_MISMATCH` 로 사람이 본다). 줄이 처음 생길 때의 상태는 `REQUESTED`(본인 요청) · `PENDING`(운영자 직접 환불) · `SUCCEEDED`(결제사 쪽 취소를 장부에 맞춰 넣은 줄). 주문당 열린 환불(`REQUESTED` · `PENDING`)은 하나뿐이다(`open_key` 유니크).
 
-흐름: 주문 만들기 → (결제창) → 승인(`confirm`: 선점 → 호출 → 확정) → 지급. 승인에서 결제사의 답을 모르면 `CONFIRMING` 에 두고 **조회 작업**(`reconcile.first-delay` 뒤 첫 조회, `max-attempts` 번)이 결제사가 끝 상태를 말할 때까지 묻는다. 안 만든 결제는 **만료 작업**(`checkout-ttl` 뒤)이 결제사에 물어 닫는다. 작업 여섯 종: `payment-order-expire` · `payment-order-reconcile` · `payment-order-fulfil` · `payment-refund-reconcile` · `payment-refund-apply` · `payment-webhook`.
+흐름: 주문 만들기 → (결제창) → 승인(`confirm`: 선점 → 호출 → 확정) → 지급. 승인에서 결제사의 답을 모르면 `CONFIRMING` 에 두고 **조회 작업**(`reconcile.first-delay` 뒤 첫 조회, `max-attempts` 번)이 결제사가 끝 상태를 말할 때까지 묻는다. 안 만든 결제는 **만료 작업**(`checkout-ttl` 뒤)이 결제사에 물어 닫는다. 작업 일곱 종: `payment-order-expire` · `payment-order-reconcile` · `payment-order-fulfil` · `payment-refund-reconcile` · `payment-refund-apply` · `payment-refund-recheck` · `payment-webhook`.
 
 ## 검토 이유와 누가 푸는가
 
@@ -250,6 +250,7 @@
 | `refund.requests-enabled` | `true` | 본인이 환불 **요청**을 만들 수 있다 (돈은 운영자가 움직인다) |
 | `refund.settle-delay` | `2m` | 환불 선점 뒤 첫 조회까지. 결제사 응답 제한보다 길어야 한다(어기면 기동 실패 — 「적용 안 됨」으로 닫은 뒤 앞선 요청이 늦게 적용되는 경우를 줄인다) |
 | `refund.provider-pending-timeout` | `24h` | 결제사가 **접수했다**고 답했는데 조회에 안 보이는 환불 줄을, 이 시간 뒤 사람이 누른 「결제사와 맞추기」가 `NOT_APPLIED` 로 닫을 수 있다 |
+| `refund.recheck-after` | `[3h, 24h]` | 「적용 안 됨」(`NOT_APPLIED`)으로 닫은 환불을 닫은 시각부터 이 지연마다 결제사에 다시 묻는다(`payment-refund-recheck`, 조회 실패는 재시도만 · 표시 없음). 늦게 이뤄졌으면 번호 없는 줄도 금액 · 시간 창(보낸 1분 전 ~ 닫은 뒤 2일)으로 짝지어 되살린다. 빈 목록이면 다시 묻지 않는다 |
 | `webhook.enabled` | `true` | 웹훅 경로를 연다 (`PaymentWebhookGateway` 빈이 있을 때만 뜻이 있다). 수신함 서비스 · 처리 작업은 이 값과 무관하게 선다 |
 | `webhook.path-token` | `""` | 주소 끝의 비밀 조각. 서명 없는 결제사는 이 값이 맞아야 닿는다(비면 늘 404). 보호 환경에서 비었거나 약하면 기동 실패. 비밀이라 `toString` 이 찍지 않는다 |
 | `webhook.max-body-bytes` | `65536` | 본문 크기 제한. 넘으면 413. 1 ~ 1048576 |

@@ -31,7 +31,7 @@ class RefundSettlementTimingTest {
         kit.advance(settleDelay.plusSeconds(30)) // 락을 기다리느라 판정이 기한 뒤가 됐다
 
         val result = kit.store.inTransaction { tx ->
-            RefundSettlement(kit.convergence, kit.writer).settle(
+            RefundSettlement(kit.convergence, kit.writer, kit.tasks).settle(
                 tx, tx.lockOrder(line.orderId)!!, line.id, snapshot, lookedAt,
                 ConvergeContext(PaymentMode.TEST, ConvergeSource.REFUND), PaymentProperties.Refund(settleDelay = settleDelay),
             )
@@ -83,7 +83,7 @@ class RefundSettlementTimingTest {
         assertNull(kit.order(line.orderId).reviewReason)
 
         val result = kit.store.inTransaction { tx ->
-            RefundSettlement(kit.convergence, kit.writer).settle(
+            RefundSettlement(kit.convergence, kit.writer, kit.tasks).settle(
                 tx, tx.lockOrder(line.orderId)!!, line.id, snapshot, lookedAt,
                 ConvergeContext(PaymentMode.TEST, ConvergeSource.REFUND), PaymentProperties.Refund(settleDelay = settleDelay),
             )

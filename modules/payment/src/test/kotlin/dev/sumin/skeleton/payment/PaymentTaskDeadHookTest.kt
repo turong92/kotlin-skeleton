@@ -85,7 +85,7 @@ class PaymentTaskDeadHookTest {
         val staleFirstRead = object : PaymentLedgerStore by kit.store {
             override fun findRefund(id: String): PaymentRefund? = if (id == pending.id) pending else kit.store.findRefund(id)
         }
-        val handler = RefundReconcileTaskHandler(staleFirstRead, kit.router, kit.convergence, kit.writer, kit.properties)
+        val handler = RefundReconcileTaskHandler(staleFirstRead, kit.tasks, kit.router, kit.convergence, kit.writer, kit.properties)
 
         handler.onDead(dead(PaymentTaskTypes.REFUND_RECONCILE, pending.id))
 

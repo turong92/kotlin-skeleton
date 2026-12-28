@@ -12,13 +12,14 @@ import org.slf4j.LoggerFactory
  */
 class RefundReconcileTaskHandler(
     private val store: PaymentLedgerStore,
+    tasks: PaymentTasks,
     private val router: PaymentProviderRouter,
     private val convergence: PaymentConvergence,
     private val writer: PaymentLedgerWriter,
     private val properties: PaymentProperties,
 ) : PaymentTaskHandler {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val settlement = RefundSettlement(convergence, writer)
+    private val settlement = RefundSettlement(convergence, writer, tasks)
 
     override val type: String = PaymentTaskTypes.REFUND_RECONCILE
 
@@ -85,6 +86,50 @@ class RefundReconcileTaskHandler(
         store.inTransaction { tx ->
             val locked = tx.lockOrder(orderId) ?: return@inTransaction
             convergence.flagReview(tx, locked, reason, ConvergeContext(mode, ConvergeSource.REFUND))
+        }
+    }
+}
+
+/**
+ * `payment-refund-recheck` — 환불 줄을 「적용 안 됨」으로 닫을 때 `refund.recheck-after` 마다 넣은 작업. 줄이 아직 그 상태면 결제사에 다시 묻고 주문 락 안에서 장부를 맞춘다
+ * (늦게 이뤄졌으면 [LedgerRefundConvergence] 가 그 줄을 되살린다 — 이미 되살린 줄 · 다른 길로 맞춘 취소는 다시 세지 않는다).
+ * 묻기만 하는 작업이라 결제사가 대답하지 못하면 다시 할 뿐 표시를 찍지 않는다(줄은 이미 닫혀 다음 환불을 막지 않는다). 다음 재조회 · 사람이 누른 맞추기가 뒤를 잇는다.
+ *
+ * **바깥 트랜잭션 안에서 부르면 던진다**(결제사를 부르는 코드다).
+ */
+class RefundRecheckTaskHandler(
+    private val store: PaymentLedgerStore,
+    private val router: PaymentProviderRouter,
+    private val convergence: PaymentConvergence,
+    private val writer: PaymentLedgerWriter,
+) : PaymentTaskHandler {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    override val type: String = PaymentTaskTypes.REFUND_RECHECK
+
+    override fun handle(run: PaymentTaskRun) {
+        store.requireNoOpenTransaction("The refund recheck task")
+        val refund = store.findRefund(run.subjectId) ?: return
+        if (refund.status != PaymentRefundStatus.FAILED || refund.failureCode != RefundSettlement.NOT_APPLIED) return
+        val order = store.findOrder(refund.orderId) ?: return
+        val gateway = try {
+            router.gateway(order.provider, PaymentLookupGateway::class)
+        } catch (e: PaymentProviderNotFoundException) {
+            throw PaymentTaskRetryException("No payment provider is available to recheck refund ${refund.id}")
+        } catch (e: PaymentCapabilityUnsupportedException) {
+            return
+        }
+        if (gateway.mode != order.providerMode) return
+        val at = writer.now()
+        val snapshot = try {
+            gateway.lookup(order.lookupQuery())
+        } catch (e: Exception) {
+            log.warn("payment lookup failed for refund recheck refund={} attempt={}/{} exception={}", refund.id, run.attempt, run.maxAttempts, e.javaClass.simpleName)
+            throw PaymentTaskRetryException("Payment lookup is unavailable for refund ${refund.id}")
+        } ?: return // 결제사가 결제를 모른다 - 맞출 것이 없다(사람이 누른 맞추기가 본다)
+        store.inTransaction { tx ->
+            val locked = tx.lockOrder(order.id) ?: return@inTransaction
+            convergence.converge(tx, locked, snapshot, ConvergeContext(gateway.mode, ConvergeSource.REFUND, snapshotAt = at))
         }
     }
 }

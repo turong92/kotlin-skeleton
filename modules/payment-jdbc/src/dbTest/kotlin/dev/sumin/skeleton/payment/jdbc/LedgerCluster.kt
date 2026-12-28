@@ -161,7 +161,7 @@ class LedgerInstance(
     val fulfil = OrderFulfilTaskHandler(fulfillment, store, convergence)
     val applier = PaymentRefundApplier(store, InstanceListener(listener, plantedFailures), fulfillment, writer)
     val refunds = PaymentRefunds(store, tasks, router, convergence, applier, writer, properties)
-    val refundReconcile = RefundReconcileTaskHandler(store, router, convergence, writer, properties)
+    val refundReconcile = RefundReconcileTaskHandler(store, tasks, router, convergence, writer, properties)
     val refundApply = RefundApplyTaskHandler(applier, store, convergence)
     val inbox = PaymentWebhookInbox(store, tasks, router, writer, properties)
     val webhook = PaymentWebhookTaskHandler(store, router, convergence, writer)

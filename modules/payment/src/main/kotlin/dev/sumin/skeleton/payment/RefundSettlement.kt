@@ -17,6 +17,7 @@ package dev.sumin.skeleton.payment
 internal class RefundSettlement(
     private val convergence: PaymentConvergence,
     private val writer: PaymentLedgerWriter,
+    private val tasks: PaymentTasks,
 ) {
     enum class Result { DONE, WAIT, MISMATCH, PROVIDER_PENDING, STALE_SNAPSHOT, HELD_BY_PROVIDER }
 
@@ -53,11 +54,11 @@ internal class RefundSettlement(
             if (after.failureCode == PROVIDER_PENDING) {
                 val expired = context.source == ConvergeSource.SYNC && !snapshotAt.isBefore(sentAt.plus(config.providerPendingTimeout))
                 if (!expired) return Result.PROVIDER_PENDING
-                close(tx, after, context, PROVIDER_PENDING_EXPIRED)
+                close(tx, after, context, PROVIDER_PENDING_EXPIRED, config)
                 return Result.DONE
             }
             if (snapshotAt.isBefore(sentAt.plus(config.settleDelay))) return Result.WAIT
-            close(tx, after, context, NOT_APPLIED)
+            close(tx, after, context, NOT_APPLIED, config)
             return Result.DONE
         }
         if (stale) return Result.STALE_SNAPSHOT
@@ -65,11 +66,16 @@ internal class RefundSettlement(
         return Result.MISMATCH
     }
 
-    /** 줄을 `FAILED(NOT_APPLIED)` 로 닫는다. [historyCode] 는 이력의 이유 코드(줄의 `failure_code` 는 늘 `NOT_APPLIED`). */
-    private fun close(tx: PaymentLedgerTx, refund: PaymentRefund, context: ConvergeContext, historyCode: String) {
+    /**
+     * 줄을 `FAILED(NOT_APPLIED)` 로 닫는다. [historyCode] 는 이력의 이유 코드(줄의 `failure_code` 는 늘 `NOT_APPLIED`).
+     * 같은 트랜잭션에 `recheck-after` 마다 재조회 작업을 넣는다 — 닫은 뒤 결제사가 늦게 이뤄도 사람이 맞추기를 누르기 전에 장부가 그 줄을 되살린다([RefundRecheckTaskHandler]).
+     */
+    private fun close(tx: PaymentLedgerTx, refund: PaymentRefund, context: ConvergeContext, historyCode: String, config: PaymentProperties.Refund) {
         writer.transitionRefund(tx, refund, PaymentRefundStatus.FAILED, PaymentEventType.REFUND_FAILED, context.actor, context.actorId, historyCode) {
             it.copy(failureCode = NOT_APPLIED, completedAt = writer.now())
         }
+        val closedAt = writer.now()
+        config.recheckAfter.forEach { tasks.enqueue(PaymentTask(PaymentTaskTypes.REFUND_RECHECK, refund.id, runAt = closedAt.plus(it))) }
     }
 
     companion object {

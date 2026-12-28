@@ -92,10 +92,16 @@ data class PaymentProperties(
          * 정산 작업(자동)은 이 기한 뒤에도 닫지 않는다 — 사람이 누른 맞추기만. 닫은 뒤 늦게 적용되면 다음 맞추기가 결제사 취소(`PROVIDER` 줄)로 잡는다.
          */
         val providerPendingTimeout: Duration = Duration.ofHours(24),
+        /**
+         * 「적용 안 됨」(`NOT_APPLIED`)으로 닫은 환불을 결제사에 다시 묻는 때(닫은 시각부터, 하나마다 작업 하나). 응답이 늦은 결제사가 닫은 뒤에 환불을 이뤄도
+         * 사람이 「결제사와 맞추기」를 누르기 전에 장부가 그 줄을 되살린다. 빈 목록이면 다시 묻지 않는다.
+         */
+        val recheckAfter: List<Duration> = listOf(Duration.ofHours(3), Duration.ofHours(24)),
     ) {
         init {
             require(settleDelay > Duration.ZERO) { "skeleton.payment.refund.settle-delay must be positive" }
             require(providerPendingTimeout > Duration.ZERO) { "skeleton.payment.refund.provider-pending-timeout must be positive" }
+            require(recheckAfter.all { it > Duration.ZERO }) { "skeleton.payment.refund.recheck-after must be positive durations" }
         }
     }
 

@@ -19,6 +19,9 @@ object PaymentTaskTypes {
     /** 환불이 `SUCCEEDED` 가 될 때 — 앱의 `PaymentOrderListener.onRefunded`(회수)를 한 번 돈다. 대상 id 는 환불 줄 id. */
     const val REFUND_APPLY = "payment-refund-apply"
 
+    /** 환불 줄을 「적용 안 됨」(`NOT_APPLIED`)으로 닫을 때(같은 트랜잭션) — `refund.recheck-after` 마다 하나씩. 결제사에 다시 물어 늦게 이뤄졌으면 그 줄을 되살린다. 대상 id 는 환불 줄 id. */
+    const val REFUND_RECHECK = "payment-refund-recheck"
+
     /** 웹훅을 받을 때(수신함 줄과 같은 트랜잭션). 대상 id 는 수신함 줄 id(숫자) — 결제사에 조회해 맞춘다. 재전송(상한 안에서)과 운영자의 다시 처리는 대기 없이 새 작업을 넣는다. 상한에 걸린 신호의 표식 줄은 창 끝에 도는 작업 하나를 가진다. */
     const val WEBHOOK = "payment-webhook"
 

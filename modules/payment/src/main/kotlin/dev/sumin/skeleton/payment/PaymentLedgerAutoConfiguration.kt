@@ -154,11 +154,17 @@ class PaymentLedgerAutoConfiguration {
     @ConditionalOnMissingBean
     fun refundReconcileTaskHandler(
         store: PaymentLedgerStore,
+        tasks: PaymentTasks,
         router: PaymentProviderRouter,
         convergence: PaymentConvergence,
         writer: PaymentLedgerWriter,
         properties: PaymentProperties,
-    ): RefundReconcileTaskHandler = RefundReconcileTaskHandler(store, router, convergence, writer, properties)
+    ): RefundReconcileTaskHandler = RefundReconcileTaskHandler(store, tasks, router, convergence, writer, properties)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun refundRecheckTaskHandler(store: PaymentLedgerStore, router: PaymentProviderRouter, convergence: PaymentConvergence, writer: PaymentLedgerWriter): RefundRecheckTaskHandler =
+        RefundRecheckTaskHandler(store, router, convergence, writer)
 
     @Bean
     @ConditionalOnMissingBean

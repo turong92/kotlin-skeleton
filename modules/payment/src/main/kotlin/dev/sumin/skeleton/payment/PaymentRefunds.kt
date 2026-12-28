@@ -24,7 +24,7 @@ class PaymentRefunds(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val lines = RefundLines(writer, tasks, ids)
-    private val settlement = RefundSettlement(convergence, writer)
+    private val settlement = RefundSettlement(convergence, writer, tasks)
     private val enqueue = tasks
     private val supply = SupplyWork(tasks)
 
