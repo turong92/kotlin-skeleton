@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### payment — 같은 환불이 두 번 나가지 않게 (2026-12-28)
+
+- 환불 전 확인을 시작할 때 결과를 모르던(`PENDING`) · 닫혀 있던(`FAILED`) 줄이 그 사이 성공으로 되살아나면 새 환불을 보내지 않는다(`409 REFUND_NOT_ALLOWED`, 줄을 만들지 않으므로 같은 키로 다시 보내면 맞춘 장부 위의 새 결정이다). 구독 중도 해지의 환불만 해지 작업이 금액을 다시 센다.
+- 번호 없이 `NOT_APPLIED` 로 닫은 줄을 결제사 취소와 시간 창으로 짝짓는다(같은 금액, 보낸 1분 전 ~ 닫은 뒤 2일, 여럿이면 가장 늦게 보낸 줄, 차지백 제외). 창 밖은 결제사 쪽 줄로 남는다.
+- `NOT_APPLIED` 로 닫은 줄을 결제사에 다시 묻는 작업 `payment-refund-recheck` 를 더했다(`skeleton.payment.refund.recheck-after`, 기본 `[3h, 24h]` — 닫은 뒤 3시간 · 24시간에 한 번씩, 빈 목록이면 묻지 않는다). 늦게 이뤄졌으면 그 줄을 되살린다.
+- 되살린 줄보다 늦게 같은 금액이 다시 나갔으면(또는 먼저 나갔어도 그 끝을 모르면) 줄에 `failureCode` `REFUNDED_TWICE` 를 남기고 주문에 `REFUND_MISMATCH` 를 찍는다. 자동 맞추기로는 풀리지 않고, 표시가 찍힌 **뒤에** 누른 `sync` 만 푼다.
+
 ### 세션 — 안 쓴 후속 토큰 되찾기 · 밀려난 세션 알리기 (2026-12-28)
 
 - `skeleton.auth-session.reuse-unused-successor`(기본 `false`). `true` 면 쓴 토큰을 다시 내밀어도 그 후속이 같은 세션에 있고 아직 안 쓰였으면 시간과 상관없이 같은 후속을 준다(갈래 없음). 후속이 쓰였으면 `reuse-grace` 안이어도 재사용 → 세션 종료. `reuse-memory` 를 정하면 기동이 거부된다. 켜 두면 stage · prod 의 `reuse-grace=0s` 경고가 나지 않는다.
