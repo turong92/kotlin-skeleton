@@ -39,6 +39,15 @@ class InMemoryRateLimitStoreTest {
     }
 
     @Test
+    fun `consume itself drops expired windows - the store does not grow without a scheduled sweep`() {
+        store.consume("short", capacity = 5, windowMillis = 1_000, now = now)
+
+        store.consume("other", capacity = 5, windowMillis = 1_000, now = now.plusSeconds(5))
+
+        assertEquals(1, store.size(), "the first call's finished window must be swept by a later consume")
+    }
+
+    @Test
     fun `the same key in two projects is counted separately - one project's callers cannot use up another's allowance`() {
         fun project(id: String) = dev.sumin.skeleton.common.project.Project(id, listOf("$id.test"), id, dev.sumin.skeleton.common.project.ProjectDatasource(), emptyMap())
         val a = project("a")

@@ -54,7 +54,7 @@ class InMemoryFixedWindowRateLimitStore(
     private val clock: Clock = Clock.systemUTC(),
 ) : RateLimitStore {
     private val counters = ConcurrentHashMap<String, WindowCounter>()
-    private var lastSweepMillis = Long.MIN_VALUE
+    private var lastSweepMillis = 0L // Long.MIN_VALUE 면 `now - last` 가 넘쳐 음수가 되어 호출 중 정리가 한 번도 돌지 않는다
 
     @Synchronized
     override fun consume(
