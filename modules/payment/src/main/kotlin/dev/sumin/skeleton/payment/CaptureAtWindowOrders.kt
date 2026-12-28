@@ -24,7 +24,8 @@ internal class CaptureAtWindowOrders(
 
     /**
      * 닫힌 주문(`FAILED` · `EXPIRED` · `CANCELED`)의 늦은 승인 요청: 결제 키로 묻고 결제됐으면 다시 연 줄. 결제가 없거나 아직이면 [PaymentOrderNotPayableException](닫힌 주문의 원래 답).
-     * 묻지 못하면(결제사 빈 없음 · 조회 능력 없음 · 조회 실패) 돈이 잡혀 있을 수 있다 — 닫힌 줄에 `CONFIRM_UNRESOLVED` 를 표시하고(사람이 본다) [PaymentUnavailableException](503, 「모름 — 다시 보내도 안전」).
+     * 조회 능력이 없는 결제사면 표시 없이 [PaymentOrderNotPayableException](묻지 못하니 다시 열 수 없고, 표시는 풀 길이 없다).
+     * 묻지 못하면(결제사 빈 없음 · 조회 실패) 돈이 잡혀 있을 수 있다 — 닫힌 줄에 `CONFIRM_UNRESOLVED` 를 표시하고(사람이 본다) [PaymentUnavailableException](503, 「모름 — 다시 보내도 안전」).
      * 요청 검증(금액 · 결제 키 모양 · 한 결제 키는 한 주문)은 일반 승인과 같다.
      */
     fun reopenIfPaid(order: PaymentOrder, providerPaymentId: String, amount: PaymentAmount): PaymentOrder {
@@ -37,7 +38,9 @@ internal class CaptureAtWindowOrders(
         // 다른 주문에 붙은 결제 키는 묻지도 않는다 - 한 결제 키가 두 주문에 붙지 못한다
         if (store.findOrderByProviderPayment(order.provider, providerPaymentId)?.let { it.id != order.id } == true) throw PaymentOrderNotPayableException()
         val gateway = lookupGateway(order) ?: run {
-            // 다른 모드의 키는 지금 모드의 돈이 아니다 - 원래처럼 거절. 결제사 빈이 없거나 조회 능력이 없으면 돈이 잡혀 있을 수 있다 - 표시 뒤 503
+            // 조회 능력이 없는 결제사는 묻지 못하니 다시 열 수도 없다 - 표시하면 풀 길이 없어 표시 없이 거절(운영자는 기록 · 손 마감 경로로)
+            if (lacksLookup(order)) throw PaymentOrderNotPayableException()
+            // 다른 모드의 키는 지금 모드의 돈이 아니다 - 원래처럼 거절. 결제사 빈이 없으면 돈이 잡혀 있을 수 있다 - 표시 뒤 503
             val current = confirmGateway(order)?.mode
             if (current != null && current != order.providerMode) throw PaymentOrderNotPayableException()
             markUnresolved(order, current ?: order.providerMode)
@@ -88,6 +91,17 @@ internal class CaptureAtWindowOrders(
             router.gateway(order.provider, PaymentConfirmGateway::class)
         } catch (_: Exception) {
             null
+        }
+
+    /** 결제사 빈은 있는데 조회 능력이 없다. */
+    private fun lacksLookup(order: PaymentOrder): Boolean =
+        try {
+            router.gateway(order.provider, PaymentLookupGateway::class)
+            false
+        } catch (_: PaymentCapabilityUnsupportedException) {
+            true
+        } catch (_: Exception) {
+            false
         }
 
     /** 결제사 빈이 없거나 조회 능력이 없거나 모드가 다르면 null — 다른 모드 키로는 물을 수 없다. */

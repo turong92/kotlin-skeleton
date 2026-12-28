@@ -44,6 +44,8 @@ class PaymentManualResolutions(
     fun resolveUnpaid(operatorId: String, orderId: String, confirmedAtProvider: Boolean): PaymentOrder =
         resolveOrder(operatorId, orderId, confirmedAtProvider, "payment.order.resolved-unpaid") { tx, order, ctx ->
             if (order.status == PaymentOrderStatus.PENDING) {
+                // 창 마감 결제사는 마감 + 유예 전에는 결제창이 아직 돈을 잡을 수 있다 - 만료 작업과 같은 때까지 닫지 않는다
+                if (convergence.before(properties.closableAt(order))) throw PaymentOrderNotClosableException()
                 convergence.expireUnpaid(tx, order, ctx.copy(source = ConvergeSource.EXPIRE)).order
                     .also { if (it.status == PaymentOrderStatus.PENDING) throw PaymentOrderNotClosableException() }
             } else {

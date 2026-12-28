@@ -153,6 +153,7 @@
 | `404 PAYMENT.ORDER_NOT_FOUND` | |
 | `409 PAYMENT.ORDER_NOT_PAYABLE` | 주문이 `FAILED` · `EXPIRED` · `CANCELED` 이거나 결제 시간이 지났거나, 이미 결제된 주문에 **다른** 결제 키를 보냈거나, 그 결제 키가 다른 주문에 붙어 있다 |
 | `409 PAYMENT.MODE_MISMATCH` | 주문을 만들 때의 키 모드(테스트 · 실결제)와 지금 끼운 키의 모드가 다르다 |
+| `503 PAYMENT.UNAVAILABLE` | 닫힌 창 마감 주문을 결제사에 묻지 못했다(결제사 빈이 없음 · 조회 실패) — 주문에 `CONFIRM_UNRESOLVED` 를 단다. 다시 보내도 안전하다. 조회 능력이 없는 결제사는 묻지 못하니 다시 열 수 없어 표시 없이 `409 ORDER_NOT_PAYABLE` |
 
 `CONFIRMING` 인 주문에 다시 승인을 보내면 **결제 키가 같든 다르든** 결제사를 부르지 않고 `202` 로 지금 주문을 돌려준다(다른 결제 키는 장부에 남지 않는다). `PAID` 인 주문에 **다른** 결제 키를 보내면 `409 ORDER_NOT_PAYABLE` 이다. 결과를 모르는 오류(네트워크 · 시간 초과 · 5xx)를 받은 화면은 **같은 주문의 승인을 다시 보내도 안전하다.**
 
@@ -500,7 +501,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `PAYMENT.PLAN_CHANGE_NOT_ALLOWED` | 409 | 구독 플랜 변경 — 꺼져 있다 · 이용 중(`ACTIVE`)이 아니다 · 위 등급이 아니다 · 주기 · 통화가 다르다 · 과금 중인 주문이 있다 |
 | `PAYMENT.PLAN_CHANGE_CHARGE_CHANGED` | 409 | 구독 플랜 변경 — 서버가 다시 계산한 금액이 호출자가 본 금액보다 크다 |
 | `PAYMENT.UNAVAILABLE` | 503 | 결제를 받을 수 없다 · **아무것도 보내지 않았다**(환불 전 확인 실패) |
-| `PAYMENT.PROVIDER_NOT_FOUND` | 400 | 주문의 결제사 빈이 지금 없다 (사용자 승인 경로. 운영자 환불 · 승인 · `sync` 와 주문 만들기 재전송에서는 `503 UNAVAILABLE`) |
+| `PAYMENT.PROVIDER_NOT_FOUND` | 400 | 주문의 결제사 빈이 지금 없다 (사용자 승인 경로 — 닫힌 창 마감 주문의 늦은 승인은 `503 UNAVAILABLE`. 운영자 환불 · 승인 · `sync` 와 주문 만들기 재전송에서는 `503 UNAVAILABLE`) |
 | `PAYMENT.ROUTING_FAILED` | 400 | 결제사를 고르지 못했다 (운영자 환불 · 승인 · `sync` 에서는 `503 UNAVAILABLE`) |
 | `PAYMENT.CAPABILITY_UNSUPPORTED` | 400 | 그 결제사에 없는 능력 (운영자 환불 · 승인에서는 `503 UNAVAILABLE`) |
 | `PAYMENT.PROVIDER_ERROR` | 502 | 운영자 `sync` — 결제사가 오류로 답함 (`detail` 은 고정 문장, 결제사의 말은 `data`) |

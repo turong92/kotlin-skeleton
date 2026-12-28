@@ -185,7 +185,47 @@ class CaptureAtWindowOrderTest {
         assertNull(synced.reviewReason)
     }
 
+    @Test
+    fun `sync does not close a marked keyless pending order of a provider that cannot answer by order id`() {
+        val kit = kit()
+        kit.gateway.orderLookupAnswers = false
+        val order = kit.createAuthenticated()
+        kit.advance(ttl.plus(grace))
+        handler(kit).onDead(PaymentTaskRun(PaymentTaskTypes.ORDER_EXPIRE, order.id, 12, 12))
+
+        assertFailsWith<PaymentProviderPaymentNotFoundException> { kit.refunds.sync("op_1", order.id) }
+        assertEquals(PaymentOrderStatus.PENDING, kit.order(order.id).status, "an empty answer by order id is not 'no payment' here")
+        assertEquals(PaymentReviewReason.CONFIRM_UNRESOLVED, kit.order(order.id).reviewReason)
+    }
+
+    @Test
+    fun `a marked capturing pending order inside the grace is not closed by hand as unpaid`() {
+        val kit = kit()
+        val order = kit.createAuthenticated()
+        kit.advance(ttl.plusMinutes(1))
+        handler(kit).onDead(PaymentTaskRun(PaymentTaskTypes.ORDER_EXPIRE, order.id, 12, 12))
+
+        assertFailsWith<PaymentOrderNotClosableException> { kit.manual.resolveUnpaid("op_1", order.id, confirmedAtProvider = true) }
+        assertEquals(PaymentOrderStatus.PENDING, kit.order(order.id).status)
+    }
+
     // --- 늦은 승인 재오픈의 막이(리뷰 2 · 3 · 7) ---
+
+    @Test
+    fun `a late confirm on a provider without the lookup capability is refused without a mark nobody could clear`() {
+        val kit = kit()
+        val closed = expiredAuthenticated(kit)
+        val confirmOnly = object : PaymentConfirmGateway {
+            override val providerId = "scripted"
+            override val mode = closed.providerMode
+            override fun confirm(request: PaymentConfirmRequest) = kit.gateway.confirm(request)
+        }
+
+        assertFailsWith<PaymentOrderNotPayableException> {
+            CaptureAtWindowOrders(kit.store, PaymentProviderRouter(listOf(confirmOnly), kit.properties), kit.convergence).reopenIfPaid(closed, "pay_1", closed.amount)
+        }
+        assertNull(kit.order(closed.id).reviewReason)
+    }
 
     private fun expiredAuthenticated(kit: PaymentLedgerKit, paymentKey: String = "pay_1"): PaymentOrder {
         val order = kit.createAuthenticated(paymentKey = paymentKey)

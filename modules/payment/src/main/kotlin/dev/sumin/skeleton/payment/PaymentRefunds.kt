@@ -291,7 +291,8 @@ class PaymentRefunds(
             val found = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
             // 창 마감 결제사의 `CONFIRM_UNRESOLVED`(묻지 못해 단 표시) - 유예 뒤 결제사가 돈을 잡지 않았다고 답하면(없음 · 진행 중 · 실패 · 만료, 만료 작업과 같은 판정) 푼다.
             // 표시된 `PENDING` 은 만료처럼 닫는다(안 닫으면 그 품목을 다시 살 수 없다), 닫힌 줄은 표시만 푼다. 그 뒤 창이 끝나 돈이 잡히면 늦은 승인 · 웹훅이 다시 연다
-            val notTaken = snapshot == null || snapshot.status in CAPTURE_NOT_TAKEN
+            // 주문 번호로 물을 수 없는 결제사의 키 없는 줄은 빈 답이 「결제 없음」이 아니다 - 아래 404 로 가서 손 마감을 기다린다
+            val notTaken = if (snapshot == null) gateway.nullMeansNoPayment(found) else snapshot.status in CAPTURE_NOT_TAKEN
             if (notTaken && properties.stuckCapture(found) && !convergence.before(properties.closableAt(found))) {
                 return@inTransaction convergence.expireUnpaid(tx, found, ctx.copy(source = ConvergeSource.EXPIRE)).order
             }
