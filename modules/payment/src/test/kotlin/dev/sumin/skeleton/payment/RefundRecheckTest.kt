@@ -5,7 +5,9 @@ import dev.sumin.skeleton.payment.testing.ScriptedGateway.RefundScript
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** `payment-refund-recheck` — 「적용 안 됨」으로 닫은 환불을 정해진 지연(기본 3시간 · 24시간) 뒤에 다시 물어, 늦게 이뤄졌으면 그 줄을 되살린다. */
 class RefundRecheckTest {
@@ -57,6 +59,12 @@ class RefundRecheckTest {
     }
 
     @Test
+    fun `a recheck later than the window that pairs a late cancel with its line is refused at startup`() {
+        PaymentProperties.Refund(recheckAfter = listOf(Duration.ofHours(3), LedgerRefundConvergence.LATE_WINDOW_AFTER_CLOSE))
+        assertFailsWith<IllegalArgumentException> { PaymentProperties.Refund(recheckAfter = listOf(Duration.ofHours(3), Duration.ofHours(72))) }
+    }
+
+    @Test
     fun `a recheck whose lookup fails is retried and marks nothing`() {
         val kit = PaymentLedgerKit()
         val order = kit.paid()
@@ -68,6 +76,9 @@ class RefundRecheckTest {
 
         assertNull(kit.order(order.id).reviewReason)
         assertEquals(0, kit.order(order.id).refundedAmount)
+        val tried = kit.tasks.all(PaymentTaskTypes.REFUND_RECHECK).filter { it.attempts > 0 }
+        assertEquals(listOf(1), tried.map { it.attempts }, "the failed recheck ran once")
+        assertTrue(tried.single() in kit.tasks.pending(PaymentTaskTypes.REFUND_RECHECK), "and waits to be tried again")
     }
 
     @Test

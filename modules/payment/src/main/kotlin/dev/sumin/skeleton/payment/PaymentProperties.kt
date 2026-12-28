@@ -99,12 +99,13 @@ data class PaymentProperties(
         val settleDelay: Duration = Duration.ofMinutes(2),
         /**
          * 결제사가 "접수했다(처리 중)"고 답한 환불 줄이 조회에 여전히 안 보일 때, 운영자의 「결제사와 맞추기」가 그 줄을 `NOT_APPLIED` 로 닫을 수 있게 되는 기한(줄의 `sent_at` 부터).
-         * 정산 작업(자동)은 이 기한 뒤에도 닫지 않는다 — 사람이 누른 맞추기만. 닫은 뒤 늦게 적용되면 다음 맞추기가 결제사 취소(`PROVIDER` 줄)로 잡는다.
+         * 정산 작업(자동)은 이 기한 뒤에도 닫지 않는다 — 사람이 누른 맞추기만. 닫은 뒤 늦게 적용되면 그 줄을 되살린다(결제사 번호가 있으면 그 번호로, 없으면 닫은 뒤 2일 안의 같은 금액 취소로 — 그 뒤면 결제사 취소 `PROVIDER` 줄). 운영자가 못 본 성공이라 사람이 맞출 때까지 새 환불을 막는다.
          */
         val providerPendingTimeout: Duration = Duration.ofHours(24),
         /**
          * 「적용 안 됨」(`NOT_APPLIED`)으로 닫은 환불을 결제사에 다시 묻는 때(닫은 시각부터, 하나마다 작업 하나). 응답이 늦은 결제사가 닫은 뒤에 환불을 이뤄도
          * 사람이 「결제사와 맞추기」를 누르기 전에 장부가 그 줄을 되살린다. 빈 목록이면 다시 묻지 않는다.
+         * 번호 없는 줄은 닫은 뒤 [LedgerRefundConvergence.LATE_WINDOW_AFTER_CLOSE](2일) 안의 취소만 그 줄로 알아보므로, 그보다 늦은 지연은 기동 때 막는다.
          */
         val recheckAfter: List<Duration> = listOf(Duration.ofHours(3), Duration.ofHours(24)),
     ) {
@@ -112,6 +113,9 @@ data class PaymentProperties(
             require(settleDelay > Duration.ZERO) { "skeleton.payment.refund.settle-delay must be positive" }
             require(providerPendingTimeout > Duration.ZERO) { "skeleton.payment.refund.provider-pending-timeout must be positive" }
             require(recheckAfter.all { it > Duration.ZERO }) { "skeleton.payment.refund.recheck-after must be positive durations" }
+            require(recheckAfter.all { it <= LedgerRefundConvergence.LATE_WINDOW_AFTER_CLOSE }) {
+                "skeleton.payment.refund.recheck-after must not exceed ${LedgerRefundConvergence.LATE_WINDOW_AFTER_CLOSE} - a later cancel is no longer matched to the closed line"
+            }
         }
     }
 
