@@ -61,7 +61,7 @@ src/main/resources/legal/
 
 ### 재동의 필터
 
-`skeleton.legal.reconsent.enabled=true`(옵트인; 스타터 · 샘플은 켠다). 실제 엔드포인트(HandlerMethod)에 로그인한 호출자가 필수 종류 중 `MISSING` · `OUTDATED`(유예 밖) · 철회가 있으면 `403 LEGAL.RECONSENT_REQUIRED` + `data.missing`. 제외: `/api/v1/legal/**` · `/api/v1/auth/**` · `/api/v1/account/**`(동의 · 로그아웃 · 삭제로 빠져나갈 길). 없는 경로는 그대로 404. `skeleton.legal.reconsent.block-outdated=false`(기본 `true`) 면 `OUTDATED` 는 막지 않고 새 판을 알리기만 한다(상태는 `OUTDATED`, `blocked=false`, 대신 동의 기록을 만들지 않는다) — 처음 · 철회는 그대로 막는다. 요청마다 색인 있는 읽기 한 번 — 부담이면 캐시를 얹는 자리가 `ConsentService` 다.
+`skeleton.legal.reconsent.enabled=true`(옵트인; 스타터 · 샘플은 켠다). 실제 엔드포인트(HandlerMethod)에 로그인한 호출자가 필수 종류 중 `MISSING` · `OUTDATED`(유예 밖) · 철회가 있으면 `403 LEGAL.RECONSENT_REQUIRED` + `data.missing`. 제외: `/api/v1/legal/**` · `/api/v1/auth/**` · `/api/v1/account/**`(동의 · 로그아웃 · 삭제로 빠져나갈 길). 없는 경로는 그대로 404. `skeleton.legal.reconsent.block-outdated=false`(기본 `true`) 면 `OUTDATED` 는 막지 않고 새 판을 알리기만 한다(상태는 `OUTDATED`, `blocked=false`, 대신 동의 기록을 만들지 않는다) — 처음 · 철회는 그대로 막는다. 이 스위치는 필터만이 아니라 `ConsentService.requireCurrent` 에도 걸린다 — 앱이 직접 부르는 검사에서도 `OUTDATED` 는 모자란 것으로 나오지 않는다. 요청마다 색인 있는 읽기 한 번 — 부담이면 캐시를 얹는 자리가 `ConsentService` 다.
 
 ### 철회 · 이력 · 내보내기 · 삭제
 

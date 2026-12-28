@@ -16,16 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 세션 — 안 쓴 후속 토큰 되찾기 · 밀려난 세션 알리기 (2026-12-28)
 
-- `skeleton.auth-session.reuse-unused-successor`(기본 `false`). `true` 면 쓴 토큰을 다시 내밀어도 그 후속이 같은 세션에 있고 아직 안 쓰였으면 시간과 상관없이 같은 후속을 준다(갈래 없음). 후속이 쓰였으면 `reuse-grace` 안이어도 재사용 → 세션 종료. `reuse-memory` 를 정하면 기동이 거부된다. 켜 두면 stage · prod 의 `reuse-grace=0s` 경고가 나지 않는다.
+- `skeleton.auth-session.reuse-unused-successor`(기본 `false`). `true` 면 쓴 토큰을 다시 내밀어도 그 후속이 같은 세션에 있고 아직 안 쓰였으면 시간과 상관없이 같은 후속을 준다(갈래 없음). 후속이 쓰였으면 `reuse-grace` 안이어도 재사용 → 세션 종료. `reuse-memory` 를 정하면 기동이 거부된다(쓴 토큰을 기억하는 동안만 동작하므로). 켜 두면 stage · prod 의 `reuse-grace=0s` 경고가 나지 않는다. **대가**: 주인이 오래 갱신하지 않는 사이 도둑이 옛 토큰을 내밀면 안 쓴 후속을 받고, 그 뒤 번갈아 갱신하는 한 재사용이 탐지되지 않는다(`reuse-grace` 는 유예가 지나면 닫힌다).
 - 세션 상한(`max-sessions-per-account`)으로 닫힌 세션의 `/auth/refresh` 는 `401 AUTH.SESSION_EVICTED`(전에는 `AUTH.REFRESH_INVALID`). 만료보다 먼저 본다. 클라이언트는 로그아웃 처리 — 이유만 다르게 보여 줄 수 있다.
 
 ### 약관 — 새 판을 알리기만 하는 선택 (2026-12-28)
 
-- `skeleton.legal.reconsent.block-outdated`(기본 `true` = 지금 동작). `false` 면 옛 판에 동의한 채인(`OUTDATED`) 사람은 `missing` 에 들지 않아 막히지 않는다(상태는 `OUTDATED` 로 보이고 동의 기록은 만들지 않는다). 처음 · 철회는 그대로 막는다.
+- `skeleton.legal.reconsent.block-outdated`(기본 `true` = 지금 동작). `false` 면 옛 판에 동의한 채인(`OUTDATED`) 사람은 `missing` 에 들지 않아 막히지 않는다(상태는 `OUTDATED` 로 보이고 동의 기록은 만들지 않는다). 처음 · 철회는 그대로 막는다. 재동의 필터만이 아니라 `ConsentService.requireCurrent` 에도 걸린다.
 
 ### 계정 탈퇴 — 소셜 재인증으로 받는 1회용 삭제 표 (2026-12-28)
 
-- `POST /api/v1/account/delete/reauth {socialReauth}` 가 제공자 코드를 확인하고 5분짜리 1회용 삭제 표(계정 · 세션에 묶임)를 준다. `POST /account/delete {deletionTicket}` 가 그것을 쓴다. 표 쓰기 · 상태 변경 · 세션 닫기는 한 트랜잭션이라 마지막 관리자로 거절되면 표도 되살아난다.
+- 스위치 `skeleton.account.deletion.social-reauth`(기본 `false` = 이전과 같다). 아래 두 가지는 켠 앱에만 있다 — 꺼져 있으면 `delete/reauth` 는 `404 COMMON.NOT_FOUND` 이고 주소가 있는 계정은 메일 코드로 지운다(주소 없는 계정의 소셜 삭제는 스위치와 무관).
+- `POST /api/v1/account/delete/reauth {socialReauth}` 가 제공자 코드를 확인하고 5분짜리 1회용 삭제 표(계정 · 세션에 묶임, 세션 id 가 없는 호출은 계정에만)를 준다. 비밀번호가 있는 계정은 `400 ACCOUNT.REAUTH_FAILED`. `POST /account/delete {deletionTicket}` 가 그것을 쓴다. `account-jdbc`(실제 트랜잭션)에서는 표 쓰기 · 상태 변경 · 세션 닫기가 한 트랜잭션이라 마지막 관리자로 거절되면 표도 되살아난다.
 - 비밀번호 없는 계정은 주소가 있어도 삭제에 소셜 재인증을 쓸 수 있다(삭제만 — 다른 재인증은 그대로). 정지 · 마지막 관리자 · 삭제 막는 모듈은 코드를 쓰기 전에 거절한다.
 - 이메일 · 아이디 게이트 허용 목록에 `POST /account/delete/reauth` 를 더했다.
 

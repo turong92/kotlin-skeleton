@@ -9,7 +9,8 @@ skeleton:
       max-per-window: 30               # 세션 하나가 창 안에 새로고침(회전)할 수 있는 횟수 — 토큰 행 수의 상한. 넘으면 429 AUTH.TOO_MANY_REFRESHES (세션은 그대로). 0 이면 끔
       window: 10m
     reuse-grace: 0s                    # 같은 옛 토큰을 이 시간 안에 한 번 더 내밀면(탭 두 개 동시 새로고침 · 응답 유실 뒤 재시도) 재사용으로 치지 않고 같은 후속 토큰을 준다. 0 이면 유예 없음. 권장 60s(관행의 상한)
-    reuse-unused-successor: false      # true 면 옛 토큰의 후속이 아직 안 쓰였을 때 시간과 상관없이 같은 후속을 준다(쓰였으면 유예 안이어도 재사용). reuse-memory 를 정하면 기동 거부
+    reuse-unused-successor: false      # true 면 옛 토큰의 후속이 아직 안 쓰였을 때 시간과 상관없이 같은 후속을 준다(쓰였으면 유예 안이어도 재사용). reuse-memory 를 정하면 기동 거부 — 쓴 토큰을 기억하는 동안만 동작하므로
+                                       # 대가: 탐지가 약해진다 — 주인이 오래 갱신하지 않는 사이 도둑이 옛 토큰을 내밀면 안 쓴 후속을 받고, 그 뒤 둘이 번갈아 갱신하는 한 탐지 없이 세션을 나눠 쓴다(reuse-grace 는 지나면 재사용으로 닫힌다)
     max-sessions-per-account: 20       # 넘으면 가장 오래 안 쓴 세션부터 닫는다 — 닫힌 세션의 refresh 는 401 AUTH.SESSION_EVICTED
     cookie:
       name: skeleton_refresh

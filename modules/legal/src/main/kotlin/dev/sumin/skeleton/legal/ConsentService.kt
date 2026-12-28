@@ -27,7 +27,7 @@ class ConsentService(
         return ConsentStatus(items, missingOf(items.filter { it.required }))
     }
 
-    /** [types] 중 동의가 모자라거나 낡은 것 — 기본은 필수 종류. 모르는 종류는 `UNKNOWN` */
+    /** [types] 중 동의가 모자라거나 낡은 것 — 기본은 필수 종류. 모르는 종류는 `UNKNOWN`. `reconsent.block-outdated=false` 면 낡은(`OUTDATED`) 것은 여기서도 빠진다(재동의 필터만이 아니다) */
     fun requireCurrent(subject: Subject, types: Collection<String> = rules.required, referenceId: String? = null): List<MissingConsent> {
         val known = types.filter { it in catalog.types }
         val unknown = types.filter { it !in catalog.types }.map { MissingConsent(it, null, MissingReason.UNKNOWN) }
