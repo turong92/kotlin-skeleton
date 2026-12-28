@@ -91,7 +91,12 @@ class PaymentConvergence(
     internal fun expireAbandonedWindow(tx: PaymentLedgerTx, order: PaymentOrder, context: ConvergeContext): ConvergeResult {
         if (order.status != PaymentOrderStatus.CONFIRMING || order.reviewReason in PROVIDER_RECEIVED_MARKS) return ConvergeResult(order, changed = false)
         val closed = writer.transition(tx, order, PaymentOrderStatus.EXPIRED, PaymentEventType.EXPIRED, context.actor, context.actorId) {
-            it.copy(failureCode = EXPIRED_UNPAID, closedAt = writer.now(), reviewReason = it.reviewReason.unlessConfirmUnresolved())
+            // 앞서 찍힌 `MODE_MISMATCH` 도 함께 비운다 — 닫힌 줄이 「확인 필요」 목록에 남지 않게(PENDING 만료와 같은 규칙)
+            it.copy(
+                failureCode = EXPIRED_UNPAID,
+                closedAt = writer.now(),
+                reviewReason = it.reviewReason.unlessConfirmUnresolved().takeUnless { reason -> reason == PaymentReviewReason.MODE_MISMATCH },
+            )
         }
         notifyClosed(tx, closed)
         return result(order, closed)
