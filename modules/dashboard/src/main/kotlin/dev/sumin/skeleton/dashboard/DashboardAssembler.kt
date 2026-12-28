@@ -35,11 +35,13 @@ class DashboardAssembler(
     private val funnelTtl: Duration = Duration.ofMinutes(5),
     private val maxCohort: Int = 50_000,
     private val targets: () -> Map<String, DashboardTarget> = { emptyMap() },
+    private val targetsAvailable: () -> Boolean = { false },
 ) {
     fun overview(period: DashboardPeriod, compare: Boolean): DashboardOverviewResponse {
         val tiles = metrics().sortedWith(compareBy({ it.order }, { it.key }))
         val saved = targets()
-        val responses = tiles.map { metric(it, period, compare, saved[it.key]) }
+        val canSet = targetsAvailable()
+        val responses = tiles.map { metric(it, period, compare, saved[it.key], canSet) }
         return DashboardOverviewResponse(
             range = DashboardRangeResponse(period.fromDate.toString(), period.toDate.toString(), period.zone.id, period.interval),
             previous = if (compare) DashboardPreviousResponse(period.previousFromDate.toString(), period.previousToDate.toString()) else null,
@@ -56,16 +58,18 @@ class DashboardAssembler(
         return ranking(ranking, period.range, limit)
     }
 
-    private fun metric(m: DashboardMetric, period: DashboardPeriod, compare: Boolean, target: DashboardTarget?): DashboardMetricResponse {
+    private fun metric(m: DashboardMetric, period: DashboardPeriod, compare: Boolean, target: DashboardTarget?, canSet: Boolean): DashboardMetricResponse {
         val current = value(m, period.range)
         val withPrevious = compare && m.comparable
         var previous = if (withPrevious) value(m, period.previous).value else null
         var amounts = amounts(m, current.value)
         var previousAmounts = previous?.takeIf { it.status == DashboardResult.Status.OK }?.let { amounts(m, it) }
         if (m.unit == DashboardUnit.MONEY && current.value.status == DashboardResult.Status.OK) {
-            // 돈이 없는 기간은 빈 목록이 아니라 0 한 줄 — 통화는 이번 기간의 첫 통화(이번엔 없고 직전만 비었을 때), 없으면 설정 통화, 그것도 없으면 직전 기간의 통화 (둘 다 없으면 통화를 모른다: 빈 목록)
+            // 돈이 없는 기간은 빈 목록이 아니라 0 한 줄 — 통화는 이번 기간의 첫 통화(이번엔 없고 직전만 비었을 때), 없으면 저장된 목표 통화(목표가 있으면 그 통화로 0 과 진도를 낸다),
+            // 없으면 설정 통화, 그것도 없으면 직전 기간의 통화 (모두 없으면 통화를 모른다: 빈 목록)
             if (amounts.isEmpty() || previousAmounts?.isEmpty() == true) {
                 val zero = amounts.firstOrNull()?.currency
+                    ?: target?.takeIf { m.additive }?.currency
                     ?: currency().ifBlank { null }
                     ?: previousAmounts?.firstOrNull()?.currency
                     ?: value(m, period.previous).value.takeIf { it.status == DashboardResult.Status.OK }?.let { amounts(m, it) }?.firstOrNull()?.currency
@@ -91,7 +95,8 @@ class DashboardAssembler(
             link = m.link,
             // 돈 타일은 첫 통화가 목표 통화와 같을 때만(통화를 모르면 없음). 기여가 additive 를 내렸으면 남은 목표도 싣지 않는다
             target = target?.takeIf { m.additive }?.let { DashboardTargets.periodTarget(it, period, seriesCurrency) },
-            canSetTarget = m.additive,
+            // 저장소(dashboard-jdbc)가 없으면 넣어도 404 라 단추를 내지 않는다
+            canSetTarget = m.additive && canSet,
         )
     }
 

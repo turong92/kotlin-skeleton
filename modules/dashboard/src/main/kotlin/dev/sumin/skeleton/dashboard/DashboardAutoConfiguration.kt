@@ -67,6 +67,7 @@ class DashboardAutoConfiguration {
         funnelTtl = properties.cache.funnel,
         maxCohort = properties.funnel.maxCohort,
         targets = targets::current,
+        targetsAvailable = targets::available,
     )
 
     @Bean

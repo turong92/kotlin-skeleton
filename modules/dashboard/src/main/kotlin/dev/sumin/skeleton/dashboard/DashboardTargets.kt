@@ -24,6 +24,9 @@ class DashboardTargets(
 ) {
     fun list(): List<DashboardTarget> = requireStore().all()
 
+    /** 저장소가 있어 목표를 넣을 수 있는지 — 없으면 타일에 「목표」 단추가 없다 */
+    fun available(): Boolean = store() != null
+
     fun save(metricKey: String, perDay: Long?, currency: String?, updatedBy: String): DashboardTarget {
         val target = requireStore()
         val metric = metrics().firstOrNull { it.key == metricKey } ?: throw invalid("unknown tile")

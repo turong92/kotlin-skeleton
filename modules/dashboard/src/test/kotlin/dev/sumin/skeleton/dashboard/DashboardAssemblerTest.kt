@@ -19,8 +19,32 @@ class DashboardAssemblerTest {
     private val zone = ZoneId.of("Asia/Seoul")
     private val period = DashboardRangeParser(zone) { Instant.parse("2026-10-26T03:00:00Z") }.parse("2026-10-20", "2026-10-26")
 
-    private fun assembler(vararg metrics: FakeMetric, currency: String = "", funnel: DashboardFunnel? = null, maxCohort: Int = 50_000) =
-        DashboardAssembler({ metrics.toList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { currency }, Duration.ZERO, maxCohort)
+    private fun assembler(
+        vararg metrics: FakeMetric,
+        currency: String = "",
+        funnel: DashboardFunnel? = null,
+        maxCohort: Int = 50_000,
+        targets: Map<String, DashboardTarget> = emptyMap(),
+        targetsAvailable: Boolean = false,
+    ) = DashboardAssembler({ metrics.toList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { currency }, Duration.ZERO, maxCohort, { targets }, { targetsAvailable })
+
+    @Test
+    fun `a period without money and no configured currency takes the saved target currency, so the tile shows zero and the target`() {
+        val quiet = FakeMetric("m", unit = DashboardUnit.MONEY, additive = true) { ok() }
+        val saved = mapOf("m" to DashboardTarget("m", 1000, "KRW", "acc_admin", Instant.EPOCH))
+        val response = assembler(quiet, targets = saved, targetsAvailable = true).overview(period, compare = false).metrics.single()
+
+        assertEquals(listOf(DashboardAmount(0, "KRW")), response.value)
+        assertEquals(DashboardAmount(7000, "KRW"), response.target!!.value)
+    }
+
+    @Test
+    fun `a tile can take a target only when it adds up and a target store is there`() {
+        val count = FakeMetric("m", additive = true) { ok(DashboardAmount(1)) }
+
+        assertEquals(true, assembler(count, targetsAvailable = true).overview(period, compare = false).metrics.single().canSetTarget)
+        assertEquals(false, assembler(count, targetsAvailable = false).overview(period, compare = false).metrics.single().canSetTarget)
+    }
 
     @Test
     fun `the series uses the first currency of the tile for this and the previous period`() {

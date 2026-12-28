@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- dashboard: 타일 목표 — 관리 화면에서 타일마다 하루 목표를 넣는다(`GET /api/v1/admin/dashboard/targets`, `PUT` · `DELETE …/targets/{metricKey}`, 새 권한 `dashboard.manage`, 저장은 `dashboard-jdbc` 의 새 표 `dashboard_targets`). 개요의 타일마다 `canSetTarget` 과 `target`(하루 목표 × 기간 일수, 칸마다 목표 선) 이 붙는다. 날마다 더해지는 타일만 목표를 받는다 — 새 계약 `DashboardMetric.additive`(기본 `false`), 내장 타일 여섯이 `true`.
+- dashboard: 타일 목표 — 관리 화면에서 타일마다 하루 목표를 넣는다(`GET /api/v1/admin/dashboard/targets`, `PUT` · `DELETE …/targets/{metricKey}`, 새 권한 `dashboard.manage`, 저장은 `dashboard-jdbc` 의 새 표 `dashboard_targets`). 개요의 타일마다 `canSetTarget` 과 `target`(하루 목표 × 기간 일수, 칸마다 목표 선) 이 붙는다. 날마다 더해지는 타일만 목표를 받는다 — 새 계약 `DashboardMetric.additive`(기본 `false`), 내장 타일 여섯이 `true`. 목표 저장소가 없으면 `canSetTarget` 은 모두 `false`. 매출이 없는 기간의 0 한 줄은 저장된 목표 통화를 먼저 쓴다(설정 통화가 비어도 목표 진도가 보인다).
 - jdbc 모듈 저장소가 select * 대신 칸을 적는다 — PgBouncer 트랜잭션 풀링 뒤에서 칸을 더하는 마이그레이션이 남은 준비 문장 때문에 0A000(cached plan must not change result type) 간헐 500 을 냈다. NoSelectStarRulesTest 가 모든 모듈 main 을 막는다(허용 목록 없음).
 - payment: `PaymentService` 를 폐기 예정(`@Deprecated`)으로 — 락 · 중복 막기 없이 결제사를 바로 불러 같은 요청이 두 번 오면 두 번 결제 · 환불된다. 장부 없는 조립 호환으로 빈은 그대로 등록되고, 장부(`PaymentOrders`)가 있는 조립에서 부르면 첫 호출에 WARN 한 줄(동작은 그대로). 결제 · 환불은 장부의 `PaymentOrders` · `PaymentRefunds` 로. 다음 큰 판에서 지운다. 공개된 `PaymentProviderRouter.resolve` 나 결제사 빈을 직접 부르는 것도 같은 우회다.
 

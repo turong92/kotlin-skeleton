@@ -170,7 +170,7 @@ class DashboardTargetsTest {
     }
 }
 
-/** 저장소(dashboard-jdbc)가 없으면 셋 다 404 TARGETS_UNAVAILABLE 이고 타일에 목표가 없다 */
+/** 저장소(dashboard-jdbc)가 없으면 셋 다 404 TARGETS_UNAVAILABLE 이고 타일에 목표도 「목표」 단추(canSetTarget)도 없다 */
 @SpringBootTest(
     classes = [DashboardTestApplication::class],
     properties = ["skeleton.dashboard.admin.enabled=true", "skeleton.authz.roles.MANAGER=dashboard.read,dashboard.manage"],
@@ -190,6 +190,6 @@ class DashboardTargetsUnavailableTest {
             delete("$TARGETS/t.count").principal(manager),
         ).forEach { mvc.perform(it).andExpect(status().isNotFound).andExpect(jsonPath("$.code").value("DASHBOARD.TARGETS_UNAVAILABLE")) }
         mvc.perform(get("$OVERVIEW?$WEEK").principal(manager)).andExpect(status().isOk)
-            .andExpect(jsonPath("$.value.metrics[0].canSetTarget").value(true)).andExpect(jsonPath("$.value.metrics[0].target").isEmpty)
+            .andExpect(jsonPath("$.value.metrics[0].canSetTarget").value(false)).andExpect(jsonPath("$.value.metrics[0].target").isEmpty)
     }
 }
