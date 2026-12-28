@@ -223,21 +223,38 @@ class PaymentUserHttpTest {
         gateway.script(ScriptedGateway.ConfirmScript.TimeoutNotApplied)
         confirm(account, unknown, "pay_$unknown").andExpect(status().isAccepted).andExpect(jsonPath("$.value.status").value("CONFIRMING"))
 
-        val changed = newOrder(account)
+        // 같은 품목의 열린 주문은 하나(open-order-guard) - 확인 중 · 열린 주문 뒤의 경우는 다른 계정으로
+        val changedAccount = account()
+        val changed = newOrder(changedAccount)
         gateway.authenticate("pay_$changed", changed, PaymentAmount(3000, "KRW"))
         val calls = gateway.confirmCalls.size
-        confirm(account, changed, "pay_$changed", amount = "2999").andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("PAYMENT.AMOUNT_MISMATCH"))
+        confirm(changedAccount, changed, "pay_$changed", amount = "2999").andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("PAYMENT.AMOUNT_MISMATCH"))
         assertEquals(calls, gateway.confirmCalls.size)
-        confirm(account, changed, "pay_x", amount = "\"3000\"").andExpect(status().isBadRequest)
-        confirm(account, changed, "", amount = "3000").andExpect(status().isBadRequest)
+        confirm(changedAccount, changed, "pay_x", amount = "\"3000\"").andExpect(status().isBadRequest)
+        confirm(changedAccount, changed, "", amount = "3000").andExpect(status().isBadRequest)
 
-        val declined = newOrder(account)
+        val declinedAccount = account()
+        val declined = newOrder(declinedAccount)
         gateway.authenticate("pay_$declined", declined, PaymentAmount(3000, "KRW"))
         gateway.script(ScriptedGateway.ConfirmScript.Decline("REJECT_CARD_COMPANY"))
-        confirm(account, declined, "pay_$declined").andExpect(status().isPaymentRequired)
+        confirm(declinedAccount, declined, "pay_$declined").andExpect(status().isPaymentRequired)
             .andExpect(jsonPath("$.code").value("PAYMENT.DECLINED"))
             .andExpect(jsonPath("$.data.providerCode").value("REJECT_CARD_COMPANY"))
             .andExpect(jsonPath("$.data.category").value("CARD_DECLINED"))
+    }
+
+    @Test
+    fun `a new key for an item whose payment is being confirmed is 409 ORDER_CONFIRMING with that order in data - no second order`() {
+        val account = account()
+        val confirming = newOrder(account)
+        gateway.authenticate("pay_$confirming", confirming, PaymentAmount(3000, "KRW"))
+        gateway.script(ScriptedGateway.ConfirmScript.TimeoutNotApplied)
+        confirm(account, confirming, "pay_$confirming").andExpect(status().isAccepted)
+
+        createOrder(account, key = "again-${System.nanoTime()}").andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("PAYMENT.ORDER_CONFIRMING"))
+            .andExpect(jsonPath("$.data.orderId").value(confirming))
+        assertEquals(1, store.allOrders().count { it.accountId == account })
     }
 
     @Test

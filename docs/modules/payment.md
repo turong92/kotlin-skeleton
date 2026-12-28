@@ -144,6 +144,18 @@
 
 흐름: 주문 만들기 → (결제창) → 승인(`confirm`: 선점 → 호출 → 확정) → 지급. 승인에서 결제사의 답을 모르면 `CONFIRMING` 에 두고 **조회 작업**(`reconcile.first-delay` 뒤 첫 조회, `max-attempts` 번)이 결제사가 끝 상태를 말할 때까지 묻는다. 안 만든 결제는 **만료 작업**(`checkout-ttl` 뒤)이 결제사에 물어 닫는다. 작업 일곱 종: `payment-order-expire` · `payment-order-reconcile` · `payment-order-fulfil` · `payment-refund-reconcile` · `payment-refund-apply` · `payment-refund-recheck` · `payment-webhook`.
 
+## 같은 품목의 열린 주문 (`open-order-guard`)
+
+`skeleton.payment.open-order-guard.enabled`(기본 **켬**). 같은 계정 · `itemType` · `itemRef` · 수량의 **결제창 주문**(결제사가 정산하는 주문)이 `PENDING` · `CONFIRMING` 인 동안 `Idempotency-Key` 가 다른 새 주문을 만들지 않는다. 기본이 켬인 이유는 **이중 청구 방지**다 — 키가 다른 연타(화면이 매번 새 키를 만드는 버튼) · 확인 중(`CONFIRMING`)인 결제를 기다리지 못한 재결제가 두 번째 청구가 된다. 같은 품목을 동시에 여러 번 사는 것이 정상인 앱만 끈다.
+
+- 열린 주문이 `CONFIRMING` 이면 `409 PAYMENT.ORDER_CONFIRMING`(`data.orderId` = 그 주문).
+- `PENDING` 이고 금액 · 결제사가 같으면 그 주문을 돌려준다(같은 키 재전송과 같은 `200`). 금액(할인 · 가격 변경) · 결제사가 다르면 `409 PAYMENT.OPEN_ORDER_EXISTS`(`data.orderId`). 결제사 id 는 소문자로 맞춰 비교한다.
+- 마감(`checkout-ttl`)이 지난 `PENDING` 은 만료 작업의 조회 없는 길로 지금 닫고 새 주문을 만든다(마감 뒤에는 서버가 승인하지 않는다).
+- 대상이 아닌 것: 0원(`FREE`) · 결제 면제(`EXEMPT`) 주문, 구독 결제, 앱 스토어 구매. 거래를 먼저 만드는 결제사(Paddle)의 결제창 주문은 대상이다.
+- 판정 키는 `sha256(계정\n품목종류\n품목\n수량)` 을 `payment_orders.open_item_key` 에 두고 유니크로 막는다(열린 동안만 값이 있고 닫히면 비운다) — 인스턴스가 여럿이어도 동시에 둘이 열리지 않는다.
+
+**알려진 한계**: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 조회 없는 길로 닫지 않으므로, 운영자가 그 줄을 처리할 때까지 같은 품목의 새 구매를 `409 OPEN_ORDER_EXISTS` 로 막는다.
+
 ## 검토 이유와 누가 푸는가
 
 「확인 필요」(`reviewReason`)는 **사람이 봐야 한다는 표시**이고 한 칸이다. 돈이 어긋난 이유가 지급 쪽 이유를 덮어쓰고 반대는 안 된다. 아홉 가지(백엔드가 찍는 일곱 + 파생 둘)와 뜻 · 푸는 길의 정본은 [계약 문서 §7](../payment-http-contract.md). 요약:
@@ -245,6 +257,7 @@
 | `routing.dev-country` | — | **로컬 개발 전용** — 정하면 모든 요청이 이 나라다(접속 나라 무시). 보호 환경(stage · prod)에서 정해져 있으면 기동 실패 |
 | `providers.<id>.{enabled, currencies, countries}` | — | 결제사 id 별로 라우팅에서 빼거나 통화 · 국가를 좁힌다 |
 | `checkout-ttl` | `30m` | 만든 주문으로 결제할 수 있는 시간. 지나면 만료 작업이 결제사에 묻고 닫는다. 양수 |
+| `open-order-guard.enabled` | `true` | 같은 품목의 열린 결제창 주문은 하나([같은 품목의 열린 주문](#같은-품목의-열린-주문-open-order-guard)). 같은 품목을 동시에 두 번 사는 것이 정상인 앱만 끈다 |
 | `reconcile.first-delay` | `60s` | 승인 선점 뒤 첫 조회까지. **결제사 응답 제한 시간보다 길어야** 한다(`payment-toss` 가드가 어기면 기동 실패) |
 | `reconcile.max-attempts` | `12` | 조회 작업의 시도 수 (큐 기본 백오프로 약 4시간). 1 이상 |
 | `refund.requests-enabled` | `true` | 본인이 환불 **요청**을 만들 수 있다 (돈은 운영자가 움직인다) |

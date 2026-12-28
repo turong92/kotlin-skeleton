@@ -15,6 +15,8 @@ skeleton:
 #       countries: [KR]            # 이 국가만 이 제공자로
     # --- 결제 장부 (PaymentLedgerStore 빈 = payment-jdbc 가 있을 때만 쓰인다) ---
     checkout-ttl: 30m              # 만든 주문으로 결제할 수 있는 시간. 지나면 만료 작업이 결제사에 묻고 닫는다
+    open-order-guard:
+      enabled: true                # 같은 계정 · 품목 · 수량의 결제창 주문이 열려 있는(PENDING · CONFIRMING) 동안 키가 다른 새 주문을 만들지 않는다 — 연타 · 확인 중 재결제가 두 번째 청구가 되지 않게. 같은 품목을 동시에 두 번 사는 것이 정상인 앱만 끈다
     reconcile:
       first-delay: 60s             # 승인 선점 뒤 첫 조회까지. 결제사 응답 제한 시간(skeleton.http.clients.<이름>.response-timeout)보다 길게
       max-attempts: 12             # 조회 작업의 시도 수 (큐의 기본 백오프로 약 4시간)

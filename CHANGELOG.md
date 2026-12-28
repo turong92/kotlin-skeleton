@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### payment — 같은 품목의 열린 주문은 하나 (2026-12-28)
+
+- `skeleton.payment.open-order-guard.enabled`(기본 **켬** — 이중 청구 방지). 같은 계정 · 품목 · 수량의 결제창 주문이 `PENDING` · `CONFIRMING` 인 동안 키가 다른 새 주문을 만들지 않는다: 금액 · 결제사가 같으면 그 주문을 돌려주고, 다르면 `409 PAYMENT.OPEN_ORDER_EXISTS`, 확인 중이면 `409 PAYMENT.ORDER_CONFIRMING`(둘 다 `data.orderId`). 마감 지난 `PENDING` 은 닫고 새로 만든다. 새 마이그레이션 `V20261228050200__payment_orders_open_item_key`. 결제사가 받았다고 답한 적 있는 표시 줄은 운영자가 처리할 때까지 같은 품목 구매를 막는다.
+
 ### payment — 같은 환불이 두 번 나가지 않게 (2026-12-28)
 
 - 환불 전 확인을 시작할 때 결과를 모르던(`PENDING`) · 닫혀 있던(`FAILED`) 줄이 그 사이 성공으로 되살아나면 새 환불을 보내지 않는다(`409 REFUND_NOT_ALLOWED`, 줄을 만들지 않으므로 같은 키로 다시 보내면 맞춘 장부 위의 새 결정이다). 구독 중도 해지의 환불만 해지 작업이 금액을 다시 센다.
