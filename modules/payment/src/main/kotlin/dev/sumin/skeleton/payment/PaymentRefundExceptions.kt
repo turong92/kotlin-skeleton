@@ -73,3 +73,9 @@ class PaymentOrderNotClosableException : ApplicationException(
     message = "The order cannot be closed in its current state.",
     errorCode = PaymentErrorCode.ORDER_NOT_CLOSABLE,
 )
+
+/** 운영자가 손으로 적으려는 금액이 장부와 맞지 않는다 — 주문 금액과 다른 결제 · 환불할 수 있는 금액을 넘는 콘솔 환불. 아무것도 바꾸지 않았다. */
+class PaymentManualAmountMismatchException : ApplicationException(
+    message = "The amount does not match the ledger. Check it at the provider again.",
+    errorCode = PaymentErrorCode.MANUAL_AMOUNT_MISMATCH,
+)

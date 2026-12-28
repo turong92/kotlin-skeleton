@@ -68,6 +68,22 @@ class PaymentAdminHttpTest {
         mvc.perform(post("$admin/orders/$orderId/refunds").asOperator(operator).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
 
     @Test
+    fun `hand resolution paths refuse a provider that can be looked up and read their body`() {
+        val id = paid()
+        fun call(path: String, body: String, key: String? = null) =
+            mvc.perform(post("$admin/$path").asOperator().contentType(MediaType.APPLICATION_JSON).content(body).also { if (key != null) it.header("Idempotency-Key", key) })
+
+        call("orders/$id/resolve-paid", """{"paidAmount":3000,"confirmedAtProvider":true}""").andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PAYMENT.ORDER_NOT_CLOSABLE"))
+        call("orders/$id/resolve-paid", """{"paidAmount":3000}""").andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PAYMENT.ORDER_CLOSE_NEEDS_CONFIRMATION"))
+        call("orders/$id/resolve-paid", """{"confirmedAtProvider":true}""").andExpect(status().isBadRequest)
+        call("orders/$id/resolve-unpaid", """{"confirmedAtProvider":true}""").andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PAYMENT.ORDER_NOT_CLOSABLE"))
+        call("refunds/rfd_${"0".repeat(32)}/resolve", """{"succeeded":true,"confirmedAtProvider":true}""").andExpect(status().isNotFound)
+        call("orders/$id/record-refund", """{"reasonCode":"OPERATOR","amount":1000,"providerRefundId":"rf_c","confirmedAtProvider":true}""", key = "rec-1")
+            .andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PAYMENT.REFUND_NOT_ALLOWED"))
+        call("orders/$id/record-refund", """{"reasonCode":"OPERATOR","amount":1000,"providerRefundId":"rf_c","confirmedAtProvider":true}""").andExpect(status().isBadRequest)
+    }
+
+    @Test
     fun `the order list carries the operator fields, newest first, filters by account and status, and q finds by exact id or provider number only`() {
         val account = account()
         val first = paid(account)

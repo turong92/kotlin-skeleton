@@ -16,6 +16,7 @@ import dev.sumin.skeleton.payment.PaymentOrders
 import dev.sumin.skeleton.payment.PaymentProperties
 import dev.sumin.skeleton.payment.PaymentProviderRouter
 import dev.sumin.skeleton.payment.PaymentQueries
+import dev.sumin.skeleton.payment.PaymentManualResolutions
 import dev.sumin.skeleton.payment.PaymentRefunds
 import dev.sumin.skeleton.payment.PaymentSubscriptionAutoConfiguration
 import dev.sumin.skeleton.payment.PaymentSubscriptions
@@ -121,8 +122,8 @@ class PaymentHttpAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnProperty(prefix = "skeleton.payment.admin", name = ["enabled"], havingValue = "true")
-    fun paymentAdminController(queries: PaymentQueries, refunds: PaymentRefunds, inbox: PaymentWebhookInbox, callers: PaymentCallers): PaymentAdminController =
-        PaymentAdminController(queries, refunds, inbox, callers)
+    fun paymentAdminController(queries: PaymentQueries, refunds: PaymentRefunds, inbox: PaymentWebhookInbox, callers: PaymentCallers, manual: PaymentManualResolutions): PaymentAdminController =
+        PaymentAdminController(queries, refunds, inbox, callers, manual)
 
     /** 운영자 컨트롤러의 모든 핸들러에 접근 규칙을 거는 한 곳 — 핸들러가 손으로 부르지 않는다. */
     @Bean

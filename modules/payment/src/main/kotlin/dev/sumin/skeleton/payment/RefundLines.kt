@@ -88,6 +88,12 @@ internal class RefundLines(private val writer: PaymentLedgerWriter, private val 
         return flags.flag(tx, landed, PaymentReviewReason.REFUND_MISMATCH, context, alertWhenHeld = true)
     }
 
+    /** 운영자가 결제사 콘솔에서 본 환불을 [line](이뤄진 `PROVIDER` 줄)으로 적고 주문에 반영한다. 유니크가 무시하면(같은 키 · 같은 번호가 먼저 들어왔다) null — 아무것도 세지 않았다. */
+    fun addRecorded(tx: PaymentLedgerTx, order: PaymentOrder, line: PaymentRefund, operatorId: String): Pair<PaymentRefund, PaymentOrder>? {
+        val stored = writer.createRefund(tx, line, PaymentEventType.REFUND_SYNCED, PaymentActor.OPERATOR, operatorId) ?: return null
+        return stored to landed(tx, order, stored, PaymentActor.OPERATOR, operatorId)
+    }
+
     /**
      * 차지백 한 건이 **이미 센 이의**(같은 금액의 경고 ↔ 차지백)인가 - 웹훅 기록과 결제사 맞추기가 함께 쓰는 단 하나의 규칙이다. 맞으면 true(새 줄을 넣지 않는다).
      * 경고 줄에 차지백이 접히면 줄을 그 차지백의 번호로 옮긴다(경고가 나중에 되돌려져도 차지백이 살아 있으면 줄은 그대로여야 한다). 차지백이 먼저 있던 줄에 경고가 오면 그대로 둔다.

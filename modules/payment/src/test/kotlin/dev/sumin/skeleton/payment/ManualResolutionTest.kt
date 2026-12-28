@@ -1,0 +1,190 @@
+package dev.sumin.skeleton.payment
+
+import dev.sumin.skeleton.payment.testing.PaymentLedgerKit
+import dev.sumin.skeleton.payment.testing.ScriptedGateway.ConfirmScript
+import dev.sumin.skeleton.payment.testing.ScriptedGateway.RefundScript
+import java.time.Duration
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * 운영자 손 마감 — 조회가 없는 결제사에서 결제사가 끝내 답을 주지 못한 줄을, 운영자가 결제사 콘솔에서 본 결과로 닫는다.
+ * **돈을 움직이지 않는다**(결제사를 부르지 않는다 — 장부에 적기만). 조회되는 결제사 · 이미 깨끗한 줄은 409(「결제사와 맞추기」가 답이다). 같은 줄을 두 번 닫으면 409, 같은 키의 기록은 그대로 돌려준다.
+ */
+class ManualResolutionTest {
+    private val op = "op_1"
+
+    /** 조회 없는 결제사의 승인이 끝내 답이 없어 `CONFIRMING` + `CONFIRM_UNRESOLVED` 로 남은 3,000원 주문. */
+    private fun unresolvedOrder(): NoLookupSetup {
+        val inner = dev.sumin.skeleton.payment.testing.ScriptedGateway(providerId = "nolookup")
+        val kit = PaymentLedgerKit(extraGateways = listOf(NoLookupGateway(inner)))
+        val created = kit.orders.create(CreateOrderCommand("acc_1", "cheer", "cheer-3000", IdempotencyKey("key-n"), 1, provider = "nolookup")).order
+        inner.authenticate("pay_n", created.id, created.amount)
+        inner.script(ConfirmScript.TimeoutNotApplied)
+        kit.orders.confirm("acc_1", created.id, "pay_n", created.amount)
+        kit.advance(Duration.ofHours(1))
+        kit.runTasks(setOf(PaymentTaskTypes.ORDER_RECONCILE))
+        val order = kit.order(created.id)
+        check(order.status == PaymentOrderStatus.CONFIRMING && order.reviewReason == PaymentReviewReason.CONFIRM_UNRESOLVED) { "setup: ${order.status} ${order.reviewReason}" }
+        return NoLookupSetup(kit, inner, order)
+    }
+
+    /** 조회 없는 결제사의 환불이 시간 초과로 모름 — 정산 작업이 `REFUND_MISMATCH` 를 찍고 멈춘 1,000원 줄. */
+    private fun unresolvedRefund(script: RefundScript = RefundScript.TimeoutApplied): Triple<NoLookupSetup, PaymentRefund, Int> {
+        val setup = paidWithoutLookup()
+        setup.inner.scriptRefund(script)
+        val line = setup.kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-1")).refund
+        setup.kit.advance(Duration.ofHours(1))
+        setup.kit.runTasks(setOf(PaymentTaskTypes.REFUND_RECONCILE))
+        check(setup.kit.order(setup.order.id).reviewReason == PaymentReviewReason.REFUND_MISMATCH)
+        return Triple(setup, line, setup.inner.refundCalls.size)
+    }
+
+    private fun actions(kit: PaymentLedgerKit) = kit.audit.actions.map { it.action to it.targetId }
+
+    // --- 주문 ---
+
+    @Test
+    fun `resolve-paid records the payment the operator saw without calling the provider, once`() {
+        val (kit, inner, order) = unresolvedOrder()
+        val confirmCalls = inner.confirmCalls.size
+
+        val paid = kit.manual.resolvePaid(op, order.id, paidAmount = 3000, providerPaymentId = null, confirmedAtProvider = true)
+
+        assertEquals(PaymentOrderStatus.PAID, paid.status)
+        assertEquals(3000, paid.paidAmount)
+        assertNull(paid.reviewReason)
+        assertEquals(confirmCalls, inner.confirmCalls.size)
+        assertEquals(listOf("payment.order.resolved-paid" to order.id), actions(kit))
+        // 두 번째는 닫을 것이 없다
+        assertFailsWith<PaymentOrderNotClosableException> { kit.manual.resolvePaid(op, order.id, 3000, null, confirmedAtProvider = true) }
+        assertEquals(1, kit.audit.actions.size)
+    }
+
+    @Test
+    fun `resolve-paid with an amount other than the ledger's is refused and changes nothing`() {
+        val (kit, _, order) = unresolvedOrder()
+        assertFailsWith<PaymentManualAmountMismatchException> { kit.manual.resolvePaid(op, order.id, 2000, null, confirmedAtProvider = true) }
+        assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(order.id).status)
+        assertTrue(kit.audit.actions.isEmpty())
+    }
+
+    @Test
+    fun `without the console confirmation nothing is resolved`() {
+        val (kit, _, order) = unresolvedOrder()
+        assertFailsWith<PaymentOrderCloseNeedsConfirmationException> { kit.manual.resolvePaid(op, order.id, 3000, null, confirmedAtProvider = false) }
+        assertFailsWith<PaymentOrderCloseNeedsConfirmationException> { kit.manual.resolveUnpaid(op, order.id, confirmedAtProvider = false) }
+        assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(order.id).status)
+    }
+
+    @Test
+    fun `resolve-unpaid closes the order as FAILED by the operator, once`() {
+        val (kit, _, order) = unresolvedOrder()
+
+        val failed = kit.manual.resolveUnpaid(op, order.id, confirmedAtProvider = true)
+
+        assertEquals(PaymentOrderStatus.FAILED, failed.status)
+        assertEquals("OPERATOR_CLOSED", failed.failureCode)
+        assertEquals(listOf("payment.order.resolved-unpaid" to order.id), actions(kit))
+        assertFailsWith<PaymentOrderNotClosableException> { kit.manual.resolveUnpaid(op, order.id, confirmedAtProvider = true) }
+    }
+
+    @Test
+    fun `a provider that can be asked is not resolved by hand - sync is the answer`() {
+        val kit = PaymentLedgerKit()
+        val created = kit.createAuthenticated("acc_1", paymentKey = "pay_u")
+        kit.gateway.script(ConfirmScript.TimeoutNotApplied)
+        kit.orders.confirm("acc_1", created.id, "pay_u", created.amount)
+        kit.store.inTransaction { tx -> tx.updateOrder(tx.lockOrder(created.id)!!.copy(reviewReason = PaymentReviewReason.CONFIRM_UNRESOLVED)) }
+
+        assertFailsWith<PaymentOrderNotClosableException> { kit.manual.resolvePaid(op, created.id, 3000, null, confirmedAtProvider = true) }
+        assertFailsWith<PaymentOrderNotClosableException> { kit.manual.resolveUnpaid(op, created.id, confirmedAtProvider = true) }
+        assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(created.id).status)
+    }
+
+    // --- 환불 줄 ---
+
+    @Test
+    fun `resolving an unknown refund as succeeded counts it once, clears the flag and sends nothing`() {
+        val (setup, line, calls) = unresolvedRefund()
+        val kit = setup.kit
+
+        val outcome = kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_console", confirmedAtProvider = true)
+
+        assertEquals(PaymentRefundStatus.SUCCEEDED, outcome.refund.status)
+        assertEquals("rf_console", outcome.refund.providerRefundId)
+        assertEquals(1000, kit.order(setup.order.id).refundedAmount)
+        assertNull(kit.order(setup.order.id).reviewReason)
+        assertEquals(calls, setup.inner.refundCalls.size)
+        assertEquals(listOf("payment.refund.resolved" to line.id), actions(kit))
+        // 두 번째는 닫을 것이 없다 — 금액도 두 번 세지 않는다
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_console", confirmedAtProvider = true) }
+        assertEquals(1000, kit.order(setup.order.id).refundedAmount)
+    }
+
+    @Test
+    fun `resolving an unknown refund as not applied closes the line and the order can be refunded again`() {
+        val (setup, line, _) = unresolvedRefund(RefundScript.TimeoutNotApplied)
+        val kit = setup.kit
+
+        val outcome = kit.manual.resolveRefund(op, line.id, succeeded = false, providerRefundId = null, confirmedAtProvider = true)
+
+        assertEquals(PaymentRefundStatus.FAILED, outcome.refund.status)
+        assertEquals("NOT_APPLIED", outcome.refund.failureCode)
+        assertEquals(0, kit.order(setup.order.id).refundedAmount)
+        assertNull(kit.order(setup.order.id).reviewReason)
+        setup.inner.scriptRefund(RefundScript.Approve)
+        assertEquals(PaymentRefundStatus.SUCCEEDED, kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-2")).refund.status)
+    }
+
+    @Test
+    fun `a refund line that is not waiting for a person is not resolved by hand`() {
+        val setup = paidWithoutLookup()
+        setup.inner.scriptRefund(RefundScript.TimeoutApplied)
+        val line = setup.kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-1")).refund
+        // 아직 정산 작업이 보지 않았다 — 표시가 없다
+        assertFailsWith<PaymentRefundNotAllowedException> { setup.kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = null, confirmedAtProvider = true) }
+        assertEquals(PaymentRefundStatus.PENDING, setup.kit.store.findRefund(line.id)!!.status)
+    }
+
+    // --- 콘솔에서 한 환불 기록 ---
+
+    @Test
+    fun `a console refund is recorded as a PROVIDER line without calling the provider and the same key replays it`() {
+        val (kit, inner, order) = paidWithoutLookup()
+
+        val first = kit.manual.recordProviderRefund(op, order.id, "OPERATOR", 1000, "rf_c1", IdempotencyKey("r-1"), confirmedAtProvider = true)
+        val again = kit.manual.recordProviderRefund(op, order.id, "OPERATOR", 1000, "rf_c1", IdempotencyKey("r-1"), confirmedAtProvider = true)
+
+        assertEquals(PaymentRefundStatus.SUCCEEDED, first.refund.status)
+        assertEquals(PaymentRefundOrigin.PROVIDER, first.refund.origin)
+        assertEquals(first.refund.id, again.refund.id)
+        assertTrue(again.replayed)
+        assertEquals(1, kit.store.listRefunds(order.id).size)
+        assertEquals(1000, kit.order(order.id).refundedAmount)
+        assertTrue(inner.refundCalls.isEmpty())
+        assertEquals(listOf("payment.refund.recorded" to first.refund.id), actions(kit))
+        // 같은 취소 번호를 다른 키로 또 적지 않는다
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.manual.recordProviderRefund(op, order.id, "OPERATOR", 1000, "rf_c1", IdempotencyKey("r-2"), confirmedAtProvider = true) }
+        assertEquals(1000, kit.order(order.id).refundedAmount)
+    }
+
+    @Test
+    fun `a console refund larger than what the ledger has left is refused`() {
+        val (kit, _, order) = paidWithoutLookup()
+        assertFailsWith<PaymentManualAmountMismatchException> { kit.manual.recordProviderRefund(op, order.id, "OPERATOR", 3001, "rf_c1", IdempotencyKey("r-1"), confirmedAtProvider = true) }
+        assertFailsWith<PaymentOrderCloseNeedsConfirmationException> { kit.manual.recordProviderRefund(op, order.id, "OPERATOR", 1000, "rf_c1", IdempotencyKey("r-1"), confirmedAtProvider = false) }
+        assertTrue(kit.store.listRefunds(order.id).isEmpty())
+    }
+
+    @Test
+    fun `a provider that can be asked does not take a hand-recorded refund`() {
+        val kit = PaymentLedgerKit()
+        val order = kit.paid()
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.manual.recordProviderRefund(op, order.id, "OPERATOR", 1000, "rf_c1", IdempotencyKey("r-1"), confirmedAtProvider = true) }
+        assertTrue(kit.store.listRefunds(order.id).isEmpty())
+    }
+}

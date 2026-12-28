@@ -25,11 +25,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 
 /** 운영자 컨트롤러를 앱이 상속해 갈아 끼운 빈 — 인터셉터가 "정확히 같은 타입"만 보면 건너뛴다. */
-class AppAdminController(queries: PaymentQueries, refunds: PaymentRefunds, inbox: PaymentWebhookInbox, callers: PaymentCallers) : PaymentAdminController(queries, refunds, inbox, callers)
+class AppAdminController(queries: PaymentQueries, refunds: PaymentRefunds, inbox: PaymentWebhookInbox, callers: PaymentCallers, manual: dev.sumin.skeleton.payment.PaymentManualResolutions) : PaymentAdminController(queries, refunds, inbox, callers, manual)
 
 @TestConfiguration(proxyBeanMethods = false)
 class SubclassedAdminBeans {
-    @Bean fun appAdminController(queries: PaymentQueries, refunds: PaymentRefunds, inbox: PaymentWebhookInbox, callers: PaymentCallers): PaymentAdminController = AppAdminController(queries, refunds, inbox, callers)
+    @Bean fun appAdminController(queries: PaymentQueries, refunds: PaymentRefunds, inbox: PaymentWebhookInbox, callers: PaymentCallers, manual: dev.sumin.skeleton.payment.PaymentManualResolutions): PaymentAdminController = AppAdminController(queries, refunds, inbox, callers, manual)
 }
 
 private val ADMIN_ENDPOINTS = listOf(

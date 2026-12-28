@@ -129,6 +129,11 @@ enum class PaymentErrorCode(
         status = HttpStatus.CONFLICT,
         title = "The order changed since the screen was loaded",
     ),
+    MANUAL_AMOUNT_MISMATCH(
+        code = "PAYMENT.MANUAL_AMOUNT_MISMATCH",
+        status = HttpStatus.CONFLICT,
+        title = "The amount does not match the ledger",
+    ),
     REFUND_UNSUPPORTED(
         code = "PAYMENT.REFUND_UNSUPPORTED",
         status = HttpStatus.CONFLICT,

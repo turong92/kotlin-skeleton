@@ -170,12 +170,16 @@
 | `AMOUNT_MISMATCH` · `ORDER_MISMATCH` | 장부에는 푸는 단추가 없다 — 사람이 결제사 쪽을 확인해 처리한다. 주문은 `PAID` 로 올라가지 않았다 |
 | `REFUND_MISMATCH` | 숫자가 맞게 되면 웹훅 · 조회가 푼다. 사람이 봐야 하는 이상(풀리지 않은 `PENDING` · 다른 금액 · 늦은 성공 응답 · 줄 표시 `LANDED_UNSEEN` · `REFUNDED_TWICE`)은 사람이 누른 「결제사와 맞추기」만 — 줄 표시는 표시가 찍힌 뒤 누른 맞추기만 푼다. 다른 돈 쪽 이유가 칸을 쥐고 있던 동안 찍힌 줄 표시는 그 이유가 풀린 뒤 다음 맞추기가 이 이유를 다시 세운다. 이 표시(또는 줄 표시)가 있으면 환불을 보내지 않는다 — 구독 중도 해지의 환불은 `NOT_SENT` 로 남아 해지 작업이 `sync` 뒤 다시 보낸다. 이 표시가 칸을 쥔 동안 찍지 못한 이유(이력 `HELD_<이유>`, 예: 작업이 죽은 해지 환불의 `SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED`)는 이 표시가 풀릴 때 다시 선다. 환불 전 확인이 결과를 모르던(`PENDING`) 줄을 성공으로 맞추면 — 다른 운영자의 환불이 정상으로 이뤄진 경우도 — 줄에 `LANDED_UNSEEN` 을 달고 이 표시 · 경보를 낸다(의도: 지금 운영자가 본 장부에 그 돈이 없었다) |
 | `MODE_MISMATCH` | 키를 맞추고 「결제사와 맞추기」. **승인을 선점한 뒤(`CONFIRMING`)이거나 결제된 주문에만 찍힌다** — 선점한 적 없는 `PENDING` 은 표시 없이 마감 뒤 `EXPIRED` 로 닫힌다 |
-| `CONFIRM_UNRESOLVED` | 조회 작업이 끝내 못 물었다 — 웹훅 · 「결제사와 맞추기」가 `PAID` 로 맞춘다 |
+| `CONFIRM_UNRESOLVED` | 조회 작업이 끝내 못 물었다 — 웹훅 · 「결제사와 맞추기」가 `PAID` 로 맞춘다. 조회 능력이 없는 결제사는 운영자가 결제사 관리 화면을 보고 손으로 마감한다(`resolve-paid` · `resolve-unpaid`, 아래 「손 마감」) |
 | `BUYER_COUNTRY_KR` | 해외 결제사(Paddle)로 첫 결제한 구매자의 주소 나라가 한국이다 — 막지 않았다(돈은 받았다). 장부에는 푸는 단추가 없다 |
 | `FULFILMENT_UNRESOLVED` · `REFUND_APPLY_UNRESOLVED` | 지급 · 회수 작업이 죽었다 — 「결제사와 맞추기」가 작업을 다시 넣고 푼다 |
 | `STALE_CONFIRMING` · `STALE_REFUND`(파생) | `admin.stale-after`(기본 1시간)보다 오래 `CONFIRMING` · `PENDING` 환불 — 기반 상태가 움직이면 사라진다 |
 
 표시하는 고리가 같이 실패해도 놓치지 않도록, 줄에 이유가 없어도 `stale-after` 가 지난 **미지급 `PAID` 계열** · **미회수 `SUCCEEDED` 환불**은 운영자 「확인 필요」 목록에 파생 이유로 올라온다(마지막 안전망). 큐가 작업을 죽이는 모든 길에서 `payment-jdbc` 가 작업의 죽은 고리(`onDead`)를 불러 이유를 찍는다.
+
+### 손 마감 (`PaymentManualResolutions`)
+
+조회 능력이 없는 결제사는 「결제사와 맞추기」가 물을 곳이 없어 `CONFIRM_UNRESOLVED` 주문 · `REFUND_MISMATCH` 의 `PENDING` 환불 줄이 그대로 남는다. 운영자가 결제사 관리 화면에서 본 것을 장부에 적어 닫는다: 주문은 `PAID` · `FAILED` 로, 환불 줄은 `SUCCEEDED` · `FAILED`(`NOT_APPLIED`)로, 콘솔에서 직접 한 환불은 `origin` `PROVIDER` 의 `SUCCEEDED` 줄로. **결제사를 부르지 않고 돈을 움직이지 않는다.** `confirmedAtProvider: true` 가 있어야 하고, 금액이 장부와 맞지 않으면 `409 MANUAL_AMOUNT_MISMATCH`, 조회되는 결제사 · 이미 깨끗한 줄은 `409`. 행동마다 `OperatorAuditLog` 한 줄. 경로 · 권한은 [계약 §3](../payment-http-contract.md).
 
 ## `sync` — 결제사와 맞추기가 하는 일
 

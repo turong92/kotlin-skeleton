@@ -189,8 +189,8 @@
 | 권한 | 경로 |
 |---|---|
 | `payment.read` | `GET /orders` · `GET /orders/{id}` · `GET /refunds` · `GET /webhook-events` |
-| `payment.refund` | `POST /orders/{id}/refunds`(직접 환불) · `POST /refunds/{id}/approve` · `POST /refunds/{id}/reject` |
-| `payment.operate` | `POST /orders/{id}/sync` · `POST /orders/{id}/close` · `POST /webhook-events/{id}/retry` |
+| `payment.refund` | `POST /orders/{id}/refunds`(직접 환불) · `POST /refunds/{id}/approve` · `POST /refunds/{id}/reject` · `POST /orders/{id}/record-refund` |
+| `payment.operate` | `POST /orders/{id}/sync` · `POST /orders/{id}/close` · `POST /webhook-events/{id}/retry` · `POST /orders/{id}/resolve-paid` · `POST /orders/{id}/resolve-unpaid` · `POST /refunds/{id}/resolve` |
 
 CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 만지고 결제사와 맞추기 · 닫기 · 웹훅 다시 처리는 `403` 이다. 누가 어느 권한을 갖는지는 `skeleton.authz`(전권 역할 `ADMIN` 은 `*` 로 모두). `account` 를 쓰는 앱은 매 호출 저장소의 역할을 읽으므로 회수 · 정지가 토큰이 유효해도 다음 호출부터 먹는다. 앱이 `PaymentOperatorPolicy` 빈을 두면 그 판정이 대신한다(`isOperator` 만 구현하면 권한을 가르지 않고 전 경로를 허락 · 거절한다). 꺼져 있으면(기본) 아래 모든 경로가 `404 COMMON.NOT_FOUND` — 프론트의 「꺼짐」 판정은 이 코드가 `PAYMENT.ORDER_NOT_FOUND` · `PAYMENT.REFUND_NOT_FOUND` · `PAYMENT.WEBHOOK_EVENT_NOT_FOUND` · `PAYMENT.PROVIDER_PAYMENT_NOT_FOUND` 넷 중 어느 것도 아닌 404 라는 것으로 한다.
 
@@ -245,6 +245,14 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 
 ### POST /orders/{id}/close — 막힌 구독 결제를 「결제 안 됨」으로 닫기
 선택 본문 `{ "confirmedAtProvider": true }`(운영자가 결제사 관리 화면에서 직접 확인했다). 결제사가 끝내 답하지 않아 `CONFIRMING` 으로 남은 **구독 결제 주문**만 - 그중에서도 `CONFIRM_UNRESOLVED` 표시가 있거나 `admin.stale-after` 보다 오래 확인 중인 것만(막 나간 승인은 `409`). 닫기 전에 결제사에 한 번 더 묻는다 — 결제된 것으로 나오면 닫지 않고 정상 `PAID` 로 맞추고(지급 작업이 이어진다), 결제사가 모르거나 실패 · 만료로 답하면 `FAILED`(`failureCode` `OPERATOR_CLOSED`, 이력에 운영자)로 닫아 구독의 자리를 푼다. `200 { value: AdminOrder }`. `409 PAYMENT.ORDER_NOT_CLOSABLE`(구독 결제가 아니다 · `CONFIRMING` 이 아니다 · 결제사가 아직 처리 중이다) 주문 번호로 물을 수 없는 결제사(카카오페이)의 **결제 키 없는 주문**은 결제사가 「모른다」고 해도 결제가 없다는 뜻이 아니므로 `confirmedAtProvider: true` 없이는 `409 PAYMENT.ORDER_CLOSE_NEEDS_CONFIRMATION` 이고 아무것도 닫지 않는다(닫으면 구독이 같은 기간을 다시 과금한다). · `404` · `409 MODE_MISMATCH` · `502` · `503`(결제사에 물을 수 없으면 닫지 않는다).
+
+### 손 마감 — 조회 없는 결제사가 답을 못 준 줄
+아래 네 경로는 **조회 능력(`PaymentLookupGateway`)이 없는 결제사**(꺼진 결제사 포함)의 줄에만 열린다. 조회되는 결제사는 「결제사와 맞추기」(`sync`)로 풀고, 여기서는 `409` 다. **결제사를 부르지 않는다** — 운영자가 결제사 관리 화면에서 본 것을 장부에 적을 뿐 돈은 움직이지 않는다. 모두 본문에 `"confirmedAtProvider": true` 가 있어야 하고, 없으면 아무것도 바꾸지 않고 `409 PAYMENT.ORDER_CLOSE_NEEDS_CONFIRMATION`. 행동마다 `OperatorAuditLog` 에 한 줄(`payment.order.resolved-paid` · `payment.order.resolved-unpaid` · `payment.refund.resolved` · `payment.refund.recorded`). 같은 줄을 두 번 마감하면 두 번째는 상태가 이미 바뀌어 `409` 다.
+
+- `POST /orders/{id}/resolve-paid` — 본문 `{ paidAmount, providerPaymentId, confirmedAtProvider }`. `CONFIRMING` + `CONFIRM_UNRESOLVED` 주문을 `PAID` 로(이후 지급은 보통 결제와 같다). `paidAmount` 가 주문 금액과 다르면 `409 PAYMENT.MANUAL_AMOUNT_MISMATCH`. `providerPaymentId` 는 장부에 결제 키가 없을 때 필수(`400`), 있으면 장부와 같아야 한다(다르면 `409 ORDER_NOT_CLOSABLE`). `200 { value: AdminOrder }`.
+- `POST /orders/{id}/resolve-unpaid` — 본문 `{ confirmedAtProvider }`. 같은 주문을 `FAILED`(`failureCode` `OPERATOR_CLOSED`)로. `200 { value: AdminOrder }`.
+- `POST /refunds/{id}/resolve` — 본문 `{ succeeded, providerRefundId?, confirmedAtProvider }`. `REFUND_MISMATCH` 주문의 `PENDING` 환불 줄만. `succeeded: true` 는 줄을 `SUCCEEDED` 로 한 번 센다(금액이 남은 금액을 넘으면 `409 MANUAL_AMOUNT_MISMATCH`), `false` 는 `FAILED`(`failureCode` `NOT_APPLIED`). 열린 줄 · 못 본 표시가 더 없으면 주문의 `REFUND_MISMATCH` 가 풀린다. 그 밖의 줄은 `409 PAYMENT.REFUND_NOT_ALLOWED`, 없으면 `404 PAYMENT.REFUND_NOT_FOUND`. `200 { value: AdminRefund }`.
+- `POST /orders/{id}/record-refund` — 헤더 `Idempotency-Key`, 본문 `{ reasonCode, amount, providerRefundId, confirmedAtProvider }`. 결제사 관리 화면에서 직접 한 환불을 `origin: "PROVIDER"` 의 `SUCCEEDED` 줄로 적는다. `PAID` · `PARTIALLY_REFUNDED` 주문만. 남은 금액을 넘으면 `409 MANUAL_AMOUNT_MISMATCH`, 같은 `providerRefundId` 가 이미 장부에 있으면 `409 REFUND_NOT_ALLOWED`, 열린 환불이 있으면 `409 REFUND_IN_PROGRESS`. 같은 키 재전송은 그 줄을 `200` 으로, 같은 키에 다른 값이면 `409 IDEMPOTENCY_CONFLICT`. 헤더 · 칸이 없으면 `400`. `200 { value: AdminRefund }`.
 
 ### POST /orders/{id}/sync — 결제사와 맞추기
 본문 없음. 결제사에 묻고 장부를 맞춘다(결제사 관리 화면의 취소 포함). `200 { value: AdminOrder }` — 맞춘 뒤의 주문(`reviewReason` 이 풀렸으면 `null`). 응답의 `reviewReason` 은 한 건 상세의 `order.reviewReason` 과 **같은 계산**(파생 사유 포함)이다.
@@ -482,7 +490,8 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `PAYMENT.ALREADY_SUBSCRIBED` | 409 | 구독 — 이미 살아 있는 구독이 있다(계정당 하나) · 카드 등록 뒤 선점에 졌다 |
 | `PAYMENT.SUBSCRIPTION_NOT_ACTIVATABLE` | 409 | 구독 — 이미 끝난 구독으로 카드 등록 · 첫 결제를 시도했다 |
 | `PAYMENT.SUBSCRIPTION_NOT_CANCELABLE` | 409 | 구독 — 카드를 내지 않은(`PENDING`) 구독은 해지할 수 없다 |
-| `PAYMENT.ORDER_CLOSE_NEEDS_CONFIRMATION` | 409 | 운영자 — 막힌 구독 결제 닫기: 주문 번호로 결제를 물을 수 없는 결제사(카카오페이)의 결제 키 없는 주문은 「없다」는 대답이 결제가 없다는 뜻이 아니다(응답이 유실된 승인이 돈을 받았을 수 있다) - 본문 `confirmedAtProvider: true` 없이는 닫지 않는다 |
+| `PAYMENT.ORDER_CLOSE_NEEDS_CONFIRMATION` | 409 | 운영자 — 막힌 구독 결제 닫기: 주문 번호로 결제를 물을 수 없는 결제사(카카오페이)의 결제 키 없는 주문은 「없다」는 대답이 결제가 없다는 뜻이 아니다(응답이 유실된 승인이 돈을 받았을 수 있다) - 본문 `confirmedAtProvider: true` 없이는 닫지 않는다. 손 마감 네 경로(§3)도 같은 코드 |
+| `PAYMENT.MANUAL_AMOUNT_MISMATCH` | 409 | 운영자 — 손 마감 · 콘솔 환불 기록: 적으려는 금액이 장부(주문 금액 · 남은 환불 가능액)와 맞지 않는다. 아무것도 바꾸지 않았다 |
 | `PAYMENT.ORDER_NOT_CLOSABLE` | 409 | 운영자 — 막힌 구독 결제 닫기: 구독 결제가 아니다 · `CONFIRMING` 이 아니다 · 결제사가 아직 처리 중이다 |
 | `PAYMENT.SUBSCRIPTION_CANCEL_NOT_ALLOWED` | 409 | 구독 중도 해지 - 이용 중(`ACTIVE` · `CANCELING`)이 아니다 · 이 구독의 나라 정책이 중도 해지를 닫았다 |
 | `PAYMENT.SUBSCRIPTION_MANAGED_BY_STORE` | 409 | 앱 스토어가 과금하는 구독 - 서버는 해지 · 중도 해지 · 플랜 변경을 하지 않는다(앱이 스토어의 구독 관리 화면을 연다) |

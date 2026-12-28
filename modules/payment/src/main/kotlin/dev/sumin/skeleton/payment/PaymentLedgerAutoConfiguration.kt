@@ -1,6 +1,8 @@
 package dev.sumin.skeleton.payment
 
 import dev.sumin.skeleton.common.authz.OperatorAccess
+import dev.sumin.skeleton.common.authz.NoOpOperatorAuditLog
+import dev.sumin.skeleton.common.authz.OperatorAuditLog
 import dev.sumin.skeleton.common.deploy.DeployContext
 import dev.sumin.skeleton.common.discount.DiscountSource
 import dev.sumin.skeleton.common.deploy.DeployGuard
@@ -149,6 +151,19 @@ class PaymentLedgerAutoConfiguration {
         writer: PaymentLedgerWriter,
         properties: PaymentProperties,
     ): PaymentRefunds = PaymentRefunds(store, tasks, router, convergence, applier, writer, properties)
+
+    /** 운영자 손 마감 — 조회 없는 결제사의 답 없는 주문 · 환불 줄을 콘솔에서 본 대로 적는다. 감사 기록은 앱의 [OperatorAuditLog] 가 있으면 그것, 없으면 아무것도 남기지 않는다. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun paymentManualResolutions(
+        store: PaymentLedgerStore,
+        tasks: PaymentTasks,
+        router: PaymentProviderRouter,
+        convergence: PaymentConvergence,
+        applier: PaymentRefundApplier,
+        writer: PaymentLedgerWriter,
+        audit: ObjectProvider<OperatorAuditLog>,
+    ): PaymentManualResolutions = PaymentManualResolutions(store, tasks, router, convergence, applier, writer, audit.getIfAvailable { NoOpOperatorAuditLog() })
 
     @Bean
     @ConditionalOnMissingBean

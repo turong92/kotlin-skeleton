@@ -44,8 +44,8 @@ class MutableAccessBeans {
 class DirectAdminWithAccessBeans {
     @Bean fun directPolicy(access: OperatorAccess): PaymentOperatorPolicy = OperatorAccessPaymentOperatorPolicy(access)
 
-    @Bean fun directAdminController(queries: dev.sumin.skeleton.payment.PaymentQueries, refunds: dev.sumin.skeleton.payment.PaymentRefunds, inbox: dev.sumin.skeleton.payment.PaymentWebhookInbox, callers: PaymentCallers) =
-        PaymentAdminController(queries, refunds, inbox, callers)
+    @Bean fun directAdminController(queries: dev.sumin.skeleton.payment.PaymentQueries, refunds: dev.sumin.skeleton.payment.PaymentRefunds, inbox: dev.sumin.skeleton.payment.PaymentWebhookInbox, callers: PaymentCallers, manual: dev.sumin.skeleton.payment.PaymentManualResolutions) =
+        PaymentAdminController(queries, refunds, inbox, callers, manual)
 }
 
 private val READ = setOf("payment.read")
@@ -64,6 +64,10 @@ private val ADMIN_CALLS = listOf(
     AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/sync", "payment.operate"),
     AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/close", "payment.operate"),
     AdminCall(HttpMethod.POST, "/api/v1/admin/payments/webhook-events/1/retry", "payment.operate"),
+    AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/resolve-paid", "payment.operate"),
+    AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/resolve-unpaid", "payment.operate"),
+    AdminCall(HttpMethod.POST, "/api/v1/admin/payments/refunds/rfd_x/resolve", "payment.operate"),
+    AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/record-refund", "payment.refund"),
 )
 
 private fun MockMvc.send(call: AdminCall, auth: (MockHttpServletRequestBuilder) -> MockHttpServletRequestBuilder) =
@@ -203,6 +207,7 @@ class PaymentAdminPermissionTableTest {
                 "orders" to "payment.read", "order" to "payment.read", "refundList" to "payment.read", "webhookEvents" to "payment.read",
                 "refund" to "payment.refund", "approve" to "payment.refund", "reject" to "payment.refund",
                 "sync" to "payment.operate", "closeStuckCharge" to "payment.operate", "retry" to "payment.operate",
+                "resolvePaid" to "payment.operate", "resolveUnpaid" to "payment.operate", "resolveRefund" to "payment.operate", "recordRefund" to "payment.refund",
             ),
             byName,
         )

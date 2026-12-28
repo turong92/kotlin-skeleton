@@ -129,6 +129,9 @@ class PaymentConvergence(
     fun flagReview(tx: PaymentLedgerTx, order: PaymentOrder, reason: PaymentReviewReason, context: ConvergeContext, alertWhenHeld: Boolean = false): ConvergeResult =
         result(order, flags.flag(tx, order, reason, context, alertWhenHeld))
 
+    /** [PaymentReviewFlags.heldSince] — 칸을 풀 때 다시 세울 이유. */
+    internal fun heldSince(tx: PaymentLedgerTx, orderId: String, holder: PaymentReviewReason): PaymentReviewReason? = flags.heldSince(tx, orderId, holder)
+
     private fun applyReceived(tx: PaymentLedgerTx, order: PaymentOrder, snapshot: PaymentSnapshot, context: ConvergeContext): PaymentOrder {
         if (order.status.isPaidFamily) return order
         val pointsElsewhere = (snapshot.orderId != null && snapshot.orderId != order.id) ||

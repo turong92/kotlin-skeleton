@@ -9,6 +9,7 @@ import dev.sumin.skeleton.common.Response
 import dev.sumin.skeleton.common.openapi.ApiEnvelopeType
 import dev.sumin.skeleton.common.openapi.ApiResponseEnvelope
 import dev.sumin.skeleton.payment.OperatorOrderQuery
+import dev.sumin.skeleton.payment.PaymentManualResolutions
 import dev.sumin.skeleton.payment.PaymentOrderStatus
 import dev.sumin.skeleton.payment.PaymentSettlement
 import dev.sumin.skeleton.payment.PaymentPermissions
@@ -55,6 +56,7 @@ class PaymentAdminController(
     private val refunds: PaymentRefunds,
     private val inbox: PaymentWebhookInbox,
     private val callers: PaymentCallers,
+    private val manual: PaymentManualResolutions,
 ) {
     /**
      * 두 번째 잠금 — 인터셉터가 안 걸린 조립에서도 **모든 핸들러**가 자기 [OperatorPermission] 으로 다시 판정된다(익명 `401` · 권한 없음 `403` · 권한을 말하지 않은 핸들러 `403`). `@ModelAttribute` 메서드는 핸들러의 인자(본문 · 쿼리)를 읽기 전에 돈다.
@@ -182,6 +184,70 @@ class PaymentAdminController(
                 queries.operatorView(refunds.closeStuckSubscriptionCharge(operator, id, PaymentRequests.flag(body?.get("confirmedAtProvider"), "confirmedAtProvider", default = false))),
             ),
         )
+
+    @Operation(
+        summary = "Resolve an unanswered payment as paid, by hand (operator)",
+        description = "Only for a provider that cannot be looked up, on an order left CONFIRMING with CONFIRM_UNRESOLVED. Nothing is sent to the provider - the ledger records what the operator saw in the provider's console. " +
+            "Body { paidAmount, providerPaymentId (required when the ledger has no payment key), confirmedAtProvider: true }. 409 ORDER_CLOSE_NEEDS_CONFIRMATION without the confirmation · " +
+            "409 MANUAL_AMOUNT_MISMATCH when paidAmount is not the order amount · 409 ORDER_NOT_CLOSABLE for a provider that can be looked up (sync instead), any other order state, or a payment key other than the ledger's · 404.",
+    )
+    @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminOrderResponse::class)
+    @OperatorPermission(PaymentPermissions.OPERATE)
+    @PostMapping("/orders/{id}/resolve-paid")
+    fun resolvePaid(@RequestAttribute(OPERATOR_ATTRIBUTE) operator: String, @PathVariable id: String, @RequestBody body: JsonNode): DataResponse<AdminOrderResponse> {
+        val amount = PaymentRequests.wholeNumber(body["paidAmount"], "paidAmount") ?: throw FieldValidationException("paidAmount", "Required", "paidAmount is required")
+        val paymentKey = body["providerPaymentId"]?.takeUnless { it.isNull || it.isMissingNode }?.let { PaymentRequests.text(it, "providerPaymentId", 200) }
+        return Response.ok(AdminOrderResponse.of(queries.operatorView(manual.resolvePaid(operator, id, amount, paymentKey, confirmed(body)))))
+    }
+
+    @Operation(
+        summary = "Resolve an unanswered payment as not paid, by hand (operator)",
+        description = "Same conditions as resolve-paid. The order becomes FAILED (OPERATOR_CLOSED). Body { confirmedAtProvider: true }. 409 ORDER_CLOSE_NEEDS_CONFIRMATION · 409 ORDER_NOT_CLOSABLE · 404.",
+    )
+    @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminOrderResponse::class)
+    @OperatorPermission(PaymentPermissions.OPERATE)
+    @PostMapping("/orders/{id}/resolve-unpaid")
+    fun resolveUnpaid(@RequestAttribute(OPERATOR_ATTRIBUTE) operator: String, @PathVariable id: String, @RequestBody body: JsonNode): DataResponse<AdminOrderResponse> =
+        Response.ok(AdminOrderResponse.of(queries.operatorView(manual.resolveUnpaid(operator, id, confirmed(body)))))
+
+    @Operation(
+        summary = "Resolve an unknown refund line by hand (operator)",
+        description = "Only for a provider that cannot be looked up, on a PENDING line whose order is flagged REFUND_MISMATCH. Nothing is sent to the provider. " +
+            "Body { succeeded, providerRefundId (optional), confirmedAtProvider: true }: succeeded counts the line once (SUCCEEDED), otherwise it closes as FAILED (NOT_APPLIED). The order's flag clears when no other line is open or unreviewed. " +
+            "409 ORDER_CLOSE_NEEDS_CONFIRMATION · 409 REFUND_NOT_ALLOWED for a provider that can be looked up or a line that is not waiting for a person (also the second time) · 409 MANUAL_AMOUNT_MISMATCH · 404 REFUND_NOT_FOUND.",
+    )
+    @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminRefundResponse::class)
+    @OperatorPermission(PaymentPermissions.OPERATE)
+    @PostMapping("/refunds/{id}/resolve")
+    fun resolveRefund(@RequestAttribute(OPERATOR_ATTRIBUTE) operator: String, @PathVariable id: String, @RequestBody body: JsonNode): ResponseEntity<DataResponse<AdminRefundResponse>> {
+        val succeeded = body["succeeded"]?.takeUnless { it.isNull || it.isMissingNode }?.let { PaymentRequests.flag(it, "succeeded", default = false) }
+            ?: throw FieldValidationException("succeeded", "Required", "succeeded is required")
+        val refundKey = body["providerRefundId"]?.takeUnless { it.isNull || it.isMissingNode }?.let { PaymentRequests.text(it, "providerRefundId", 200) }
+        return outcome(manual.resolveRefund(operator, id, succeeded, refundKey, confirmed(body)))
+    }
+
+    @Operation(
+        summary = "Record a refund made in the provider's console (operator)",
+        description = "Only for a provider that cannot be looked up. Writes a SUCCEEDED line with origin PROVIDER and counts it on the order; nothing is sent to the provider. The same Idempotency-Key again returns that line. " +
+            "Body { reasonCode, amount, providerRefundId, confirmedAtProvider: true }. 409 ORDER_CLOSE_NEEDS_CONFIRMATION · 409 MANUAL_AMOUNT_MISMATCH when the amount is more than the ledger has left · " +
+            "409 REFUND_NOT_ALLOWED (provider that can be looked up, order not paid, providerRefundId already in the ledger) / REFUND_IN_PROGRESS / IDEMPOTENCY_CONFLICT · 400 VALIDATION_FAILED · 404.",
+    )
+    @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminRefundResponse::class)
+    @OperatorPermission(PaymentPermissions.REFUND)
+    @PostMapping("/orders/{id}/record-refund")
+    fun recordRefund(
+        @RequestAttribute(OPERATOR_ATTRIBUTE) operator: String,
+        @PathVariable id: String,
+        @Parameter(name = "Idempotency-Key", required = true) @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestBody body: JsonNode,
+    ): ResponseEntity<DataResponse<AdminRefundResponse>> {
+        val reason = PaymentRequests.text(body["reasonCode"], "reasonCode", 40)
+        val amount = PaymentRequests.wholeNumber(body["amount"], "amount") ?: throw FieldValidationException("amount", "Required", "amount is required")
+        val refundKey = PaymentRequests.text(body["providerRefundId"], "providerRefundId", 200)
+        return outcome(manual.recordProviderRefund(operator, id, reason, amount, refundKey, idempotencyKey(key), confirmed(body)))
+    }
+
+    private fun confirmed(body: JsonNode): Boolean = PaymentRequests.flag(body["confirmedAtProvider"], "confirmedAtProvider", default = false)
 
     @Operation(
         summary = "Webhook inbox, newest first (operator)",

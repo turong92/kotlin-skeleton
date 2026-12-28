@@ -133,6 +133,15 @@ class RecordingChargebackAlert : dev.sumin.skeleton.payment.PaymentChargebackAle
     }
 }
 
+/** 운영자 감사 기록 대역 — 남긴 줄을 그대로 쥔다. */
+class RecordingOperatorAuditLog : dev.sumin.skeleton.common.authz.OperatorAuditLog {
+    val actions = CopyOnWriteArrayList<dev.sumin.skeleton.common.authz.OperatorAction>()
+
+    override fun record(action: dev.sumin.skeleton.common.authz.OperatorAction) {
+        actions += action
+    }
+}
+
 class RecordingReviewNotifier : PaymentReviewNotifier {
     val flagged = CopyOnWriteArrayList<Pair<String, PaymentReviewReason>>()
 
@@ -191,6 +200,8 @@ class PaymentLedgerKit(
     val fulfil = OrderFulfilTaskHandler(fulfillment, store, convergence)
     val applier = PaymentRefundApplier(store, listener, fulfillment, writer, lifecycle)
     val refunds = PaymentRefunds(store, tasks, router, convergence, applier, writer, properties)
+    val audit = RecordingOperatorAuditLog()
+    val manual = dev.sumin.skeleton.payment.PaymentManualResolutions(store, tasks, router, convergence, applier, writer, audit)
     val refundReconcile = RefundReconcileTaskHandler(store, tasks, router, convergence, writer, properties)
     val refundApply = RefundApplyTaskHandler(applier, store, convergence)
     val refundRecheck = RefundRecheckTaskHandler(store, router, convergence, writer)
