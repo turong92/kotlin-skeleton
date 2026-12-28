@@ -14,6 +14,7 @@ import dev.sumin.skeleton.payment.PaymentMode
 import dev.sumin.skeleton.payment.PaymentOperationResult
 import dev.sumin.skeleton.payment.PaymentOperationStatus
 import dev.sumin.skeleton.payment.PaymentProvider
+import dev.sumin.skeleton.payment.PaymentProviderException
 import dev.sumin.skeleton.payment.PaymentRefundRequest
 import dev.sumin.skeleton.payment.PaymentSnapshot
 import dev.sumin.skeleton.payment.PaymentWebhookGateway
@@ -24,6 +25,7 @@ import dev.sumin.skeleton.payment.ProviderTrace
 import dev.sumin.skeleton.payment.WebhookDelivery
 import dev.sumin.skeleton.payment.WebhookEnvelope
 import java.security.MessageDigest
+import java.time.Instant
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
@@ -46,6 +48,7 @@ class PortOneV1PaymentProvider(
     override val answersByOrderId: Boolean = true
 
     private val api = PortOneV1Api(httpClient, properties, time)
+    private val reads = PortOneV1Attempts(api, properties.testMode)
     private val mapper = JsonMapper.builder().build()
 
     override fun acceptsPaymentKey(providerPaymentId: String): Boolean = SAFE_ID.matches(providerPaymentId)
@@ -55,13 +58,13 @@ class PortOneV1PaymentProvider(
      * 장부가 주문을 닫아도 같은 주문의 늦은 결제는 창 마감 장부가 웹훅 · 다시 열기로 되살린다. 그 밖(다른 주문 · 읽지 못함)은 모름.
      */
     override fun confirm(request: PaymentConfirmRequest): PaymentOperationResult {
-        val payment = byImpUid(request.providerPaymentId) ?: throw api.declined(NOT_FOUND, 404)
+        val payment = reads.byImpUid(request.providerPaymentId) ?: throw refusal(request.merchantReferenceId, NOT_FOUND, 404)
         // 결제창이 돌려준 imp_uid 가 다른 주문의 결제면 받지 않는다 - 주문 번호로 다시 물으면 이 주문의 결제가 나온다
         request.merchantReferenceId?.takeIf { it.isNotBlank() }?.let { if (payment.text("merchant_uid") != it) throw api.unreadable() }
         val status = when (payment.text("status")) {
             "paid" -> PaymentOperationStatus.CONFIRMED
             "ready" -> PaymentOperationStatus.PENDING
-            "failed" -> throw api.declined(PAYMENT_FAILED, 400)
+            "failed" -> throw refusal(payment.text("merchant_uid"), PAYMENT_FAILED, 400)
             else -> throw api.unreadable()
         }
         return PaymentOperationResult(
@@ -74,14 +77,25 @@ class PortOneV1PaymentProvider(
         )
     }
 
+    /**
+     * imp_uid 로 물었는데 그 시도가 결제된 적이 없으면, 같은 주문 번호에 결제된 다른 시도가 있는지 한 번 더 본다 - 있으면 그 시도를 답한다
+     * (결제 키가 다르니 장부가 「주문 불일치」로 사람에게 넘긴다. 가상계좌를 두고 카드로 낸 주문 · 결제창을 두 번 연 주문이 조용히 닫히지 않게).
+     */
     override fun lookup(query: PaymentLookupQuery): PaymentSnapshot? {
-        val payment = query.providerPaymentId?.let { byImpUid(it) ?: return null } ?: query.orderId?.let { byMerchantUid(it) ?: return null } ?: return null
+        query.providerPaymentId?.let { id ->
+            val payment = reads.byImpUid(id) ?: return null
+            return snapshot(if (payment.wasPaid()) payment else reads.paidAttempt(payment.text("merchant_uid") ?: throw api.unreadable()) ?: payment)
+        }
+        return query.orderId?.let(reads::byMerchantUid)?.let(::snapshot)
+    }
+
+    private fun snapshot(payment: JsonNode): PaymentSnapshot {
         val total = amountOf(payment)
-        val cancelled = payment.get("cancel_amount")?.takeIf { it.isNumber }?.asLong() ?: throw api.unreadable()
+        val cancelled = payment.whole("cancel_amount") ?: throw api.unreadable()
         val status = when (payment.text("status")) {
             "paid" -> if (cancelled <= 0) ProviderPaymentStatus.PAID else if (cancelled < total.amount) ProviderPaymentStatus.PARTIALLY_REFUNDED else ProviderPaymentStatus.REFUNDED
-            // 결제된 적 없는 취소(`paid_at` 0)는 돈이 오간 적이 없다 - 환불로 읽으면 장부가 결제로 맞춘다
-            "cancelled" -> if (payment.epoch("paid_at") == null) ProviderPaymentStatus.FAILED else ProviderPaymentStatus.REFUNDED
+            // 결제된 적 없는 취소(결제 시각 · 취소 금액 · 취소 내역이 모두 없음)는 돈이 오간 적이 없다 - 환불로 읽으면 장부가 결제로 맞춘다
+            "cancelled" -> if (payment.wasPaid()) ProviderPaymentStatus.REFUNDED else ProviderPaymentStatus.FAILED
             "failed" -> ProviderPaymentStatus.FAILED
             // 입금을 기다리는 가상계좌와 모르는 상태는 모름 - IN_PROGRESS 면 창 마감 장부가 만료로 닫는다. 입금 기한(`vbank_date`)이 지났으면 만료
             "ready" -> when {
@@ -94,7 +108,7 @@ class PortOneV1PaymentProvider(
         val refunds = payment.get("cancel_history")?.takeIf { it.isArray }?.toList().orEmpty().map {
             ProviderRefund(
                 providerRefundId = it.text("cancellation_id") ?: it.text("pg_tid") ?: throw api.unreadable(),
-                amount = PaymentAmount(it.get("amount")?.takeIf { a -> a.isNumber }?.asLong() ?: throw api.unreadable(), total.currency),
+                amount = PaymentAmount(it.whole("amount") ?: throw api.unreadable(), total.currency),
                 at = it.epoch("cancelled_at") ?: throw api.unreadable(),
             )
         }
@@ -122,16 +136,16 @@ class PortOneV1PaymentProvider(
         val body = linkedMapOf<String, Any>("imp_uid" to impUid, "reason" to (reason?.ifBlank { null } ?: DEFAULT_REASON))
         amount?.let { body["amount"] = it }
         checksum?.let { body["checksum"] = it }
-        val payment = api.cancel(body)
+        val payment = reads.checked(api.cancel(body))
         if (payment.text("imp_uid") != impUid) throw api.unreadable()
-        // 이번 취소 = 취소 내역의 마지막 줄. 금액을 실어야 장부가 응답을 맞춰 보고 곧바로 끝낸다(없으면 조회 정산이 맞춘다)
-        val last = payment.get("cancel_history")?.takeIf { it.isArray }?.lastOrNull()
+        // 이번 취소 = 취소 시각이 가장 늦은 줄(명세는 순서를 말하지 않는다). 금액을 실어야 장부가 응답을 맞춰 보고 곧바로 끝낸다(없으면 조회 정산이 맞춘다)
+        val last = payment.get("cancel_history")?.takeIf { it.isArray }?.maxByOrNull { it.epoch("cancelled_at") ?: Instant.MIN }
         val currency = payment.text("currency")
         return PaymentOperationResult(
             provider = providerId,
             providerPaymentId = impUid,
             status = PaymentOperationStatus.REFUNDED,
-            amount = last?.get("amount")?.takeIf { it.isNumber }?.asLong()?.takeIf { currency != null }?.let { PaymentAmount(it, currency!!) },
+            amount = last?.let { it.whole("amount") ?: throw api.unreadable() }?.takeIf { currency != null }?.let { PaymentAmount(it, currency!!) },
             trace = ProviderTrace(provider = providerId, providerOperationId = last.text("cancellation_id") ?: last.text("pg_tid"), rawStatus = payment.text("status")),
         )
     }
@@ -171,14 +185,12 @@ class PortOneV1PaymentProvider(
         )
     }
 
-    private fun byImpUid(id: String): JsonNode? =
-        api.find("/payments/{id}", id.takeIf { SAFE_ID.matches(it) } ?: return null)?.also { if (it.text("imp_uid") != id) throw api.unreadable() }
-
-    private fun byMerchantUid(id: String): JsonNode? =
-        api.find("/payments/find/{id}", id.takeIf { SAFE_ID.matches(it) } ?: return null)?.also { if (it.text("merchant_uid") != id) throw api.unreadable() }
+    /** 이 imp_uid 는 없거나 실패했지만 같은 주문 번호에 결제된 시도가 있으면 확정 거절이 아니다(모름) - 주문을 닫으면 그 돈이 표시 없이 남는다. */
+    private fun refusal(merchantUid: String?, code: String, status: Int): PaymentProviderException =
+        if (merchantUid?.takeIf { it.isNotBlank() }?.let(reads::paidAttempt) != null) api.unreadable() else api.declined(code, status)
 
     private fun amountOf(payment: JsonNode): PaymentAmount {
-        val value = payment.get("amount")?.takeIf { it.isNumber }?.asLong() ?: throw api.unreadable()
+        val value = payment.whole("amount") ?: throw api.unreadable()
         return PaymentAmount(value, payment.text("currency") ?: throw api.unreadable())
     }
 
@@ -192,7 +204,6 @@ class PortOneV1PaymentProvider(
         const val UNKNOWN_EVENT = "notice"
         const val AWAITING_OR_UNKNOWN = "PAYMENT_NOT_SETTLED"
         const val DEFAULT_REASON = "refund"
-        val SAFE_ID = Regex("[A-Za-z0-9_-]{1,100}")
         val SAFE_STATUS = Regex("[a-z_]{1,40}")
     }
 }

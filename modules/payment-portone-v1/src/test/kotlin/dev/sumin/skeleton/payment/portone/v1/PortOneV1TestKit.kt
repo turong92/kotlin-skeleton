@@ -19,23 +19,24 @@ internal class Clock(var now: Instant = NOW) : TimeProvider {
     override fun now(): Instant = now
 }
 
-internal fun properties(baseUrl: String = "") = PortOneV1Properties(
+internal fun properties(baseUrl: String = "", testMode: Boolean = false) = PortOneV1Properties(
     enabled = true,
     impKey = "test-imp-key",
     impSecret = "test-imp-secret",
     impCode = "imp00000000",
     channelKey = "channel-key-test",
     baseUrl = baseUrl,
+    testMode = testMode,
 )
 
-internal fun gateway(baseUrl: String = "", clock: TimeProvider = Clock()) = PortOneV1PaymentProvider(
+internal fun gateway(baseUrl: String = "", clock: TimeProvider = Clock(), testMode: Boolean = false) = PortOneV1PaymentProvider(
     httpClient = DefaultExternalHttpClient(
         webClientBuilder = WebClient.builder(),
         properties = OutboundHttpProperties(defaultConnectTimeout = Duration.ofSeconds(30), defaultResponseTimeout = Duration.ofSeconds(30)),
         defaultErrorMapper = DefaultExternalHttpErrorMapper(),
         customizers = emptyList(),
     ),
-    properties = properties(baseUrl),
+    properties = properties(baseUrl, testMode),
     time = clock,
 )
 
@@ -98,15 +99,21 @@ internal fun payment(
     cancelHistory: String = "[]",
     paidAt: Long = if (status == "paid" || status == "cancelled") NOW.epochSecond - 60 else 0,
     vbankDate: Long = if (vbankNum != null) NOW.epochSecond + 86400 else 0,
+    sandbox: Boolean = false,
+    amountJson: String = amount.toString(),
 ) = """
-    {"imp_uid":"$impUid","merchant_uid":"$merchantUid","pay_method":"$payMethod","pg_tid":"pg_1","amount":$amount,"cancel_amount":$cancelAmount,"currency":"KRW",
+    {"imp_uid":"$impUid","merchant_uid":"$merchantUid","pay_method":"$payMethod","pg_tid":"pg_1","amount":$amountJson,"cancel_amount":$cancelAmount,"currency":"KRW","sandbox":$sandbox,
      "status":"$status","started_at":${NOW.epochSecond - 120},"paid_at":$paidAt,"failed_at":0,"cancelled_at":0,
      "vbank_num":${vbankNum?.let { "\"$it\"" } ?: "null"},"vbank_date":$vbankDate,"vbank_issued_at":${if (vbankNum != null) NOW.epochSecond - 60 else 0},
      "cancel_history":$cancelHistory}
 """.trimIndent()
 
-internal fun cancelEntry(id: String = "cx_1", amount: Long = 3000) =
-    """{"pg_tid":"pg_c1","amount":$amount,"cancelled_at":${NOW.epochSecond - 30},"reason":"r","cancellation_id":"$id"}"""
+/** `GET /payments/findAll/{merchant_uid}` 의 한 쪽 - 기본 정렬은 최근 시작한 시도부터. */
+internal fun attempts(vararg payments: String, next: Int = 0) =
+    ok("""{"total":${payments.size},"previous":0,"next":$next,"list":[${payments.joinToString(",")}]}""")
+
+internal fun cancelEntry(id: String = "cx_1", amount: Long = 3000, at: Long = NOW.epochSecond - 30) =
+    """{"pg_tid":"pg_c1","amount":$amount,"cancelled_at":$at,"reason":"r","cancellation_id":"$id"}"""
 
 internal fun webhookBody(impUid: String = "imp_100", merchantUid: String = "ord_1", status: String = "paid") =
     """{"imp_uid":"$impUid","merchant_uid":"$merchantUid","status":"$status"}"""

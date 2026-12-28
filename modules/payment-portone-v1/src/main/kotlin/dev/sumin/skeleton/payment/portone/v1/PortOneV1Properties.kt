@@ -17,7 +17,7 @@ data class PortOneV1Properties(
     val impCode: String = "",
     /** 채널 키(공개 값) - 결제창 `request_pay` 가 어느 PG 채널로 열지. 비우면 콘솔의 기본 채널 */
     val channelKey: String = "",
-    /** 표시용 - 테스트 채널이면 true. 장부 화면의 「시험 결제」 표시에만 쓴다 */
+    /** 테스트 채널이면 true. 응답의 `sandbox` 가 이 값과 다른 결제는 읽지 않고(모름), true 면 imp_uid 조회에 `include_sandbox=true` 를 붙인다. 장부의 「시험 결제」 표시에도 쓴다 */
     val testMode: Boolean = false,
     /** 비우면 `https://api.iamport.kr` (시험의 가짜 서버는 여기에) */
     val baseUrl: String = "",

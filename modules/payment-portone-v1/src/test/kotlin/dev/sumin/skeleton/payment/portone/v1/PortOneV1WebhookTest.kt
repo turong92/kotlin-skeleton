@@ -40,7 +40,7 @@ class PortOneV1WebhookTest {
     }
 
     @Test
-    fun `the notice is never believed - the ledger confirms by looking the payment up and the lookup decides`(): Unit = FakeIamport().use { server ->
+    fun `the notice status is never believed - a lookup of the named payment decides`(): Unit = FakeIamport().use { server ->
         // 본문은 paid 라고 하지만 조회가 failed 라고 하면 failed 다.
         val envelope = gateway(server.baseUrl).parse(delivery(webhookBody(status = "paid")))
         server.on("GET", "/payments/${envelope.resourceId}", 200, ok(payment("failed")))

@@ -39,6 +39,24 @@ class PortOneV1RefundTest {
     }
 
     @Test
+    fun `this cancel is the latest line of the history whatever order the lines come in`(): Unit = FakeIamport().use { server ->
+        val history = "[${cancelEntry(id = "cx_2", amount = 2000, at = NOW.epochSecond - 5)},${cancelEntry(id = "cx_1", amount = 3000, at = NOW.epochSecond - 600)}]"
+        server.on("POST", "/payments/cancel", 200, ok(payment("paid", cancelAmount = 5000, cancelHistory = history)))
+
+        val result = gateway(server.baseUrl).refund(refund(expectedRemaining = 5000))
+
+        assertThat(result.trace.providerOperationId).isEqualTo("cx_2")
+        assertThat(result.amount).isEqualTo(PaymentAmount(2000, "KRW"))
+    }
+
+    @Test
+    fun `a cancel answer from the other channel kind is unreadable`(): Unit = FakeIamport().use { server ->
+        server.on("POST", "/payments/cancel", 200, ok(payment("paid", cancelAmount = 3000, cancelHistory = "[${cancelEntry()}]", sandbox = true)))
+        val refused = catchThrowableOfType(PaymentProviderException::class.java) { gateway(server.baseUrl).refund(refund()) }
+        assertThat(refused.providerError.definitive).isFalse()
+    }
+
+    @Test
     fun `without the ledger's remaining the checksum is left out and a whole cancel sends no amount`(): Unit = FakeIamport().use { server ->
         server.on("POST", "/payments/cancel", 200, ok(payment("cancelled", cancelAmount = 10000)))
         val provider = gateway(server.baseUrl)

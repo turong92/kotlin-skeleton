@@ -28,24 +28,33 @@ internal class PortOneV1Api(
     private val cancelMapper = PortOneV1ErrorMapper(providerId)
     private var token: String? = null
     private var refreshAt: Instant = Instant.MIN
+    private var failure: RuntimeException? = null
+    private var failedUntil: Instant = Instant.MIN
 
-    /** 조회. 아임포트 모양의 답(`{"code": …}`)을 단 `404` 만 null(결제 없음) - 앞단 프록시 · 틀린 `base-url` 의 404 는 모름이다(창 마감 장부는 null 을 「닫아도 된다」로 읽는다). */
-    fun find(path: String, id: String): JsonNode? = try {
-        call { auth ->
-            httpClient.get(clientName = properties.clientName, path = path, responseType = String::class.java) {
-                baseUrl(properties.resolvedBaseUrl)
-                uriVariable("id", id)
-                header(HttpHeaders.AUTHORIZATION, auth)
-                timeout(properties.lookupTimeout)
-                loggingTag("payment.portone-v1.lookup")
-                errorMapper(lookupMapper)
-            }.block()
+    /**
+     * 조회. 아임포트 모양의 답(`{"code": …}`)을 단 `404` 만 null(결제 없음) - 앞단 프록시의 404 는 모름이다(창 마감 장부는 null 을 「닫아도 된다」로 읽는다).
+     * 토큰 발급은 이 판정 밖이다 - 아임포트도 모르는 주소에 같은 모양의 404 를 내므로, 틀린 `base-url` 은 토큰에서 늘 오류로 깨진다.
+     */
+    fun find(path: String, id: String, query: Map<String, String> = emptyMap()): JsonNode? {
+        val auth = token()
+        return try {
+            call(auth) {
+                httpClient.get(clientName = properties.clientName, path = path, responseType = String::class.java) {
+                    baseUrl(properties.resolvedBaseUrl)
+                    uriVariable("id", id)
+                    query.forEach { (name, value) -> queryParam(name, value) }
+                    header(HttpHeaders.AUTHORIZATION, auth)
+                    timeout(properties.lookupTimeout)
+                    loggingTag("payment.portone-v1.lookup")
+                    errorMapper(lookupMapper)
+                }.block()
+            }
+        } catch (e: PaymentProviderException) {
+            if (e.providerError.upstreamStatus == 404 && e.providerError.trace.rawCode != null) null else throw e
         }
-    } catch (e: PaymentProviderException) {
-        if (e.providerError.upstreamStatus == 404 && e.providerError.trace.rawCode != null) null else throw e
     }
 
-    fun cancel(body: Map<String, Any>): JsonNode = call { auth ->
+    fun cancel(body: Map<String, Any>): JsonNode = call(token()) { auth ->
         httpClient.post(clientName = properties.clientName, path = "/payments/cancel", body = body, responseType = String::class.java) {
             baseUrl(properties.resolvedBaseUrl)
             header(HttpHeaders.AUTHORIZATION, auth)
@@ -55,8 +64,7 @@ internal class PortOneV1Api(
         }.block()
     }
 
-    private fun call(send: (String) -> String?): JsonNode {
-        val auth = token()
+    private fun call(auth: String, send: (String) -> String?): JsonNode {
         val text = try {
             send(auth)
         } catch (e: PaymentProviderException) {
@@ -66,10 +74,22 @@ internal class PortOneV1Api(
         return unwrap(text)
     }
 
+    /** 발급이 실패하면 [TOKEN_FAILURE_PAUSE] 동안 그 실패를 그대로 돌려준다 - 아임포트 장애 때 요청마다 이 잠금 뒤에서 제한 시간씩 줄 서지 않게. */
     @Synchronized
     private fun token(): String {
         val now = time.now()
         token?.takeIf { now.isBefore(refreshAt) }?.let { return it }
+        failure?.takeIf { now.isBefore(failedUntil) }?.let { throw it }
+        return try {
+            issue(now)
+        } catch (e: RuntimeException) {
+            failure = e
+            failedUntil = now.plus(TOKEN_FAILURE_PAUSE)
+            throw e
+        }
+    }
+
+    private fun issue(now: Instant): String {
         val text = httpClient.post(
             clientName = properties.clientName,
             path = "/users/getToken",
@@ -87,6 +107,7 @@ internal class PortOneV1Api(
         val serverNow = answer.get("now")?.takeIf { it.isIntegralNumber }?.asLong() ?: throw unreadable()
         token = value
         refreshAt = now.plusSeconds(expiredAt - serverNow).minus(REFRESH_BEFORE)
+        failure = null
         return value
     }
 
@@ -129,6 +150,7 @@ internal class PortOneV1Api(
 
     companion object {
         val REFRESH_BEFORE: Duration = Duration.ofMinutes(1)
+        val TOKEN_FAILURE_PAUSE: Duration = Duration.ofSeconds(10)
         const val UNREADABLE_RESPONSE = "UNREADABLE_RESPONSE"
         const val NONZERO_CODE = "RESPONSE_CODE_NOT_ZERO"
     }

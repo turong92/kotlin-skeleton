@@ -8,11 +8,11 @@ skeleton:
     imp-secret: ""                       # 포트원 콘솔의 V1 API 시크릿 (env 로 넘긴다)
     imp-code: ""                         # 가맹점 식별코드 imp… (공개 값 — 결제창 IMP.init)
     channel-key: ""                      # 채널 키 (공개 값 — 결제창이 열 PG 채널, 비우면 콘솔의 기본 채널)
-    test-mode: false                     # 테스트 채널이면 true (장부의 「시험 결제」 표시만)
+    test-mode: false                     # 테스트 채널이면 true - 응답의 sandbox 가 이 값과 다른 결제는 읽지 않는다, 장부의 「시험 결제」 표시
     base-url: ""                         # 비우면 https://api.iamport.kr (시험의 가짜 서버는 여기에)
     lookup-timeout: 5s                   # 토큰 발급 · 조회(승인 확인 · 맞추기) 한 번의 제한 시간
     refund-timeout: 10s                  # 취소 호출의 제한 시간 - 넘으면 결과를 모르는 것으로 읽고 다시 보내지 않는다
-    supported-currencies: []             # 비우면 통화로 라우팅하지 않는다
+    supported-currencies: []             # 비우면 통화로 라우팅하지 않는다 (금액은 정수만 읽는다 - KRW 전용)
     supported-countries: []              # 비우면 국가로 라우팅하지 않는다
   payment:
     captures-at-window-providers: [portone-v1]   # 켰으면 필수 — 없으면 기동 실패 (창 마감형)
