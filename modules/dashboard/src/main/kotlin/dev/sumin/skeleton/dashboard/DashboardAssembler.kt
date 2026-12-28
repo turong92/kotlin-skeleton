@@ -147,10 +147,23 @@ class DashboardAssembler(
                 } else {
                     val steps = definition.steps.sortedWith(compareBy({ it.order }, { it.key }))
                     // 흐름도가 있으면 계정 id 를 주는 단계는 한 번만 읽고 그 크기를 퍼널 수로 쓴다 — 두 번 읽으면 그 사이 시차로 퍼널과 흐름도가 어긋난다
-                    val accounts = steps.map { step -> if (segments != null) step.reachedAccounts(cohort) else null }
+                    // 계정 id 읽기가 실패한 단계는 흐름도만 ERROR 로 두고, 퍼널 수는 reached 로 센다(단계를 조용히 빼지 않는다)
+                    var accountsFailed = false
+                    val accounts = steps.map { step ->
+                        if (segments == null) return@map null
+                        try {
+                            step.reachedAccounts(cohort)
+                        } catch (e: Exception) {
+                            log.warn("Dashboard flow step failed: {} {}", step.key, e.javaClass.simpleName)
+                            log.debug("Dashboard flow step failure", e)
+                            accountsFailed = true
+                            null
+                        }
+                    }
                     val reached = steps.mapIndexed { i, step -> step to (accounts[i]?.size?.toLong() ?: step.reached(cohort)) }
                     val named = steps.mapIndexedNotNull { i, step -> accounts[i]?.let { step to it } }
-                    FunnelResult.Counted(cohort.size.toLong(), reached, segments?.let { flowOf(definition, cohort, named, it) })
+                    val flow = segments?.let { if (accountsFailed) DashboardFlowBuilder.empty("ERROR") else flowOf(definition, cohort, named, it) }
+                    FunnelResult.Counted(cohort.size.toLong(), reached, flow)
                 }
             } catch (e: Exception) {
                 log.warn("Dashboard funnel failed: {}", e.javaClass.simpleName)

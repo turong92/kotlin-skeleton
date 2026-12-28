@@ -131,6 +131,25 @@ class DashboardFlowTest {
     }
 
     @Test
+    fun `a step whose account ids fail makes only the flow an error - the funnel counts that step with reached`() {
+        val failing = object : DashboardFunnelStep {
+            override val key = "paid"
+            override val label = "Paid"
+            override val order = 30
+            override fun reached(cohort: List<DashboardCohortMember>): Long = 1
+            override fun reachedAccounts(cohort: List<DashboardCohortMember>): Set<String> = error("db down")
+        }
+        val funnel = DashboardFunnel(cohort("a", "b"), listOf(step("active", 20, setOf("a", "b")), failing))
+        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { segments(emptyMap()) }) { null }
+            .overview(period, compare = false)
+
+        assertEquals("OK", response.funnel!!.status)
+        assertEquals(listOf(2L, 2L, 1L), response.funnel!!.steps.map { it.reached }, "the failing step is still counted, not dropped")
+        assertEquals("ERROR", response.flow!!.status)
+        assertEquals(emptyList(), response.flow!!.links)
+    }
+
+    @Test
     fun `a flow error is kept only for a short while, not for the funnel's five minutes`() {
         var nanos = 0L
         var calls = 0
