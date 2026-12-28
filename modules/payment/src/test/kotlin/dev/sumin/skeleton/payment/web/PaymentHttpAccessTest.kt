@@ -55,7 +55,7 @@ class PaymentHttpAccessTest {
         val operator = endpointsOf(PaymentAdminController::class.java)
         val user = endpointsOf(PaymentController::class.java, PaymentOrderController::class.java)
 
-        assertEquals(10, operator.size, "operator handlers: ${operator.map { it.handler }}")
+        assertEquals(15, operator.size, "operator handlers: ${operator.map { it.handler }}")
         assertEquals(9, user.size, "user handlers: ${user.map { it.handler }}")
     }
 
