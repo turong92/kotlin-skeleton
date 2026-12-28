@@ -243,6 +243,10 @@ class PaymentSchemaDbTest {
             putAll(cols("payment_webhook_events", ColumnClass.CODE, "event_type", "resource_type", "status", "deliveries", "last_error"))
             putAll(cols("payment_webhook_events", ColumnClass.RAW, "payload"))
             putAll(cols("payment_webhook_events", ColumnClass.TIME, "received_at", "processed_at"))
+
+            // 정산 대사 실행 기록 - 결제사 · 정산일 · 어긋난 건수뿐이다(개인정보 없음)
+            putAll(cols("payment_settlement_runs", ColumnClass.CODE, "provider", "mismatches"))
+            putAll(cols("payment_settlement_runs", ColumnClass.TIME, "settle_date", "checked_at", "created_at"))
         }
     }
 }
