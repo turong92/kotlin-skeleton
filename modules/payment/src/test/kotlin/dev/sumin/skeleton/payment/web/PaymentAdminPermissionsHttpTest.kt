@@ -66,6 +66,7 @@ private val ADMIN_CALLS = listOf(
     AdminCall(HttpMethod.POST, "/api/v1/admin/payments/webhook-events/1/retry", "payment.operate"),
     AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/resolve-paid", "payment.operate"),
     AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/resolve-unpaid", "payment.operate"),
+    AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/clear-refund-review", "payment.operate"),
     AdminCall(HttpMethod.POST, "/api/v1/admin/payments/refunds/rfd_x/resolve", "payment.operate"),
     AdminCall(HttpMethod.POST, "/api/v1/admin/payments/orders/ord_x/record-refund", "payment.refund"),
 )
@@ -207,7 +208,7 @@ class PaymentAdminPermissionTableTest {
                 "orders" to "payment.read", "order" to "payment.read", "refundList" to "payment.read", "webhookEvents" to "payment.read",
                 "refund" to "payment.refund", "approve" to "payment.refund", "reject" to "payment.refund",
                 "sync" to "payment.operate", "closeStuckCharge" to "payment.operate", "retry" to "payment.operate",
-                "resolvePaid" to "payment.operate", "resolveUnpaid" to "payment.operate", "resolveRefund" to "payment.operate", "recordRefund" to "payment.refund",
+                "resolvePaid" to "payment.operate", "resolveUnpaid" to "payment.operate", "clearRefundReview" to "payment.operate", "resolveRefund" to "payment.operate", "recordRefund" to "payment.refund",
             ),
             byName,
         )
