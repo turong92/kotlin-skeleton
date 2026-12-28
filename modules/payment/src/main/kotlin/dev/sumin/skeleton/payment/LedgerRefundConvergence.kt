@@ -7,7 +7,7 @@ import org.slf4j.LoggerFactory
  *
  * **결제를 받았다고 말하는 스냅샷만 읽는다**(`PAID` · `PARTIALLY_REFUNDED` · `REFUNDED`) — 실패 · 진행 중 스냅샷의 금액은 환불에 대해 아무것도 말하지 않는다.
  * 4. 장부에 없는 결제사 취소: 금액이 같은 `PENDING` 환불(결제사 번호가 아직 없는 것)이 있으면 그 줄을 `SUCCEEDED`, 번호 없이 `NOT_APPLIED` 로 닫은 줄이 시간 창 안에 있으면([closedFor]) 그 줄을 되살리고,
- *    없으면 `origin=PROVIDER` 줄을 새로.
+ *    없으면 `origin=PROVIDER` 줄을 새로. 되살린 줄이 닫혀 있는 동안 같은 금액이 또 나갔으면 `REFUNDED_TWICE` + `REFUND_MISMATCH`([RefundLines.revive]).
  *    넘치게 되는 취소(합이 결제액 초과 · 통화가 다름)는 반영하지 않고 `REFUND_MISMATCH`.
  * 5. 끝으로 `결제액 - 성공한 환불의 합` 이 결제사의 남은 금액과 다르면 `REFUND_MISMATCH` — 단, 스냅샷을 얻은 **뒤에** 바뀐 환불 줄이 있으면 스냅샷이 낡았을 수 있어 건너뛴다.
  *    같으면 앞서 찍힌 `REFUND_MISMATCH` 는 풀리지만 **풀리지 않은 줄을 화면에서 지우지는 않는다**: 사람이 누른 「결제사와 맞추기」([ConvergeSource.SYNC])이거나,
@@ -52,7 +52,7 @@ class LedgerRefundConvergence(
             if (!lines.fits(current, cancel.amount)) return flags.flag(tx, current, PaymentReviewReason.REFUND_MISMATCH, context)
             closed[cancel.providerRefundId]?.let { dead ->
                 if (!dead.amount.sameAs(cancel.amount)) return flags.flag(tx, current, PaymentReviewReason.REFUND_MISMATCH, context)
-                current = lines.revive(tx, current, dead, cancel.at, context.actor, context.actorId)
+                current = lines.revive(tx, current, dead, cancel.at, flags, context)
                 continue
             }
             numbered[cancel.providerRefundId]?.let { own ->
@@ -69,7 +69,7 @@ class LedgerRefundConvergence(
                 }
                 late != null -> {
                     unnumberedClosed -= late
-                    lines.revive(tx, current, late, cancel.at, context.actor, context.actorId, cancel.providerRefundId)
+                    lines.revive(tx, current, late, cancel.at, flags, context, cancel.providerRefundId)
                 }
                 else -> lines.addFromProvider(tx, current, cancel)
             }
@@ -106,6 +106,8 @@ class LedgerRefundConvergence(
             val lines = tx.listRefunds(order.id)
             // 결제사가 접수했다고 답한 줄이 열려 있으면 사람이 누른 맞추기도 표시를 풀지 않는다 — 풀면 주문이 「확인 필요」에서 사라지고 줄은 열린 채 다음 환불을 막는다(닫는 길은 sync 의 기한 뒤 NOT_APPLIED)
             if (lines.any { it.status == PaymentRefundStatus.PENDING && it.failureCode == RefundSettlement.PROVIDER_PENDING }) return order
+            // 두 번 나갔을 수 있는 환불은 표시된 뒤에 사람이 누른 맞추기만 푼다 — 그 줄을 방금 되살린 맞추기는 사람이 아직 표시를 보지 못했다
+            if (lines.any { it.failureCode == RefundSettlement.REFUNDED_TWICE && (context.source != ConvergeSource.SYNC || context.snapshotAt?.isAfter(it.updatedAt) != true) }) return order
             // 사람이 봐야 하는 이상(풀리지 않은 PENDING 줄 · 다른 금액의 취소 · 늦게 도착한 성공 응답)은 사람이 누른 맞추기만 푼다
             if (context.source != ConvergeSource.SYNC && lines.any { it.status == PaymentRefundStatus.PENDING || it.failureCode == RefundSettlement.RESULT_MISMATCH || it.failureCode == RefundSettlement.LATE_RESULT }) return order
             val released = writer.touch(tx, order, PaymentEventType.CONVERGED, context.actor, context.actorId, "REFUND_MISMATCH_CLEARED") { it.copy(reviewReason = null) }

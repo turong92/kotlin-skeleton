@@ -98,5 +98,12 @@ internal class RefundSettlement(
 
         /** 이력의 `provider_code`: 닫혀 있던(`FAILED`) 줄을 결제사가 이뤄졌다고 알려 와 `SUCCEEDED` 로 고쳤다. */
         const val LATE_RESULT_APPLIED = "LATE_RESULT_APPLIED"
+
+        /**
+         * **되살린(`SUCCEEDED`) 줄의 `failure_code`**: 이 줄이 닫혀 있는 동안 같은 금액의 환불을 또 보냈거나(이뤄졌거나 결과를 모름) 그 환불이 이 줄을 보낸 뒤에야 이뤄졌는데,
+         * 이 줄의 취소도 결제사에서 이뤄져 있었다 — 고객에게 두 번 나갔을 수 있어 주문을 `REFUND_MISMATCH` 로 세운다. 장부의 합은 결제사와 맞아 남은 금액 대조로는 드러나지 않는다.
+         * 자동 맞추기는 풀지 못하고, 되살린 **뒤에** 사람이 누른 맞추기([ConvergeSource.SYNC])만 푼다.
+         */
+        const val REFUNDED_TWICE = "REFUNDED_TWICE"
     }
 }

@@ -333,6 +333,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `RESULT_MISMATCH` | `PENDING` · `SUCCEEDED` | 결제사가 요청과 다른 금액을 취소했다고 답했다 — 사람이 `sync` 로 풀 때까지 남는다(`SUCCEEDED` 가 된 뒤에도 남을 수 있고, 그때는 실패로 그리지 않는다) |
 | `ORDER_REFUNDED` | `WITHDRAWN` | 주문이 전액 환불돼 열린 요청을 시스템이 닫았다 |
 | `LATE_RESULT` | 닫힌 줄(`FAILED`) | 환불됨 응답이 줄이 이미 닫힌 뒤에 도착했다 — 같은 번호 · 같은 금액이고 합계가 맞으면 줄이 `SUCCEEDED` 로 되살아나 이 표시는 남지 않는다. 되살릴 수 없을 때(금액이 다르다 · 합계가 넘친다)만 남고, 돈이 나갔을 수 있으니 다른 환불 줄과 환불된 금액을 확인한다 |
+| `REFUNDED_TWICE` | 되살아난 줄(`SUCCEEDED`) | 닫혀 있던 이 줄이 결제사에서 이뤄져 있었는데, 그 사이 같은 금액의 환불을 또 보냈다 — **고객에게 두 번 나갔을 수 있다**. 주문은 `REFUND_MISMATCH`. 표시가 찍힌 뒤에 사람이 누른 `sync` 만 푼다(실패로 그리지 않는다) |
 | `REFUND_DECLINED` | `FAILED` | 결제사가 **코드 없이** 확정 거절했다 |
 | `PROVIDER_REJECTED` | `FAILED` | 결제사(Paddle)가 검토한 뒤 환불을 **거절했다** — 돈은 움직이지 않았고 주문은 다시 환불할 수 있다 |
 | `CHARGEBACK_WARNING` | `SUCCEEDED` | 차지백 **경고**에서 온 줄(`reasonCode=CHARGEBACK`) — 이어서 같은 금액의 차지백이 와도 같은 이의라 두 번 세지 않는다 |
@@ -373,7 +374,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 |---|---|---|
 | `AMOUNT_MISMATCH` | 결제사가 받았다는 총액이 주문 금액과 다르다. **주문은 `PAID` 로 올리지 않는다** | 장부에는 푸는 단추가 없다. 사람이 결제사 쪽을 확인해 처리한다. 주문이 `PAID` 가 되는 전이에서만 비워진다 |
 | `ORDER_MISMATCH` | 결제사가 다른 주문의 결제를 가리킨다(조회 결과의 주문 번호 · 결제 키가 이 주문과 다르다) | 위와 같다 |
-| `REFUND_MISMATCH` | 결제사의 취소 합계 · 남은 금액이 장부와 다르다 / 풀리지 않은 `PENDING` 환불 / 다른 금액의 취소 / 늦게 온 성공 응답. **이 표시가 있으면 환불을 보내지 않는다**(`409 REFUND_NOT_ALLOWED`) | 숫자가 맞게 되면 웹훅 · 조회가 자동으로 푼다. 단 풀리지 않은 `PENDING` 줄 · `RESULT_MISMATCH` · `LATE_RESULT` 가 걸려 있으면 **사람이 누른 `sync`** 만 푼다. 결제사가 접수한 줄(`PROVIDER_PENDING`)이 열려 있으면 `sync` 도 안 푼다(기한 뒤 `sync` 가 그 줄을 닫으면 풀린다) |
+| `REFUND_MISMATCH` | 결제사의 취소 합계 · 남은 금액이 장부와 다르다 / 풀리지 않은 `PENDING` 환불 / 다른 금액의 취소 / 늦게 온 성공 응답. **이 표시가 있으면 환불을 보내지 않는다**(`409 REFUND_NOT_ALLOWED`) | 숫자가 맞게 되면 웹훅 · 조회가 자동으로 푼다. 단 풀리지 않은 `PENDING` 줄 · `RESULT_MISMATCH` · `LATE_RESULT` 가 걸려 있으면 **사람이 누른 `sync`** 만 푼다. `REFUNDED_TWICE` 는 표시가 찍힌 **뒤에** 누른 `sync` 만 푼다. 결제사가 접수한 줄(`PROVIDER_PENDING`)이 열려 있으면 `sync` 도 안 푼다(기한 뒤 `sync` 가 그 줄을 닫으면 풀린다) |
 | `MODE_MISMATCH` | 주문을 만든 키의 모드(테스트 · 실결제)와 지금 키의 모드가 다르다. **승인을 선점한 `CONFIRMING` · 결제된 주문에만** 찍힌다 — 선점한 적 없는 `PENDING` 은 `sync` · 웹훅도 표시를 찍지 않고(409 만) 표시 없이 마감 뒤 `EXPIRED` 로 닫히며(그 줄에 먼저 찍힌 표시가 있었다면 닫을 때 비운다), 끝난 주문에는 `sync` 도 찍지 않는다 | 키를 맞추고 `sync` — 지금 모드가 주문과 같으면 풀린다. 선점한 뒤 모드가 바뀐 `CONFIRMING` 은 결제사가 그 결제를 모르면 풀리지 않는다(알려진 한계 — [modules/payment.md](modules/payment.md)) |
 | `CONFIRM_UNRESOLVED` | `CONFIRMING` 인데 조회 작업이 시도를 다 쓰고도 결제사의 끝 상태를 못 들었다 | 웹훅 · `sync` 가 결제사에서 `PAID` 로 맞추면 비워진다. **주문이 `FAILED` · `EXPIRED` 로 닫히면 비워진다**(돈이 안 나간 것이 확정돼 의문이 풀렸다 — 안 비우면 닫힌 주문이 「확인 필요」에 영구히 남는다). 돈 · 모드 이유는 닫아도 그대로다(단 `PENDING` 이 닫힐 때의 `MODE_MISMATCH` 는 예외 — 그 줄에서는 닫을 때 비운다) |
 | `BUYER_COUNTRY_KR` | 해외 결제사(Paddle)로 **첫 결제**한 구매자의 주소 나라(결제사 API 로 물은 `country_code`)가 한국이다(갱신 결제에는 다시 찍지 않는다). 막지 않았다 — 주문은 `PAID` 이고 돈은 받았다. 주소를 못 물으면 표시 없이 반영한다 | 장부에는 푸는 단추가 없다. 운영자가 보고 필요하면 환불한다 |

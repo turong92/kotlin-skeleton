@@ -28,10 +28,30 @@ internal class RefundLines(private val writer: PaymentLedgerWriter, private val 
      * `FAILED` 로 닫았던 줄을 결제사가 이뤄졌다고 알려 왔다 - 줄을 `SUCCEEDED` 로 되살리고 주문에 반영한다([landed] 와 같은 길: 환불된 금액 · 상태 · 회수 작업).
      * 호출하는 쪽이 번호 · 금액이 같고 [fits] 임을 확인한다. 줄의 닫힘 표시(`NOT_APPLIED` · `LATE_RESULT` 등)는 지운다. 이미 `SUCCEEDED` 인 줄에는 부르지 않는다(한 번만 센다).
      * 번호 없이 닫힌 줄을 시간 창으로 짝지었으면 [providerRefundId] 로 그 취소의 번호를 박는다(같은 취소가 다음 맞추기에서 다시 짝지어지지 않게).
+     * 이 줄이 닫혀 있는 동안 같은 금액이 또 나갔으면([sentAgain]) 줄에 [RefundSettlement.REFUNDED_TWICE] 를 달고 주문에 `REFUND_MISMATCH` 를 찍는다 — 되살리는 길(맞추기 · 웹훅)이 모두 이 판정을 지난다.
      */
-    fun revive(tx: PaymentLedgerTx, order: PaymentOrder, line: PaymentRefund, at: Instant, actor: PaymentActor, actorId: String?, providerRefundId: String? = line.providerRefundId): PaymentOrder {
-        val done = writer.reviveRefund(tx, line, actor, actorId, RefundSettlement.LATE_RESULT_APPLIED) { it.copy(failureCode = null, completedAt = at, providerRefundId = providerRefundId) }
-        return landed(tx, order, done, actor, actorId)
+    fun revive(
+        tx: PaymentLedgerTx, order: PaymentOrder, line: PaymentRefund, at: Instant, flags: PaymentReviewFlags, context: ConvergeContext, providerRefundId: String? = line.providerRefundId,
+    ): PaymentOrder {
+        val twice = sentAgain(line, tx.listRefunds(order.id))
+        val done = writer.reviveRefund(tx, line, context.actor, context.actorId, RefundSettlement.LATE_RESULT_APPLIED) {
+            it.copy(failureCode = RefundSettlement.REFUNDED_TWICE.takeIf { twice }, completedAt = at, providerRefundId = providerRefundId)
+        }
+        val landed = landed(tx, order, done, context.actor, context.actorId)
+        return if (twice) flags.flag(tx, landed, PaymentReviewReason.REFUND_MISMATCH, context) else landed
+    }
+
+    /**
+     * 닫힌 [line] 을 보고 같은 금액을 다시 보냈는가 — 같은 금액의 다른 `SUCCEEDED` · `PENDING` 줄(차지백 제외)이 [line] 보다 늦게 보냈거나,
+     * 먼저 보냈어도 이뤄졌다고 안 때(`completed_at`, 모르면 아직)가 [line] 을 보낸 뒤다. 그 전에 끝난 같은 금액의 부분 환불은 일부러 두 번 나눈 것이라 세지 않는다.
+     */
+    private fun sentAgain(line: PaymentRefund, all: List<PaymentRefund>): Boolean {
+        val sentAt = line.sentAt ?: return false
+        return all.any { other ->
+            other.id != line.id && (other.status == PaymentRefundStatus.SUCCEEDED || other.status == PaymentRefundStatus.PENDING) &&
+                other.reasonCode != PaymentRefundReason.CHARGEBACK.name && other.amount.sameAs(line.amount) &&
+                (other.sentAt?.isAfter(sentAt) == true || other.completedAt?.isAfter(sentAt) ?: true)
+        }
     }
 
     /**
