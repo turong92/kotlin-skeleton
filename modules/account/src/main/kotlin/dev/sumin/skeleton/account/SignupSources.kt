@@ -37,19 +37,21 @@ interface SignupSourceStore {
  * 값 `v=1&utm_source=…&utm_medium=…&utm_campaign=…&ref=<유입 호스트>` — 각 값은 `encodeURIComponent`, 없는 키는 빼고, 순서는 상관없다.
  * 서명하지 않는다(값은 누구나 주소에 붙일 수 있는 UTM 이라 서명이 지켜 줄 것이 없다) — 대신 서버가 다시 거른다:
  * 소문자로 · 값마다 [MAX_VALUE] 자 넘거나 `a-z 0-9 - _ .` 밖의 글자가 있으면 그 값만 버리고 · 호스트의 `www.` 를 뗀다.
- * 모르는 키(`gclid` · `fbclid` 같은 클릭 id 포함)는 읽지 않는다. 쿠키가 [MAX_COOKIE] 자를 넘거나 `v=1` 이 없거나 풀 수 없으면 「모름」(null) — [SignupSource.DIRECT] 가 아니다.
+ * 모르는 키(`gclid` · `fbclid` 같은 클릭 id 포함)는 풀지도 읽지도 않는다(깨져 있어도 상관없다). 아는 키의 값을 풀 수 없거나, 쿠키가 [MAX_COOKIE] 자를 넘거나 `v=1` 이 없거나 풀 수 없으면 「모름」(null) — [SignupSource.DIRECT] 가 아니다.
  */
 object SignupSourceCookie {
     const val NAME = "sk_signup_source"
     const val MAX_VALUE = 100
     const val MAX_COOKIE = 512
     private val allowed = Regex("[a-z0-9._-]+")
+    private val keys = setOf("v", "utm_source", "utm_medium", "utm_campaign", "ref")
 
     fun parse(raw: String?): SignupSource? {
         if (raw.isNullOrEmpty() || raw.length > MAX_COOKIE) return null
         val pairs = mutableMapOf<String, String>()
         for (part in raw.split('&')) {
             val key = part.substringBefore('=')
+            if (key !in keys) continue   // 모르는 키는 풀지도 않는다 — 깨져 있어도 쿠키 전체를 버리지 않게
             val value = decode(part.substringAfter('=', "")) ?: return null
             pairs.putIfAbsent(key, value)
         }

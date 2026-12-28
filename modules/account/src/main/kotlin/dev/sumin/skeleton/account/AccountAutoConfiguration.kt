@@ -223,6 +223,16 @@ class AccountAutoConfiguration {
     @ConditionalOnBean(SignupSourceStore::class)
     fun signupSourceListener(store: SignupSourceStore): AccountEventListener = SignupSourceListener(store)
 
+    /** 스위치를 켰는데 저장소가 없으면 조용히 무동작이 된다 — 기동 때 한 줄 알린다 */
+    @Bean
+    @ConditionalOnProperty(prefix = "skeleton.account.signup-source", name = ["enabled"], havingValue = "true")
+    @ConditionalOnMissingBean(SignupSourceStore::class)
+    fun signupSourceStoreMissingWarning(): org.springframework.beans.factory.SmartInitializingSingleton = org.springframework.beans.factory.SmartInitializingSingleton {
+        org.slf4j.LoggerFactory.getLogger(AccountAutoConfiguration::class.java).warn(
+            "skeleton.account.signup-source.enabled is on but no SignupSourceStore bean exists (add account-jdbc) — sign-up sources are not recorded",
+        )
+    }
+
     @Bean
     @ConditionalOnMissingBean(AccountEventPublisher::class)
     fun accountEventPublisher(listeners: ObjectProvider<AccountEventListener>, time: ObjectProvider<TimeProvider>): AccountEventPublisher {

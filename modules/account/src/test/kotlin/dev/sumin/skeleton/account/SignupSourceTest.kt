@@ -13,13 +13,17 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 
 /** 가입 출처 — 쿠키 읽기 · 거르기 · 가입 사건 듣는 쪽 · 스위치 */
+@ExtendWith(OutputCaptureExtension::class)
 class SignupSourceTest {
     private val at = Instant.parse("2026-12-29T00:00:00Z")
 
@@ -62,6 +66,11 @@ class SignupSourceTest {
     @Test
     fun `click ids and unknown keys are never read`() {
         assertEquals(SignupSource("ads", "cpc", null, null), SignupSourceCookie.parse("v=1&utm_source=ads&utm_medium=cpc&gclid=abc123&fbclid=xyz&email=a%40b.c"))
+    }
+
+    @Test
+    fun `a broken unknown key does not throw the cookie away`() {
+        assertEquals(SignupSource("ads", null, null, null), SignupSourceCookie.parse("v=1&utm_source=ads&fbclid=%E0%A4"))
     }
 
     @Test
@@ -117,6 +126,16 @@ class SignupSourceTest {
     @Test
     fun `switch off (the default) registers no listener, so nothing reads the cookie`() {
         runner.run { ctx -> assertTrue(ctx.getBeansOfType(AccountEventListener::class.java).values.none { it is SignupSourceListener }) }
+    }
+
+    @Test
+    fun `switch on without a store registers no listener and warns once at startup`(output: CapturedOutput) {
+        ApplicationContextRunner().withConfiguration(
+            AutoConfigurations.of(AccountMailAutoConfiguration::class.java, AccountCaptchaAutoConfiguration::class.java, AccountAlertAutoConfiguration::class.java, AccountAutoConfiguration::class.java),
+        ).withPropertyValues("skeleton.account.password.bcrypt-strength=4", "skeleton.account.signup-source.enabled=true").run { ctx ->
+            assertTrue(ctx.getBeansOfType(AccountEventListener::class.java).values.none { it is SignupSourceListener })
+        }
+        assertEquals(1, Regex("skeleton.account.signup-source.enabled is on but no SignupSourceStore").findAll(output.out).count())
     }
 
     @Test

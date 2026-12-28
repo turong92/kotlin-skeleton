@@ -133,20 +133,24 @@ class DashboardAssembler(
 
     /**
      * 퍼널과 흐름도가 같은 묶음을 한 번만 읽는다(캐시 한 칸). 흐름도는 묶음을 칸으로 나누는 빈이 있을 때만 계산하고,
-     * 그 계산이 실패해도 퍼널은 그대로 센다(흐름도만 `ERROR`, 그 결과는 캐시하지 않는다).
+     * 그 계산이 실패해도 퍼널은 그대로 센다(흐름도만 `ERROR`, 그 결과는 [FLOW_FAILURE_TTL] 만 담는다).
      */
     private fun cohortResult(range: DashboardRange): Pair<DashboardFunnel, FunnelResult>? {
         val definition = funnel() ?: return null
         val segments = segments()
-        val cacheable = { r: FunnelResult -> r !is FunnelResult.Failed && (r as? FunnelResult.Counted)?.flow?.status != "ERROR" }
-        val counts = cache.get("f|${range.from}|${range.to}|${segments?.key.orEmpty()}", ttl = funnelTtl, cacheable = cacheable) {
+        val ttlOf = { r: FunnelResult -> if ((r as? FunnelResult.Counted)?.flow?.status == "ERROR") FLOW_FAILURE_TTL else funnelTtl }
+        val counts = cache.get("f|${range.from}|${range.to}|${segments?.key.orEmpty()}", ttl = funnelTtl, ttlOf = ttlOf, cacheable = { it !is FunnelResult.Failed }) {
             try {
                 val cohort = definition.cohort.members(range, maxCohort)
                 if (cohort.size > maxCohort) {
                     FunnelResult.TooLarge(flow = segments != null)
                 } else {
                     val steps = definition.steps.sortedWith(compareBy({ it.order }, { it.key }))
-                    FunnelResult.Counted(cohort.size.toLong(), steps.map { it to it.reached(cohort) }, segments?.let { flowOf(definition, cohort, steps, it) })
+                    // 흐름도가 있으면 계정 id 를 주는 단계는 한 번만 읽고 그 크기를 퍼널 수로 쓴다 — 두 번 읽으면 그 사이 시차로 퍼널과 흐름도가 어긋난다
+                    val accounts = steps.map { step -> if (segments != null) step.reachedAccounts(cohort) else null }
+                    val reached = steps.mapIndexed { i, step -> step to (accounts[i]?.size?.toLong() ?: step.reached(cohort)) }
+                    val named = steps.mapIndexedNotNull { i, step -> accounts[i]?.let { step to it } }
+                    FunnelResult.Counted(cohort.size.toLong(), reached, segments?.let { flowOf(definition, cohort, named, it) })
                 }
             } catch (e: Exception) {
                 log.warn("Dashboard funnel failed: {}", e.javaClass.simpleName)
@@ -157,9 +161,9 @@ class DashboardAssembler(
         return definition to counts
     }
 
-    private fun flowOf(definition: DashboardFunnel, cohort: List<DashboardCohortMember>, steps: List<DashboardFunnelStep>, segments: DashboardCohortSegments): DashboardFlowResponse =
+    private fun flowOf(definition: DashboardFunnel, cohort: List<DashboardCohortMember>, named: List<Pair<DashboardFunnelStep, Set<String>>>, segments: DashboardCohortSegments): DashboardFlowResponse =
         try {
-            DashboardFlowBuilder.build(definition.cohort, cohort, steps, segments.segmentOf(cohort))
+            DashboardFlowBuilder.build(definition.cohort, cohort, named, segments.segmentOf(cohort))
         } catch (e: Exception) {
             log.warn("Dashboard flow failed: {}", e.javaClass.simpleName)
             log.debug("Dashboard flow failure", e)
@@ -240,6 +244,9 @@ class DashboardAssembler(
 
     private companion object {
         const val OVERVIEW_ROWS = 10
+
+        /** 흐름도만 실패한 묶음의 수명 — 다른 소스의 실패 캐시와 같은 60초(새로 고칠 때마다 다시 세지 않되 퍼널 5분을 붙잡지 않는다) */
+        val FLOW_FAILURE_TTL: Duration = Duration.ofSeconds(60)
         val log = LoggerFactory.getLogger(DashboardAssembler::class.java)
     }
 }

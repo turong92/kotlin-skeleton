@@ -18,9 +18,8 @@ internal object DashboardFlowBuilder {
     private const val UNKNOWN = "(unknown)"
     private val COLUMNS = listOf("source", "reached")
 
-    /** [steps] 는 이미 `order` 순이다 */
-    fun build(source: DashboardCohortSource, cohort: List<DashboardCohortMember>, steps: List<DashboardFunnelStep>, segmentOf: Map<String, String>): DashboardFlowResponse {
-        val named = steps.mapNotNull { step -> step.reachedAccounts(cohort)?.let { step to it } }
+    /** [named] 는 계정 id 를 주는 단계와 그 id(퍼널이 센 그 읽기), 이미 `order` 순이다 */
+    fun build(source: DashboardCohortSource, cohort: List<DashboardCohortMember>, named: List<Pair<DashboardFunnelStep, Set<String>>>, segmentOf: Map<String, String>): DashboardFlowResponse {
         fun furthest(accountId: String) = named.lastOrNull { accountId in it.second }?.first?.key ?: source.key
 
         val bySegment = cohort.mapNotNull { segmentOf[it.accountId] }.groupingBy { it }.eachCount()

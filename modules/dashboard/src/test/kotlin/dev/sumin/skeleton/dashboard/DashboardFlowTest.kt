@@ -111,4 +111,40 @@ class DashboardFlowTest {
         assertEquals("ERROR", response.flow!!.status)
         assertEquals("OK", response.funnel!!.status)
     }
+
+    @Test
+    fun `a step that gives account ids is read once - the funnel count and the flow come from the same read`() {
+        var reads = 0
+        val drifting = object : DashboardFunnelStep {
+            override val key = "paid"
+            override val label = "Paid"
+            override val order = 30
+            override fun reached(cohort: List<DashboardCohortMember>): Long = error("the count comes from reachedAccounts")
+            override fun reachedAccounts(cohort: List<DashboardCohortMember>) = if (reads++ == 0) setOf("a", "b") else setOf("a", "b", "c")
+        }
+        val response = DashboardAssembler({ emptyList() }, { emptyList() }, { DashboardFunnel(cohort("a", "b", "c"), listOf(drifting)) }, DashboardCache(Duration.ZERO), { "" }, Duration.ZERO, 50_000, { segments(emptyMap()) }) { null }
+            .overview(period, compare = false)
+
+        assertEquals(1, reads)
+        assertEquals(2L, response.funnel!!.steps.single { it.key == "paid" }.reached)
+        assertEquals(2L, response.flow!!.links.filter { it.to == "reached:paid" }.sumOf { it.value })
+    }
+
+    @Test
+    fun `a flow error is kept only for a short while, not for the funnel's five minutes`() {
+        var nanos = 0L
+        var calls = 0
+        val flaky = object : DashboardCohortSegments {
+            override val key = "x"
+            override val label = "X"
+            override fun segmentOf(cohort: List<DashboardCohortMember>): Map<String, String> = if (calls++ == 0) error("db down") else emptyMap()
+        }
+        val assembler = DashboardAssembler({ emptyList() }, { emptyList() }, { DashboardFunnel(cohort("a"), emptyList()) }, DashboardCache(Duration.ofMinutes(5), nanoTime = { nanos }), { "" }, Duration.ofMinutes(5), 50_000, { flaky }) { null }
+
+        assertEquals("ERROR", assembler.overview(period, compare = false).flow!!.status)
+        assertEquals("ERROR", assembler.overview(period, compare = false).flow!!.status, "an error is cached briefly - no recount on every refresh")
+        nanos += Duration.ofSeconds(61).toNanos()
+        assertEquals("OK", assembler.overview(period, compare = false).flow!!.status)
+        assertEquals(2, calls)
+    }
 }
