@@ -8,15 +8,16 @@
 | 장부 능력 | 포트원 V2 |
 |---|---|
 | 결제창 값(`PaymentCheckoutGateway`) | `storeId` · `channelKey` (공개 값) 와 `paymentId` = 주문 id. 앱이 `requestPayment` 에 그대로 넘긴다 |
-| 승인(`confirm`) | `GET /payments/{paymentId}` 조회로 확정 — `PAID` → 확정(금액 · 통화는 응답 그대로, 장부가 대조), `VIRTUAL_ACCOUNT_ISSUED` · `READY` · `PAY_PENDING` → 대기, `FAILED` → 실패, 그 밖 · 404 → 모름 |
-| 조회(`PaymentLookupGateway`) | 같은 조회. `PAID` · `PARTIAL_CANCELLED` · `CANCELLED` · `FAILED` · `READY`/`PAY_PENDING` → 장부 상태, 남은 금액 = `amount.total − amount.cancelled`, 취소 `SUCCEEDED` → 이뤄진 환불, `REQUESTED` → 검토 중 환불. 404 → 결제 없음 |
-| 가상계좌 발급 | `VIRTUAL_ACCOUNT_ISSUED` 는 **진행 중으로 읽지 않는다**(조회가 모름으로 던진다). 창 마감형의 「진행 중」은 장부가 만료로 닫기 때문이다 — 입금 대기 주문은 「확인 필요」로 남고 입금 웹훅(`Transaction.Paid`)이 맞춘다 |
-| 환불(`PaymentRefundGateway`) | `POST /payments/{paymentId}/cancel` 본문 `{storeId, amount, reason, currentCancellableAmount}`. `currentCancellableAmount` 는 **이 요청 전** 잔액이라 장부의 `expectedRemaining`(이 환불 뒤 남을 금액) + 환불액을 싣는다 — 잔액이 다르면 포트원이 취소하지 않는다. 장부가 모르면 칸을 뺀다. 응답 취소 `SUCCEEDED` → 환불됨, `REQUESTED` → 대기, `FAILED` → 실패 |
+| 승인(`confirm`) | `GET /payments/{paymentId}` 조회로 확정 — `PAID` → 확정(금액 · 통화는 응답 그대로, 장부가 대조), `VIRTUAL_ACCOUNT_ISSUED` · `READY` · `PAY_PENDING` → 대기, `FAILED` · `PAYMENT_NOT_FOUND` 404 → **확정 거절**(닫힌 주문의 늦은 결제는 웹훅 · 다시 열기가 되살린다), 결제창에 넘긴 `channelKey` 와 다른 채널 · 그 밖 → 모름 |
+| 조회(`PaymentLookupGateway`) | 같은 조회. `PAID` · `PARTIAL_CANCELLED` · `CANCELLED` · `FAILED` · `READY`/`PAY_PENDING` → 장부 상태(`paidAt` 없는 `CANCELLED` 는 결제된 적이 없어 실패), 남은 금액 = `amount.total − amount.cancelled`, 취소 `SUCCEEDED` → 이뤄진 환불, `REQUESTED` → 검토 중 환불. 포트원의 `PAYMENT_NOT_FOUND` 404 만 결제 없음 — 다른 404(앞단 프록시 · 틀린 `base-url`)는 모름 |
+| 시험 채널 · 상점 대조 | 응답의 `channel.type`(`LIVE` · `TEST`)이 `test-mode` 와 다르거나 `storeId` 가 설정과 다르면 승인 · 조회 모두 모름이다. 결제창의 채널 키는 브라우저가 고르므로, 같은 상점의 시험 채널로 돈 없이 「결제」한 주문이 실서버에서 확정되지 않게 한다 |
+| 가상계좌 발급 | `VIRTUAL_ACCOUNT_ISSUED` 는 **진행 중으로 읽지 않는다**(조회가 모름으로 던진다). 창 마감형의 「진행 중」은 장부가 만료로 닫기 때문이다 — **가상계좌 주문은 입금 전까지 「확인 필요」로 뜬다**(승인 후 조회 작업이 끝나면 `CONFIRM_UNRESOLVED` 경보). 입금 웹훅(`Transaction.Paid`)이 맞추고, 입금 기한(`method.expiredAt`)이 지났으면 만료로 닫는다. 발급 알림(`Transaction.VirtualAccountIssued`)은 결제 사건이 아니다. 경보가 싫으면 가상계좌 채널을 쓰지 않는다 |
+| 환불(`PaymentRefundGateway`) | `POST /payments/{paymentId}/cancel` 본문 `{storeId, amount, reason, currentCancellableAmount}`. `currentCancellableAmount` 는 **이 요청 전** 잔액이라 장부의 `expectedRemaining`(이 환불 뒤 남을 금액) + 환불액을 싣는다 — 잔액이 다르면 포트원이 취소하지 않는다. 장부가 모르면 칸을 뺀다. 응답 취소 `SUCCEEDED` → 환불됨, `REQUESTED` → 대기, `FAILED` → 실패. 결과에 취소 금액(`cancellation.totalAmount`, 요청 통화)을 실어 장부가 응답을 맞춰 본다 |
 | 웹훅(`PaymentWebhookGateway`) | 서명 있음 — Standard Webhooks(`webhook-id` · `webhook-timestamp` · `webhook-signature`, HMAC-SHA256(`id.timestamp.원문`), 키 = `whsec_` 뒤를 base64 로 푼 바이트, 시각 허용 `signature-tolerance`). `Transaction.*` 만 결제 사건이고 `data.paymentId` 로 주문을 찾는다. 본문의 상태 · 금액은 읽지 않는다(포트원: 웹훅 내용은 신뢰할 수 없다 — 조회로 확인) |
 
 **확정 거절**은 허용 목록(`PortOneErrorMapper.DEFINITIVE_CODES` = `INVALID_REQUEST` · `UNAUTHORIZED` · `FORBIDDEN`, 4xx 일 때만)뿐이다. `CANCELLABLE_AMOUNT_CONSISTENCY_BROKEN` · `PAYMENT_ALREADY_CANCELLED` · `CANCEL_AMOUNT_EXCEEDS_CANCELLABLE_AMOUNT` 는 응답을 잃은 우리의 앞선 취소 결과일 수 있어 모름이다(다시 보내지 않고 조회가 가린다). 조회의 오류는 확정이 아니다.
 
-**기동 가드**: 켰는데 `skeleton.payment.captures-at-window-providers` 에 `provider-id`(기본 `portone`)가 없거나 `skeleton.payment.webhook.enabled=false` 면 환경과 무관하게 기동 실패(`PortOneWindowGuard`). 장부가 창 마감형인 줄 모르면 마감이 지난 주문을 조회 없이 닫고, 웹훅이 꺼져 있으면 늦게 끝난 결제를 아무도 다시 열지 않는다.
+**기동 가드**: 켰는데 `skeleton.payment.captures-at-window-providers` 에 `provider-id`(기본 `portone`)가 없거나 `skeleton.payment.webhook.enabled=false` 거나 `webhook-secret` 이 `whsec_` + base64 키로 풀리지 않으면 환경과 무관하게 기동 실패(`PortOneWindowGuard`). 장부가 창 마감형인 줄 모르면 마감이 지난 주문을 조회 없이 닫고, 웹훅이 꺼져 있으면 늦게 끝난 결제를 아무도 다시 열지 않는다.
 
 웹훅 주소는 `/api/v1/payments/webhooks/portone`. 포트원 콘솔에서 웹훅 버전 `2024-04-25`(Standard Webhooks)를 고른다. 이번 판에 없는 것: 빌링키(정기 결제) · 수동 승인(컨펌 프로세스) · V1 API.
 

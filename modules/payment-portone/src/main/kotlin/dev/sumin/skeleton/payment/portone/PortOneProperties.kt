@@ -17,7 +17,7 @@ data class PortOneProperties(
     val storeId: String = "",
     /** 채널 키(공개 값) - 결제창이 어느 PG 채널로 열지 */
     val channelKey: String = "",
-    /** 표시용 - 테스트 채널이면 true. 장부 화면의 「시험 결제」 표시에만 쓴다 */
+    /** 테스트 채널이면 true. 응답의 `channel.type`(`LIVE` · `TEST`)이 이와 다르면 결제를 받지 않는다(모름) - 시험 채널 결제가 실서버에서 확정되지 않게 */
     val testMode: Boolean = false,
     /** 비우면 `https://api.portone.io` (시험의 가짜 서버는 여기에) */
     val baseUrl: String = "",

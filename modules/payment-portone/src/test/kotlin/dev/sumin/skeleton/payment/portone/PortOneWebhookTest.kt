@@ -63,6 +63,20 @@ class PortOneWebhookTest {
     }
 
     @Test
+    fun `a virtual account issued event is not a payment event - the deposit event settles it`() {
+        val envelope = provider.parse(delivery(webhookBody(type = "Transaction.VirtualAccountIssued")))
+        assertThat(envelope.resourceType).isEqualTo("unsupported")
+    }
+
+    @Test
+    fun `a timestamp beyond the calendar and an empty secret are rejected not crashed`() {
+        val body = webhookBody()
+        assertThatThrownBy { provider.parse(delivery(body, ts = Long.MAX_VALUE)) }.isInstanceOf(PaymentWebhookRejectedException::class.java)
+        val empty = gateway(props = properties().copy(webhookSecret = "whsec_"))
+        assertThatThrownBy { empty.parse(delivery(body)) }.isInstanceOf(PaymentWebhookRejectedException::class.java)
+    }
+
+    @Test
     fun `checkout hands over the order id as payment id with the store id and channel key`() {
         val instruction = provider.checkout(CheckoutOrder(orderId = "ord_1", orderName = "주문", amount = PaymentAmount(10000, "KRW")))
 

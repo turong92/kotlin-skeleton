@@ -8,7 +8,7 @@ skeleton:
     webhook-secret: ""                   # 웹훅 서명 비밀 whsec_… (env 로 넘긴다)
     store-id: ""                         # 상점 id (공개 값 — 결제창 · 조회에 싣는다)
     channel-key: ""                      # 채널 키 (공개 값 — 결제창이 열 PG 채널)
-    test-mode: false                     # 테스트 채널이면 true (장부의 「시험 결제」 표시만)
+    test-mode: false                     # 테스트 채널이면 true — 응답의 channel.type 이 이와 다르면 결제를 받지 않는다
     base-url: ""                         # 비우면 https://api.portone.io (시험의 가짜 서버는 여기에)
     signature-tolerance: 5m              # 웹훅 서명 시각이 지금과 이보다 멀면 거절
     lookup-timeout: 5s                   # 조회(승인 확인 · 맞추기) 한 번의 제한 시간

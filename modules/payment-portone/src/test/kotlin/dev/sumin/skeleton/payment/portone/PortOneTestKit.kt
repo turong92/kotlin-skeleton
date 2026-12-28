@@ -71,16 +71,25 @@ internal class FakePortOne : AutoCloseable {
     override fun close() = server.stop(0)
 }
 
+internal fun channel(type: String = "LIVE", key: String = "channel-key-test") =
+    """{"type":"$type","id":"ch_1","key":"$key","name":"c","pgProvider":"TOSSPAYMENTS","pgMerchantId":"m"}"""
+
+internal fun virtualAccount(expiredAt: String) = """{"type":"PaymentMethodVirtualAccount","accountNumber":"123","expiredAt":"$expiredAt"}"""
+
 internal fun payment(
     status: String,
     id: String = "ord_1",
     total: Long = 10000,
     cancelled: Long = 0,
     cancellations: String = "[]",
+    channel: String? = channel(),
+    storeId: String = "store-test",
+    paidAt: String? = "2026-12-28T09:59:00Z",
+    method: String? = null,
 ) = """
-    {"status":"$status","id":"$id","transactionId":"tx_1","storeId":"store-test","orderName":"주문","currency":"KRW",
+    {"status":"$status","id":"$id","transactionId":"tx_1","storeId":"$storeId","orderName":"주문","currency":"KRW",
      "amount":{"total":$total,"taxFree":0,"discount":0,"paid":${total - cancelled},"cancelled":$cancelled,"cancelledTaxFree":0},
-     "paidAt":"2026-12-28T09:59:00Z","cancellations":$cancellations}
+     ${channel?.let { "\"channel\":$it," } ?: ""}${paidAt?.let { "\"paidAt\":\"$it\"," } ?: ""}${method?.let { "\"method\":$it," } ?: ""}"cancellations":$cancellations}
 """.trimIndent()
 
 internal fun cancellation(status: String, id: String = "cx_1", amount: Long = 3000) =

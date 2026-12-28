@@ -22,6 +22,8 @@ class PortOneRefundTest {
 
         assertThat(result.status).isEqualTo(PaymentOperationStatus.REFUNDED)
         assertThat(result.providerOperationId).isEqualTo("cx_1")
+        // 금액을 실어야 장부가 응답을 맞춰 보고 곧바로 끝낸다
+        assertThat(result.amount).isEqualTo(PaymentAmount(3000, "KRW"))
         val req = server.requests.single()
         assertThat(req.auth).isEqualTo("PortOne test-api-secret")
         val body = json.readTree(req.body)

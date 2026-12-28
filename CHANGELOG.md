@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### payment-portone — 포트원 V2 결제사 (2026-12-28)
 
-- 새 모듈 `payment-portone`(`skeleton.payment-portone`, 기본 꺼짐): 결제창 값(`storeId` · `channelKey`, `paymentId` = 주문 id) · 조회로 확정 · 주문 번호 조회 · 취소(`currentCancellableAmount` 잔액 확인) · Standard Webhooks 서명 웹훅. 가상계좌 발급은 진행 중으로 닫지 않는다(입금 웹훅이 맞춘다). 창 마감형이라 켰는데 `captures-at-window-providers` 에 `portone` 이 없거나 웹훅이 꺼져 있으면 기동 실패. 프로젝트 모드 키 `payment-portone.` 추가.
+- 새 모듈 `payment-portone`(`skeleton.payment-portone`, 기본 꺼짐): 결제창 값(`storeId` · `channelKey`, `paymentId` = 주문 id) · 조회로 확정 · 주문 번호 조회 · 취소(`currentCancellableAmount` 잔액 확인) · Standard Webhooks 서명 웹훅. 가상계좌 발급은 진행 중으로 닫지 않는다(입금 웹훅이 맞추고, 입금 기한이 지나면 만료, 발급 알림은 결제 사건이 아님). 응답의 `channel.type` 이 `test-mode` 와 다르거나 `storeId` 가 다르면 모름(시험 채널 결제가 실서버에서 확정되지 않게). 포트원의 `PAYMENT_NOT_FOUND` 404 만 결제 없음, 승인 확인의 「없음 · 실패」는 확정 거절, 취소 결과에 금액, `paidAt` 없는 취소는 실패. 창 마감형이라 켰는데 `captures-at-window-providers` 에 `portone` 이 없거나 웹훅이 꺼져 있거나 웹훅 비밀이 키로 풀리지 않으면 기동 실패. 프로젝트 모드 키 `payment-portone.` 추가.
 ### payment — 창 마감 결제사 (2026-12-28)
 
 - `skeleton.payment.captures-at-window-providers`(기본 `[]`) · `capture-close-grace`(기본 `1h`): 결제창이 끝나는 순간 돈을 잡는 결제사의 `PENDING` 을 장부가 묻지 않고 닫지 않는다. 만료 작업은 마감 + 유예에 돌고(그 전에는 재시도), 유예 뒤 한 번 묻는다 — 결제됐으면 `PAID`, 「진행 중」이면 `EXPIRED`, 물을 수 없으면(결제사 빈 없음 · 모드가 다름 · 조회 능력 없음) `CONFIRM_UNRESOLVED` 표시 후 작업 끝(작업이 죽어도 같은 표시). 유예 안의 승인은 받는다. 결제창 그만둠은 닫지 않고 한 번 묻는다. 닫힌 주문의 늦은 승인은 승인을 다시 부르지 않고 결제 키로 물어 결제됐으면 `REOPENED_PAID` + 지급. 같은 품목의 새 주문은 그 결제사의 마감 지난 `PENDING` 을 닫지 않고 `409 OPEN_ORDER_EXISTS`. 목록이 비면 지금과 같다.

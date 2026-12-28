@@ -17,7 +17,9 @@ internal object PortOneSignature {
     fun verify(id: String?, timestamp: String?, signatures: String?, body: ByteArray, secret: String, now: Instant, tolerance: Duration): Boolean {
         if (id.isNullOrBlank() || timestamp.isNullOrBlank() || signatures.isNullOrBlank()) return false
         val ts = timestamp.toLongOrNull() ?: return false
-        if (Duration.between(Instant.ofEpochSecond(ts), now).abs() > tolerance) return false
+        // 달력 밖의 시각은 서명 없는 요청과 같다 - 500 이 아니라 거절
+        val sentAt = runCatching { Instant.ofEpochSecond(ts) }.getOrNull() ?: return false
+        if (Duration.between(sentAt, now).abs() > tolerance) return false
         val key = keyOf(secret) ?: return false
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }
         val expected = mac.doFinal("$id.$ts.".toByteArray() + body)
@@ -32,9 +34,10 @@ internal object PortOneSignature {
         return matched
     }
 
-    private fun keyOf(secret: String): ByteArray? =
+    /** 서명 키. base64 로 풀리지 않거나 비면 null - 기동 가드([PortOneWindowGuard])가 같은 판정으로 막는다. */
+    fun keyOf(secret: String): ByteArray? =
         try {
-            Base64.getDecoder().decode(secret.removePrefix("whsec_"))
+            Base64.getDecoder().decode(secret.removePrefix("whsec_")).takeIf { it.isNotEmpty() }
         } catch (_: IllegalArgumentException) {
             null
         }

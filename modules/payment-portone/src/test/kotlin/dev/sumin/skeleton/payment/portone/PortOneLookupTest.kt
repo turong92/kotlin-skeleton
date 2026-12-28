@@ -8,6 +8,7 @@ import dev.sumin.skeleton.payment.PaymentProviderException
 import dev.sumin.skeleton.payment.ProviderPaymentStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.catchThrowableOfType
 import kotlin.test.Test
 
 class PortOneLookupTest {
@@ -73,6 +74,65 @@ class PortOneLookupTest {
         server.on("GET", "/payments/ord_1", 200, payment("VIRTUAL_ACCOUNT_ISSUED"))
         assertThat(provider.confirm(request).status).isEqualTo(PaymentOperationStatus.PENDING)
         assertThat(server.requests.map { it.method }).containsOnly("GET")
+    }
+
+    @Test
+    fun `a payment from a test channel is unreadable on a live gateway and a live one on a test gateway`(): Unit = FakePortOne().use { server ->
+        val live = gateway(server.baseUrl)
+        val test = gateway(server.baseUrl, properties(server.baseUrl).copy(testMode = true))
+        val request = PaymentConfirmRequest(providerPaymentId = "ord_1", amount = PaymentAmount(10000, "KRW"))
+
+        server.on("GET", "/payments/ord_1", 200, payment("PAID", channel = channel(type = "TEST")))
+        assertThatThrownBy { live.confirm(request) }.isInstanceOf(PaymentProviderException::class.java)
+        assertThatThrownBy { live.lookup(PaymentLookupQuery(providerPaymentId = "ord_1", orderId = "ord_1")) }.isInstanceOf(PaymentProviderException::class.java)
+        assertThat(test.confirm(request).status).isEqualTo(PaymentOperationStatus.CONFIRMED)
+
+        server.on("GET", "/payments/ord_1", 200, payment("PAID"))
+        assertThatThrownBy { test.lookup(PaymentLookupQuery(providerPaymentId = "ord_1", orderId = "ord_1")) }.isInstanceOf(PaymentProviderException::class.java)
+    }
+
+    @Test
+    fun `a paid payment without its channel or from another store is unreadable and confirm refuses another channel key`(): Unit = FakePortOne().use { server ->
+        assertThatThrownBy { lookup(server, payment("PAID", channel = null)) }.isInstanceOf(PaymentProviderException::class.java)
+        assertThatThrownBy { lookup(server, payment("PAID", storeId = "store-other")) }.isInstanceOf(PaymentProviderException::class.java)
+
+        server.on("GET", "/payments/ord_1", 200, payment("PAID", channel = channel(key = "channel-key-other")))
+        assertThatThrownBy { gateway(server.baseUrl).confirm(PaymentConfirmRequest(providerPaymentId = "ord_1", amount = PaymentAmount(10000, "KRW"))) }
+            .isInstanceOf(PaymentProviderException::class.java)
+    }
+
+    @Test
+    fun `a 404 that is not PortOne's payment not found is unreadable not no payment`(): Unit = FakePortOne().use { server ->
+        assertThatThrownBy { lookup(server, "<html>not found</html>", status = 404) }.isInstanceOf(PaymentProviderException::class.java)
+        assertThatThrownBy { lookup(server, portOneError("SOMETHING_ELSE"), status = 404) }.isInstanceOf(PaymentProviderException::class.java)
+    }
+
+    @Test
+    fun `confirm declines definitively when PortOne says failed or not found and waits on ready`(): Unit = FakePortOne().use { server ->
+        val provider = gateway(server.baseUrl)
+        val request = PaymentConfirmRequest(providerPaymentId = "ord_1", amount = PaymentAmount(10000, "KRW"))
+
+        server.on("GET", "/payments/ord_1", 200, payment("FAILED", channel = null, paidAt = null))
+        assertThat(catchThrowableOfType(PaymentProviderException::class.java) { provider.confirm(request) }.providerError.definitive).isTrue()
+
+        server.on("GET", "/payments/ord_1", 404, portOneError("PAYMENT_NOT_FOUND"))
+        assertThat(catchThrowableOfType(PaymentProviderException::class.java) { provider.confirm(request) }.providerError.definitive).isTrue()
+
+        server.on("GET", "/payments/ord_1", 200, payment("READY", channel = null, paidAt = null))
+        assertThat(provider.confirm(request).status).isEqualTo(PaymentOperationStatus.PENDING)
+    }
+
+    @Test
+    fun `an issued virtual account past its deposit deadline is expired`(): Unit = FakePortOne().use { server ->
+        assertThat(lookup(server, payment("VIRTUAL_ACCOUNT_ISSUED", paidAt = null, method = virtualAccount("2026-12-28T09:00:00Z")))!!.status)
+            .isEqualTo(ProviderPaymentStatus.EXPIRED)
+        assertThatThrownBy { lookup(server, payment("VIRTUAL_ACCOUNT_ISSUED", paidAt = null, method = virtualAccount("2026-12-29T09:00:00Z"))) }
+            .isInstanceOf(PaymentProviderException::class.java)
+    }
+
+    @Test
+    fun `a cancelled payment that was never paid is failed not refunded`(): Unit = FakePortOne().use { server ->
+        assertThat(lookup(server, payment("CANCELLED", cancelled = 10000, paidAt = null))!!.status).isEqualTo(ProviderPaymentStatus.FAILED)
     }
 
     @Test

@@ -56,6 +56,14 @@ class PortOneBootTest {
     }
 
     @Test
+    fun `startup fails when the webhook secret does not decode to a key`() {
+        assertThat(problems("skeleton.payment.captures-at-window-providers=portone", "skeleton.payment-portone.webhook-secret=whsec_not*base64")).singleElement().asString()
+            .contains("skeleton.payment-portone.webhook-secret").doesNotContain("not*base64")
+        assertThat(problems("skeleton.payment.captures-at-window-providers=portone", "skeleton.payment-portone.webhook-secret=whsec_")).singleElement().asString()
+            .contains("skeleton.payment-portone.webhook-secret")
+    }
+
+    @Test
     fun `secrets are not printed`() {
         assertThat(properties().toString()).doesNotContain("test-api-secret").doesNotContain(SECRET)
     }

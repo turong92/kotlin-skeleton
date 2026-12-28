@@ -22,5 +22,9 @@ internal class PortOneWindowGuard(
         if (!payment.webhook.enabled) {
             add("skeleton.payment-portone is on but skeleton.payment.webhook.enabled=false - a window-closing provider needs its webhook to reopen a late payment")
         }
+        // 빈 비밀은 결제사가 서지 않을 뿐이다(비밀 조건). 값이 있는데 키로 풀리지 않으면 모든 웹훅이 조용히 거절된다
+        if (portOne.webhookSecret.isNotBlank() && PortOneSignature.keyOf(portOne.webhookSecret) == null) {
+            add("skeleton.payment-portone.webhook-secret is not a whsec_ base64 secret - every PortOne webhook would be rejected")
+        }
     }
 }
