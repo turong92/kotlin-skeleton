@@ -142,7 +142,7 @@ class LegalAutoConfiguration {
     }
 
     private fun rulesOf(properties: LegalProperties) = LegalRules(
-        properties.required, properties.effectiveRequiredAtSignUp, properties.defaultLocale, properties.previousVersionGrace, properties.facts,
+        properties.required, properties.effectiveRequiredAtSignUp, properties.defaultLocale, properties.previousVersionGrace, properties.facts, properties.reconsent.blockOutdated,
     )
 
     /** 앱의 `skeleton.legal.location` 에 `manifest.json` 이 있으면 그것, 없으면 모듈의 TEMPLATE 문서 (stage · prod 에서는 DeployGuard 가 막는다) */

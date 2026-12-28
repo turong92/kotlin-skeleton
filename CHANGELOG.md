@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 약관 — 새 판을 알리기만 하는 선택 (2026-12-28)
+
+- `skeleton.legal.reconsent.block-outdated`(기본 `true` = 지금 동작). `false` 면 옛 판에 동의한 채인(`OUTDATED`) 사람은 `missing` 에 들지 않아 막히지 않는다(상태는 `OUTDATED` 로 보이고 동의 기록은 만들지 않는다). 처음 · 철회는 그대로 막는다.
+
 ### 계정 탈퇴 — 소셜 재인증으로 받는 1회용 삭제 표 (2026-12-28)
 
 - `POST /api/v1/account/delete/reauth {socialReauth}` 가 제공자 코드를 확인하고 5분짜리 1회용 삭제 표(계정 · 세션에 묶임)를 준다. `POST /account/delete {deletionTicket}` 가 그것을 쓴다. 표 쓰기 · 상태 변경 · 세션 닫기는 한 트랜잭션이라 마지막 관리자로 거절되면 표도 되살아난다.

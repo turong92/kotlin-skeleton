@@ -38,7 +38,7 @@ HTTP 는 `skeleton.legal.http.base-path`(기본 `/api/v1/legal`)에 열린다 (�
 - 문서: `src/main/resources/legal/manifest.json` + `<종류>/<판>.<언어>.md` — 새 판은 `versions` 끝에 더한다. 발행된 판(`REVIEWED`)은 고치지 않는다.
 - 필수 · 선택: `skeleton.legal.required` / `required-at-sign-up` (리스트가 기본값을 대체한다). 새 종류(`marketing` · `age` · `refund`)는 매니페스트에 적으면 생기고, 필수로 만들려면 `required` 에도 적는다.
 - 사실: `skeleton.legal.facts.<키>` — 문서의 `{{키}}`.
-- 가입 · 재동의: 가입 요청의 `consents`, `skeleton.legal.reconsent.enabled=true`. 자세한 흐름 · 경로별 차이는 [docs/legal.md](../legal.md).
+- 가입 · 재동의: 가입 요청의 `consents`, `skeleton.legal.reconsent.enabled=true`. 새 판을 막지 않고 알리기만: `reconsent.block-outdated=false`. 자세한 흐름 · 경로별 차이는 [docs/legal.md](../legal.md).
 - 결제 같은 곳의 동의: `ConsentService.record(subject, claims, ctx, "checkout", referenceId = 주문id)` · `requireCurrent(subject, 종류들, 주문id)`.
 
 ## Decisions and rejected alternatives

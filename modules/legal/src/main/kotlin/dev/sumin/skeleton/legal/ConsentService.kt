@@ -136,7 +136,7 @@ class ConsentService(
     private fun missingOf(items: List<TypeStatus>): List<MissingConsent> = items.mapNotNull {
         when (it.state) {
             ConsentState.MISSING, ConsentState.WITHDRAWN -> MissingConsent(it.type, it.current.version, MissingReason.NOT_AGREED)
-            ConsentState.OUTDATED -> MissingConsent(it.type, it.current.version, MissingReason.STALE)
+            ConsentState.OUTDATED -> if (rules.blockOutdated) MissingConsent(it.type, it.current.version, MissingReason.STALE) else null
             else -> null
         }
     }

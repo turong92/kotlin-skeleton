@@ -17,6 +17,7 @@ class ConsentFixture(
     required: Set<String> = setOf("terms", "privacy"),
     requiredAtSignUp: Set<String> = required,
     val options: ConsentOptions = ConsentOptions(),
+    blockOutdated: Boolean = true,
 ) {
     val sources = mutableMapOf<String, String>()
     val clock = MutableClock(Instant.parse("2026-10-07T00:00:00Z"))
@@ -35,7 +36,7 @@ class ConsentFixture(
         v("terms", "v1", "2026-01-01T00:00:00Z"), v("terms", "v2", "2026-10-01T00:00:00Z"), v("terms", "v3", "2026-12-01T00:00:00Z"),
         v("privacy", "v1", "2026-01-01T00:00:00Z"), v("marketing", "v1", "2026-01-01T00:00:00Z"),
     )
-    val rules = LegalRules(required, requiredAtSignUp, "ko", grace, emptyMap())
+    val rules = LegalRules(required, requiredAtSignUp, "ko", grace, emptyMap(), blockOutdated)
     val catalog = LegalCatalog(manifest, { t, ver, l -> sources["$t/$ver.$l"] }, rules)
     val listeners = mutableListOf<ConsentChangeListener>()
     val service = ConsentService(catalog, rules, store, clock, options, listeners = { listeners.toList() })

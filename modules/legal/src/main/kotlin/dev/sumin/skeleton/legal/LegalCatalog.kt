@@ -19,13 +19,14 @@ data class ManifestVersion(
     val sha256: Map<String, String>,
 )
 
-/** 문서 집합을 해석하는 규칙 — 설정에서 온다. [grace]: 새 판이 시행된 뒤 바로 앞 판의 동의를 계속 받아 주는 시간(0 이면 받지 않는다) */
+/** 문서 집합을 해석하는 규칙 — 설정에서 온다. [grace]: 새 판이 시행된 뒤 바로 앞 판의 동의를 계속 받아 주는 시간(0 이면 받지 않는다). [blockOutdated]: false 면 옛 판에 동의한 채인(`OUTDATED`) 호출자를 모자란 것으로 치지 않는다 */
 open class LegalRules(
     open val required: Set<String>,
     open val requiredAtSignUp: Set<String>,
     open val defaultLocale: String,
     open val grace: Duration,
     open val facts: Map<String, String>,
+    open val blockOutdated: Boolean = true,
 )
 
 class DocumentVersion(val meta: ManifestVersion, val sources: Map<String, String>) {

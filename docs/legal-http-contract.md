@@ -124,6 +124,7 @@ Opt-in (`skeleton.legal.reconsent.enabled`; on in the starter and the sample). F
 `403 LEGAL.RECONSENT_REQUIRED`, `data: { "missing": [ { "type": "terms", "version": "2026-12-01", "reason": "NOT_AGREED" | "STALE" } ] }`
 
 when a **required** document is `MISSING` or `OUTDATED` (a newer version has been in force for longer than the grace window, or the account never agreed — first sign-in via social / magic link). In `GRACE` the call goes through.
+- With `skeleton.legal.reconsent.block-outdated=false` (default `true`) an `OUTDATED` document does not block: `GET /consents/me` still shows `OUTDATED` but `blocked` is `false` and it is not in `missing` — show a "new terms" notice instead. `MISSING` still blocks.
 - This is `403`, not `401`: **do not sign out**, do not refresh. Show the consent screen (the same as section 3), `POST /legal/consents`, retry the call.
 - Never blocked (so a user can fix it, leave or delete themselves): `/api/v1/legal/**`, `/api/v1/auth/**`, `/api/v1/account/**` (configurable `skeleton.legal.reconsent.exclude-paths`). Anonymous requests are never filtered (they get the normal `401`).
 - Cost: one indexed read per protected request. It does not change any response body of calls that go through.

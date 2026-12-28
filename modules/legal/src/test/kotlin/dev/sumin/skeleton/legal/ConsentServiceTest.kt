@@ -155,6 +155,25 @@ class ConsentServiceTest {
     }
 
     @Test
+    fun `with block-outdated off an old version is shown as outdated but does not block - never agreed still does`() {
+        val f = ConsentFixture(blockOutdated = false)
+        f.clock.now = f.v2Start.minusSeconds(1)
+        f.service.record(me, listOf(claim("terms", "v1"), claim("privacy", "v1")), ctx, "sign-up")
+        f.clock.now = f.v2Start.plus(Duration.ofDays(1))
+
+        val status = f.service.status(me)
+        assertEquals(ConsentState.OUTDATED, status.items.single { it.type == "terms" }.state)
+        assertTrue(!status.blocked)
+        assertEquals(emptyList(), f.service.requireCurrent(me))
+        val rows = f.store.rows.size
+        f.service.status(me)
+        assertEquals(rows, f.store.rows.size, "no consent is written on the person's behalf")
+
+        val stranger = Subject.account("acc_2")
+        assertEquals(listOf(MissingConsent("terms", "v2", MissingReason.NOT_AGREED), MissingConsent("privacy", "v1", MissingReason.NOT_AGREED)), f.service.requireCurrent(stranger))
+    }
+
+    @Test
     fun `agreeing to the new version after it took effect makes the subject current again`() {
         val f = ConsentFixture()
         f.clock.now = f.v2Start.minusSeconds(1)

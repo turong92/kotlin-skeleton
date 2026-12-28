@@ -11,6 +11,7 @@ class ProjectLegalRules(private val parts: ProjectScoped<LegalRules>) : LegalRul
     override val defaultLocale get() = parts.get().defaultLocale
     override val grace get() = parts.get().grace
     override val facts get() = parts.get().facts
+    override val blockOutdated get() = parts.get().blockOutdated
 }
 
 /** 프로젝트 모드의 문서 집합 — 부를 때마다 지금 프로젝트의 문서 위치 · 규칙으로 만든 [LegalCatalog] 에 넘긴다 */

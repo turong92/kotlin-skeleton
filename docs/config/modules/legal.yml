@@ -24,3 +24,4 @@ skeleton:
       enabled: false                 # true 면 필수 문서에 동의가 모자란(처음이거나 새 판) 로그인 호출자의 보호된 요청에 403 LEGAL.RECONSENT_REQUIRED
       include-paths: [/api/**]
       exclude-paths: [/api/v1/legal/**, /api/v1/auth/**, /api/v1/account/**]   # 동의 · 로그아웃 · 삭제로 빠져나갈 길
+      block-outdated: true           # false 면 옛 판에 동의한 채인(OUTDATED) 사람은 막지 않고 새 판을 알리기만 한다. 처음 · 철회는 그대로 막는다

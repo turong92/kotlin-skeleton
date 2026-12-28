@@ -75,6 +75,8 @@ data class LegalProperties(
         val enabled: Boolean = false,
         val includePaths: List<String> = listOf("/api/**"),
         val excludePaths: List<String> = listOf("/api/v1/legal/**", "/api/v1/auth/**", "/api/v1/account/**"),
+        /** false 면 새 판이 시행된 뒤에도 옛 판에 동의한 채인(`OUTDATED`) 사람을 막지 않는다 — 새 판을 알리기만 한다(상태는 그대로 `OUTDATED` 로 보이고 동의 기록은 만들지 않는다). 처음(`MISSING`) · 철회는 그대로 막는다. 기본 true = 막는다 */
+        val blockOutdated: Boolean = true,
     )
 
     companion object {
