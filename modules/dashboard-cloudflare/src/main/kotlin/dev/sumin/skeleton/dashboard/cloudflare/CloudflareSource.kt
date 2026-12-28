@@ -100,8 +100,9 @@ class CloudflareSource(
         val samples = ArrayList<Pair<Instant, Long>>()
         var fetchedAt: Instant? = null
         // 하루 전체를 직접 시간별로 — 캐시 키가 날마다 하나라 범위 끝이 지금을 따라 움직여도 캐시 주기당 한 번 부른다. 범위 밖 시는 DashboardBuckets.series 가 버린다
-        fun liveHours(day: LocalDate) {
-            val live = live(DashboardRange(day.atStartOfDay(zone).toInstant(), day.plusDays(1).atStartOfDay(zone).toInstant(), zone), listOf(CloudflareAnalyticsClient.Grouping.HOUR))
+        // 지난 날은 바뀌지 않으므로 [PAST_DAY_TTL] 동안 담는다(오늘은 live-cache)
+        fun liveHours(day: LocalDate, ttl: java.time.Duration? = null) {
+            val live = live(DashboardRange(day.atStartOfDay(zone).toInstant(), day.plusDays(1).atStartOfDay(zone).toInstant(), zone), listOf(CloudflareAnalyticsClient.Grouping.HOUR), ttl)
             live.value[CloudflareAnalyticsClient.Grouping.HOUR].orEmpty().forEach { row ->
                 samples += Instant.parse(row.dimension) to if (kind == CloudflareKinds.VISITS) row.visits else row.pageviews
             }
@@ -116,7 +117,7 @@ class CloudflareSource(
             val oldest = series.today().minusDays(LIVE_LOOKBACK_DAYS)
             if (missing.any { it.isBefore(oldest) }) throw NoHistory()
             hours.forEach { samples += it.day.atTime(it.dimension.toInt(), 0).atZone(zone).toInstant() to it.value }
-            missing.forEach(::liveHours)
+            missing.forEach { liveHours(it, PAST_DAY_TTL) }
         } else {
             past(kind).forEach { samples += it.day.atStartOfDay(zone).toInstant() to it.value }
         }
@@ -156,12 +157,13 @@ class CloudflareSource(
     }
 
     /** 외부 호출 결과(또는 실패)를 캐시한다 — 실패도 [FAILURE_TTL] 동안 담아 장애 중에 폴링마다 Cloudflare 를 다시 부르지 않는다 */
-    private fun live(range: DashboardRange, groupings: List<CloudflareAnalyticsClient.Grouping>): Cached<Map<CloudflareAnalyticsClient.Grouping, List<CloudflareRow>>> {
+    private fun live(range: DashboardRange, groupings: List<CloudflareAnalyticsClient.Grouping>, ttl: java.time.Duration? = null): Cached<Map<CloudflareAnalyticsClient.Grouping, List<CloudflareRow>>> {
         val properties = settings.current()
+        val okTtl = ttl ?: properties.liveCache
         val cached = cache.get<Outcome>(
             "cf|${properties.siteTag}|${range.from}|${range.to}|${groupings.joinToString { it.alias }}",
             ttl = properties.liveCache,
-            ttlOf = { if (it.failed) FAILURE_TTL else properties.liveCache },
+            ttlOf = { if (it.failed) FAILURE_TTL else okTtl },
         ) {
             try {
                 Outcome(client.query(properties, range.from, range.to, groupings))
@@ -219,7 +221,10 @@ class CloudflareSource(
     private companion object {
         val FAILURE_TTL: java.time.Duration = java.time.Duration.ofSeconds(60)
 
-        /** 시간 줄이 없는 지난 날을 직접 읽어 메우는 되돌아보기 — Cloudflare 질의는 한 달 전까지 된다(실측, 모듈 문서) */
-        const val LIVE_LOOKBACK_DAYS = 30L
+        /** 시간 줄이 없는 지난 날을 직접 읽어 메우는 되돌아보기 — 요청 스레드에서 날마다 한 번씩 부르므로 최근 7일만(Cloudflare 는 한 달 전까지 답한다) */
+        const val LIVE_LOOKBACK_DAYS = 7L
+
+        /** 직접 읽은 지난 날(오늘 아님)의 캐시 수명 — 그날 숫자는 더 바뀌지 않는다. 실패는 [FAILURE_TTL] 그대로 */
+        val PAST_DAY_TTL: java.time.Duration = java.time.Duration.ofHours(1)
     }
 }

@@ -99,7 +99,7 @@ class CloudflareIngestHourlyTest {
         assertEquals(2, points.data!!.first().value)
         assertEquals(1, points.data!!.last().value)
 
-        // 09-20 은 일별 줄만 있고(시간별 적재 전) Cloudflare 가 조회해 주는 한 달보다 오래됐다 — 0 으로 채우지 않고 NO_HISTORY
+        // 09-20 은 일별 줄만 있고(시간별 적재 전) 직접 메우는 최근 7일보다 오래됐다 — 0 으로 채우지 않고 NO_HISTORY
         store.upsert(listOf(DashboardDailyRow(LocalDate.parse("2026-09-20"), "cloudflare", "visits", "", 9)))
         api.requests.clear()
         val old = DashboardRange(Instant.parse("2026-09-19T15:00:00Z"), Instant.parse("2026-09-20T15:00:00Z"), seoul)
@@ -126,6 +126,22 @@ class CloudflareIngestHourlyTest {
             listOf("2026-10-25T15:00:00Z" to "2026-10-26T15:00:00Z", "2026-10-26T15:00:00Z" to "2026-10-27T15:00:00Z").map { Instant.parse(it.first) to Instant.parse(it.second) },
             api.requests.map { Instant.parse(it.from) to Instant.parse(it.to) },
         )
+    }
+
+    @Test
+    fun `an empty day eight days back is no history without asking Cloudflare, and an empty yesterday read live stays cached past the live-cache`() {
+        scripted()
+        val eightDaysBack = DashboardRange(Instant.parse("2026-10-18T15:00:00Z"), Instant.parse("2026-10-19T15:00:00Z"), seoul)   // 10-19
+        assertEquals(DashboardResult.Status.NO_HISTORY, metric(seoul).series(eightDaysBack, DashboardInterval.HOUR).status)
+        assertEquals(0, api.requests.size)
+
+        var nanos = 0L
+        val cached = metric(seoul, DashboardCache(Duration.ofMinutes(5), nanoTime = { nanos }))
+        val yesterday = DashboardRange(Instant.parse("2026-10-25T15:00:00Z"), Instant.parse("2026-10-26T15:00:00Z"), seoul)
+        assertEquals(DashboardResult.Status.OK, cached.series(yesterday, DashboardInterval.HOUR).status)
+        nanos += Duration.ofMinutes(6).toNanos()   // live-cache(5분)는 지났다 — 지난 날은 바뀌지 않으니 더 길게 담는다
+        assertEquals(DashboardResult.Status.OK, cached.series(yesterday, DashboardInterval.HOUR).status)
+        assertEquals(1, api.requests.size)
     }
 
     @Test
