@@ -101,22 +101,23 @@ class PaymentRefunds(
      */
     fun refund(
         operatorId: String, orderId: String, reasonCode: String, amount: Long?, key: IdempotencyKey, endSubscription: Boolean = true,
-        expectedRemaining: Long? = null, customerId: String? = null,
+        expectedRefundable: Long? = null, customerId: String? = null,
     ): RefundOutcome {
         store.requireNoOpenTransaction("PaymentRefunds.refund")
         val reason = reasonOf(reasonCode, forOperator = true)
         requirePositive(amount)
-        val seen = SeenView(expectedRemaining, customerId)
+        val seen = SeenView(expectedRefundable, customerId)
         return send(operatorId, PaymentRefundOrigin.OPERATOR, reason, orderId, amount, PaymentOrderIds.dedupeKey(operatorId, key), keepSubscription = !endSubscription, seen = seen)
     }
 
     /**
-     * 운영자 화면이 본 주문 - [remaining] 은 본 「환불할 수 있는 남은 금액」(`결제액 - 환불된 금액`), [customerId] 는 본 주문의 계정 id. 둘 다 선택이다(안 보내면 보지 않는다).
+     * 운영자 화면이 본 주문 - [refundable] 은 본 「이 환불 전에 환불할 수 있는 금액」(`결제액 - 환불된 금액`; 줄의 `expectedRemaining`(환불 뒤 남을 금액)과 다르다),
+     * [customerId] 는 본 주문의 계정 id. 둘 다 선택이다(안 보내면 보지 않는다).
      * 선점 락 안의(환불 전 확인이 맞춘 뒤의) 장부와 다르면 결제사를 부르지 않는다 — 옛 화면의 두 번째 환불이 조회 없는 결제사에서도 막힌다.
      */
-    private class SeenView(val remaining: Long?, val customerId: String?) {
+    private class SeenView(val refundable: Long?, val customerId: String?) {
         fun require(order: PaymentOrder) {
-            val stale = (customerId != null && customerId != order.accountId) || (remaining != null && remaining != RefundLines.baseOf(order) - order.refundedAmount)
+            val stale = (customerId != null && customerId != order.accountId) || (refundable != null && refundable != RefundLines.baseOf(order) - order.refundedAmount)
             if (stale) throw PaymentRefundStaleViewException()
         }
     }

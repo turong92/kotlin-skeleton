@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### payment — 조회 없는 결제사의 환불 · 운영자가 본 화면 확인 (2026-12-28)
 
-- 운영자 환불(`POST /api/v1/admin/payments/orders/{id}/refunds`)이 선택 칸 `expectedRemaining`(환불 뒤 남을 금액) · `customerId` 를 받는다. 보내면 주문 줄 락 안에서 장부와 맞춰 보고, 다르면 결제사를 부르지 않고 `409 PAYMENT.REFUND_STALE_VIEW`. 보내지 않으면 예전과 같다. 결제사 환불 요청(`PaymentRefundRequest.expectedRemaining`)에도 실린다 — 남은 금액을 받는 결제사가 쓴다.
+- 운영자 환불(`POST /api/v1/admin/payments/orders/{id}/refunds`)이 선택 칸 `expectedRefundable`(화면이 본 이 환불 전의 환불 가능액 = 결제액 − 환불된 금액) · `customerId` 를 받는다(서비스 `PaymentRefunds.refund(…, expectedRefundable, customerId)`). 보내면 주문 줄 락 안에서 장부와 맞춰 보고, 다르면 결제사를 부르지 않고 `409 PAYMENT.REFUND_STALE_VIEW`. 보내지 않으면 예전과 같다. 결제사 환불 요청에는 장부가 센 **환불 뒤 남을 금액**이 `PaymentRefundRequest.expectedRemaining` 으로 실린다 — 남은 금액을 받는 결제사가 쓴다(화면 칸과 뜻이 달라 이름도 다르다).
 - `PaymentRefundGateway.refundsWithoutLookup`(기본 `false`). 환불 응답이 결과를 분명히 말하는 결제사만 `true` 로 겹쳐 쓴다. 그러면 조회 능력(`PaymentLookupGateway`)이 없어도 서버 환불이 열린다: 환불 전 확인은 장부만 보고, 깨끗한 답(환불됨 · 확정 거절)만 끝으로 친다. 모르는 답은 줄을 `PENDING` 으로 두고 정산 작업이 `REFUND_MISMATCH` 를 찍고(경보) 멈춘다 — 자동으로 닫지 않는다. `refundBlock` 도 같은 규칙. 기본값은 그대로라 기존 결제사의 동작은 바뀌지 않는다.
 
 ### payment — 같은 품목의 열린 주문은 하나 (2026-12-28)

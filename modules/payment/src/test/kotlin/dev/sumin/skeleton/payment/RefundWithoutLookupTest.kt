@@ -32,7 +32,7 @@ class RefundWithoutLookupTest {
         assertNull(queries(kit).refundBlockOf(kit.order(order.id)))
         inner.scriptRefund(RefundScript.Approve)
 
-        val outcome = kit.refunds.refund(op, order.id, "OPERATOR", 1000, IdempotencyKey("k-1"), expectedRemaining = 3000)
+        val outcome = kit.refunds.refund(op, order.id, "OPERATOR", 1000, IdempotencyKey("k-1"), expectedRefundable = 3000)
 
         assertEquals(PaymentRefundStatus.SUCCEEDED, outcome.refund.status)
         assertEquals(1000, kit.order(order.id).refundedAmount)

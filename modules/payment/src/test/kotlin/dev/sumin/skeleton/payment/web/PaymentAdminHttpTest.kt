@@ -134,14 +134,20 @@ class PaymentAdminHttpTest {
     }
 
     @Test
-    fun `a refund whose screen showed another remaining amount or customer is 409 REFUND_STALE_VIEW and nothing is sent`() {
+    fun `a refund whose screen showed another refundable amount or customer is 409 REFUND_STALE_VIEW and nothing is sent`() {
         val account = account()
         val id = paid(account)
-        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"expectedRemaining":2000}""")
+        // 화면이 본 환불 가능액(환불 전 = 결제액 - 환불된 금액) 3,000 이 장부와 같다 — 나간다
+        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"expectedRefundable":3000,"customerId":"$account"}""").andExpect(status().isOk)
+            .andExpect(jsonPath("$.value.status").value("SUCCEEDED")).andExpect(jsonPath("$.value.amount.amount").value(1000))
+        val calls = gateway.refundCalls.size
+        // 3,000 을 본 낡은 화면이 한 번 더 누른다 — 장부는 이제 2,000 이라 두 번째 환불은 나가지 않는다
+        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"expectedRefundable":3000}""")
             .andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PAYMENT.REFUND_STALE_VIEW"))
         refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"customerId":"someone-else"}""")
             .andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PAYMENT.REFUND_STALE_VIEW"))
-        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"expectedRemaining":3000,"customerId":"$account"}""").andExpect(status().isOk)
+        assertEquals(calls, gateway.refundCalls.size, "a stale screen sends nothing")
+        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"expectedRefundable":2000,"customerId":"$account"}""").andExpect(status().isOk)
     }
 
     @Test
