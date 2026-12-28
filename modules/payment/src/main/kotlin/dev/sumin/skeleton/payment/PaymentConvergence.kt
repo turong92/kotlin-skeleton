@@ -114,6 +114,19 @@ class PaymentConvergence(
     /** 결제 마감 전이다 - 푸시형 줄은 이때 결제사에 묻지도 거래를 취소하지도 않는다(결제창에서 결제 중일 수 있다). */
     internal fun checkoutOpen(order: PaymentOrder): Boolean = writer.now().isBefore(order.checkoutExpiresAt)
 
+    /**
+     * 창 마감 결제사의 결제창 `CONFIRMING` 을 「결제창을 열고 그만뒀다」로 닫을 때인가([expireAbandonedWindow]) - 답이 **이 주문의 결제**(같은 결제 키, 주문 번호가 있으면 이 주문)이고 진행 중인 채
+     * 마감 + 유예와 승인 시작 + 유예가 모두 지났다(마감 직전에 돌아온 승인도 결제사가 돈을 처리할 유예를 온전히 받는다). 구독 과금 주문은 닫지 않는다 - 구독은 「결제 없음」(null) 답에만 반응한다.
+     */
+    internal fun windowAbandoned(order: PaymentOrder, snapshot: PaymentSnapshot, properties: PaymentProperties): Boolean {
+        if (order.status != PaymentOrderStatus.CONFIRMING || order.originType != PaymentOriginType.CHECKOUT || !properties.capturesAtWindow(order.provider)) return false
+        if (snapshot.status != ProviderPaymentStatus.IN_PROGRESS || snapshot.providerPaymentId != order.providerPaymentId) return false
+        if (snapshot.orderId != null && snapshot.orderId != order.id) return false
+        val closable = properties.closableAt(order)
+        val confirmGrace = order.confirmStartedAt?.plus(properties.captureCloseGrace)
+        return !before(if (confirmGrace != null && confirmGrace.isAfter(closable)) confirmGrace else closable)
+    }
+
     /** 아직 [at] 전이다 - 창 마감 결제사의 닫기 유예([PaymentProperties.closableAt])를 같은 시계로 잰다. */
     internal fun before(at: java.time.Instant): Boolean = writer.now().isBefore(at)
 
@@ -157,8 +170,8 @@ class PaymentConvergence(
         if (!snapshot.total.sameAs(order.amount)) return flag(tx, order, PaymentReviewReason.AMOUNT_MISMATCH, context)
 
         val type = when {
+            order.status.isClosed -> PaymentEventType.REOPENED_PAID // 닫힌 줄을 늦은 승인 답이 다시 연 것도(창 마감 결제사의 settle) 다시 연 것으로 남긴다
             context.source == ConvergeSource.CONFIRM -> PaymentEventType.CONFIRM_SUCCEEDED
-            order.status.isClosed -> PaymentEventType.REOPENED_PAID
             else -> PaymentEventType.CONVERGED
         }
         val paid = writer.transition(tx, order, PaymentOrderStatus.PAID, type, context.actor, context.actorId) { current ->

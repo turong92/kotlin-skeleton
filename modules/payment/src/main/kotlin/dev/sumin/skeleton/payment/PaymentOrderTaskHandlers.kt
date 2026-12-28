@@ -242,8 +242,8 @@ class OrderReconcileTaskHandler(
             var after = when {
                 snapshot == null -> locked
                 // 창 마감 결제사의 「진행 중」 = 결제창을 열고 그만뒀다(돈은 창이 끝나야 잡힌다) - 마감 + 유예 뒤에는 영원히 묻지 않고 만료처럼 닫는다(늦은 결제는 `REOPENED_PAID`).
-                // null(결제 없음)로는 닫지 않는다 - 결제 키로만 묻는 결제사는 같은 주문의 결제된 다른 시도를 못 보고 null 을 낸다
-                snapshot.status == ProviderPaymentStatus.IN_PROGRESS && properties.capturesAtWindow(locked.provider) && !convergence.before(properties.closableAt(locked)) ->
+                // null(결제 없음)로는 닫지 않는다 - 결제 키로만 묻는 결제사는 같은 주문의 결제된 다른 시도를 못 보고 null 을 낸다. 남의 결제 답 · 구독 과금은 아래 converge 로(마지막 시도에 표시)
+                convergence.windowAbandoned(locked, snapshot, properties) ->
                     convergence.expireAbandonedWindow(tx, locked, context).order
                 else -> convergence.converge(tx, locked, snapshot, context).order
             }

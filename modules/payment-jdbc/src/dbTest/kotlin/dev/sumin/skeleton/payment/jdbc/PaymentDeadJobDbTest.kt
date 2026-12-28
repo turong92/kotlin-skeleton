@@ -50,7 +50,7 @@ class PaymentDeadJobDbTest {
 
     private val flaky = FlakyStore(kit.store)
     private val runner: PaymentTaskRunner = DefaultPaymentTaskRunner(
-        listOf(kit.expire, OrderReconcileTaskHandler(flaky, kit.router, kit.convergence), kit.fulfil, kit.refundReconcile, kit.refundApply),
+        listOf(kit.expire, OrderReconcileTaskHandler(flaky, kit.router, kit.convergence, kit.properties), kit.fulfil, kit.refundReconcile, kit.refundApply),
     )
     private val listener = PaymentJobDeadListener { runner }
     private val handlers: List<JobHandler> = runner.types.map { PaymentJobHandler(it, runner) }

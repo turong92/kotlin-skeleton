@@ -425,7 +425,9 @@ class PaymentOrders(
         val snapshot = snapshotOf(order, providerPaymentId, result) ?: return unknown(order, null, context)
         return store.inTransaction { tx ->
             val locked = tx.lockOrder(order.id) ?: return@inTransaction order
-            if (locked.status != PaymentOrderStatus.CONFIRMING) return@inTransaction locked // 그 사이 조회 작업이 먼저 끝냈다
+            // 그 사이 조회 작업이 먼저 끝냈다 - 창 마감 결제사가 「진행 중」에 닫은 줄이면 이 승인 답으로 맞춘다(결제됐으면 `REOPENED_PAID`)
+            if (locked.status.isClosed && properties.capturesAtWindow(locked.provider)) return@inTransaction convergence.converge(tx, locked, snapshot, context).order
+            if (locked.status != PaymentOrderStatus.CONFIRMING) return@inTransaction locked
             convergence.converge(tx, locked, snapshot, context).order
         }
     }

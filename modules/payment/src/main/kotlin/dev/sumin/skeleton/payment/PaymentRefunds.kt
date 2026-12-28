@@ -299,6 +299,10 @@ class PaymentRefunds(
             if (notTaken && found.status.isClosed && found.reviewReason == PaymentReviewReason.CONFIRM_UNRESOLVED && properties.capturesAtWindow(found.provider)) {
                 return@inTransaction writer.touch(tx, found, PaymentEventType.CONVERGED, ctx.actor, ctx.actorId, "CONFIRM_UNRESOLVED_CLEARED") { it.copy(reviewReason = null) }
             }
+            // 창 마감 결제사의 결제창을 그만둔 `CONFIRMING`(표시된 줄 포함) - 조회 작업과 같은 판정으로 닫는다(안 닫으면 품목 자리를 영원히 쥔다)
+            if (snapshot != null && convergence.windowAbandoned(found, snapshot, properties)) {
+                return@inTransaction convergence.expireAbandonedWindow(tx, found, ctx).order
+            }
             // 결제사가 그 결제를 모르거나 아직 끝 상태를 말하지 못하면 모드 표시를 풀지 않는다 — 풀면 확정 중 · 결제 전 주문의 죽은 조회 · 만료 작업이 돌아오지 않은 채 목록에서 사라진다
             if (snapshot == null) throw PaymentProviderPaymentNotFoundException() // 결제사에 그 결제가 없다 — 맞출 것이 없고 장부는 그대로다(모드가 달랐다면 위에서 표시를 찍고 409 로 이미 끝났다 — 이 줄에 닿은 호출은 표시를 찍지 않았다)
             val locked = if (snapshot.status == ProviderPaymentStatus.IN_PROGRESS) found else releaseModeMismatch(tx, found, ctx)

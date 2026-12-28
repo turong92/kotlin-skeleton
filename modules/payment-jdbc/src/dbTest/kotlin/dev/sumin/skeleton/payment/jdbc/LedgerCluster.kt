@@ -158,7 +158,7 @@ class LedgerInstance(
     val fulfillment = PaymentFulfillment(store, InstanceListener(listener, plantedFailures), writer)
     val orders = PaymentOrders(store, tasks, router, catalog, convergence, fulfillment, writer, properties)
     val expire = OrderExpireTaskHandler(store, router, convergence)
-    val reconcile = OrderReconcileTaskHandler(store, router, convergence)
+    val reconcile = OrderReconcileTaskHandler(store, router, convergence, properties)
     val fulfil = OrderFulfilTaskHandler(fulfillment, store, convergence)
     val applier = PaymentRefundApplier(store, InstanceListener(listener, plantedFailures), fulfillment, writer)
     val refunds = PaymentRefunds(store, tasks, router, convergence, applier, writer, properties)
