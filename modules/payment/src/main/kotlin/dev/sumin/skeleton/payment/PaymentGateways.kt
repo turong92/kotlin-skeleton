@@ -194,6 +194,8 @@ data class PaymentSnapshot(
     val easyPayBrand: String? = null,
     /** 결제사가 **접수해 검토 중**으로 쥔 환불(Paddle `pending_approval`) - 아직 이뤄지지 않았으니 [refunds] 에 없고, 정산이 그 환불 줄을 「적용 안 됨」으로 닫지 않게 한다. */
     val pendingRefunds: List<ProviderRefund> = emptyList(),
+    /** [ProviderPaymentStatus.IN_PROGRESS] 인데 아직 결제가 시작되지 않은 열린 거래(Paddle `draft` · `ready`)라 [PaymentTransactionCancelGateway] 로 취소할 수 있다. 결제가 진행 중이면 false. */
+    val cancellable: Boolean = false,
 )
 
 /** 웹훅 요청 그대로. [body] 는 서명 확인을 위한 원문 바이트다. */

@@ -204,6 +204,15 @@ interface PaymentTransactionGateway : PaymentGateway {
     fun createTransaction(request: TransactionRequest): String
 }
 
+/**
+ * 결제창을 버려 아직 결제되지 않은 채 열려 있는 거래([PaymentSnapshot.cancellable])를 결제사 쪽에서 취소한다 - 결제 마감이 지난 푸시형 `PENDING` 을 닫기 전에 만료 작업 · 같은 품목 새 주문이
+ * **락 · 트랜잭션 밖에서** 부른다(Paddle 은 버린 결제창의 거래를 스스로 닫지 않고, 복구 메일로 나중에 결제될 수 있다). 결제사가 취소했다고 답하면 돌아오고,
+ * 거절(이미 결제됨 등) · 모름은 던진다 - 주문은 진행 중으로 남아 다음 조회가 맞춘다.
+ */
+interface PaymentTransactionCancelGateway : PaymentGateway {
+    fun cancelTransaction(providerPaymentId: String)
+}
+
 /** [itemRef] 는 단건 상품 코드 또는 구독 플랜 코드 - 결제사 가격은 결제사 모듈의 설정이 정한다. */
 data class TransactionRequest(val itemRef: String, val quantity: Int, val customData: Map<String, String>)
 

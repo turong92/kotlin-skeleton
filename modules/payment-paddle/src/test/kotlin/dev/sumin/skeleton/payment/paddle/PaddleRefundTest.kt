@@ -155,6 +155,37 @@ class PaddleRefundTest {
     }
 
     @Test
+    fun `an abandoned checkout's draft or ready transaction can be canceled, one being billed cannot, and canceling patches its status to canceled`() {
+        FakePaddleApi().use { api ->
+            val gateway = gateway(api.baseUrl)
+            for (status in listOf("draft", "ready")) {
+                api.on("GET", "/transactions/txn_1", 200, transactionBody(status = status))
+                val snapshot = gateway.lookup(PaymentLookupQuery("txn_1", null))!!
+                assertThat(snapshot.status).isEqualTo(ProviderPaymentStatus.IN_PROGRESS)
+                assertThat(snapshot.cancellable).describedAs(status).isTrue()
+            }
+            for (status in listOf("billed", "paid", "past_due")) {
+                api.on("GET", "/transactions/txn_1", 200, transactionBody(status = status))
+                assertThat(gateway.lookup(PaymentLookupQuery("txn_1", null))!!.cancellable).describedAs(status).isFalse()
+            }
+
+            api.on("PATCH", "/transactions/txn_1", 200, transactionBody(status = "canceled"))
+            gateway.cancelTransaction("txn_1")
+            val patch = api.requests.last()
+            assertThat(patch.method).isEqualTo("PATCH")
+            assertThat(mapper.readTree(patch.body)).isEqualTo(mapper.readTree("""{"status":"canceled"}"""))
+
+            // Paddle 이 취소하지 않았다(그 사이 결제됨 등) - 거절이든 다른 상태의 답이든 취소된 것이 아니다
+            api.on("PATCH", "/transactions/txn_1", 200, transactionBody(status = "paid"))
+            assertThatThrownBy { gateway.cancelTransaction("txn_1") }
+            api.on("PATCH", "/transactions/txn_1", 400, paddleError("transaction_immutable"))
+            assertThatThrownBy { gateway.cancelTransaction("txn_1") }
+        }
+    }
+
+    private val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
+
+    @Test
     fun `a lookup by order number alone asks nobody, and a transaction Paddle does not know is null`() {
         FakePaddleApi().use { api ->
             val gateway = gateway(api.baseUrl)

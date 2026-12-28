@@ -39,6 +39,7 @@ import dev.sumin.skeleton.payment.PaymentPricePreviewGateway
 import dev.sumin.skeleton.payment.PricePreviewSetup
 import dev.sumin.skeleton.payment.PaymentPushGateway
 import dev.sumin.skeleton.payment.PaymentTransactionGateway
+import dev.sumin.skeleton.payment.PaymentTransactionCancelGateway
 import dev.sumin.skeleton.payment.PaymentUnavailableException
 import dev.sumin.skeleton.payment.ProviderPriceRefs
 import dev.sumin.skeleton.payment.TransactionRequest
@@ -71,7 +72,7 @@ class PaddlePaymentProvider(
     private val time: TimeProvider = TimeProvider.systemUtc(),
     /** 결제사 가격 id 의 출처(카탈로그의 링크) - 여기서 먼저 찾고 없으면 [PaddleProperties.prices] 지도. 기본은 링크 없음. */
     private val priceRefs: ProviderPriceRefs = ProviderPriceRefs.NONE,
-) : PaymentPushGateway, PaymentCheckoutGateway, PaymentHostedSubscriptionGateway, PaymentHostedPlanChangeGateway, PaymentTransactionGateway, PaymentPricePreviewGateway, PaymentBuyerCountryGateway, PaymentRefundGateway, PaymentLookupGateway {
+) : PaymentPushGateway, PaymentCheckoutGateway, PaymentHostedSubscriptionGateway, PaymentHostedPlanChangeGateway, PaymentTransactionGateway, PaymentPricePreviewGateway, PaymentBuyerCountryGateway, PaymentRefundGateway, PaymentLookupGateway, PaymentTransactionCancelGateway {
     override val providerId: String = properties.providerId
     override val supportedCurrencies: Set<String> = properties.supportedCurrencies
     override val supportedCountries: Set<String> = properties.supportedCountries
@@ -439,6 +440,8 @@ class PaddlePaymentProvider(
                 "canceled" -> ProviderPaymentStatus.FAILED
                 else -> ProviderPaymentStatus.IN_PROGRESS
             },
+            // 결제창을 버린 거래(`draft` · `ready`)만 - `billed` 이후는 결제가 진행 중이고 `past_due` 는 자동 수금이라 API 로 취소하지 않는다
+            cancellable = transaction.status in CANCELLABLE_STATUSES,
             total = PaymentAmount(transaction.total, transaction.currency),
             remaining = PaymentAmount((transaction.total - takenTotal).coerceAtLeast(0), transaction.currency),
             method = null,
@@ -548,6 +551,30 @@ class PaddlePaymentProvider(
         )
     }
 
+    /**
+     * 버린 결제창의 거래를 취소한다(`PATCH /transactions/{id}` 본문 `{"status":"canceled"}`) - 취소된 거래는 복구 메일로도 결제되지 않는다.
+     * Paddle 이 거절하거나(이미 결제됨 등) 답이 `canceled` 가 아니면 던진다(취소되지 않았다).
+     */
+    override fun cancelTransaction(providerPaymentId: String) {
+        require(SAFE_ID.matches(providerPaymentId)) { "Not a Paddle transaction id" }
+        val response = requireNotNull(
+            httpClient.patch(
+                clientName = properties.clientName,
+                path = "/transactions/{id}",
+                body = mapOf("status" to "canceled"),
+                responseType = String::class.java,
+            ) {
+                baseUrl(properties.resolvedBaseUrl)
+                uriVariable("id", providerPaymentId)
+                header(HttpHeaders.AUTHORIZATION, "Bearer ${properties.apiKey}")
+                timeout(properties.lookupTimeout)
+                loggingTag("payment.paddle.cancel-transaction")
+                errorMapper(lookupMapper)
+            }.block(),
+        )
+        if (read(response)?.get("data")?.text("status") != "canceled") throw unreadable()
+    }
+
     private fun reasonOf(request: PaymentRefundRequest): String =
         listOfNotNull(request.reason?.takeIf { it.isNotBlank() }, request.idempotencyKey?.value).joinToString(" ").ifBlank { "Refund" }.take(REASON_MAX)
 
@@ -598,6 +625,9 @@ class PaddlePaymentProvider(
         /** 구매자에게 돌아간 돈으로 세는 adjustment 종류(이뤄진 것만) - 환불과 차지백(경고 포함: 이의 금액은 환불된다). */
         val TAKEN_ACTIONS = setOf(REFUND, CHARGEBACK, CHARGEBACK_WARNING)
         val SAFE_ID = Regex("[A-Za-z0-9_-]{1,100}")
+
+        /** 결제창을 버려 결제가 시작되지 않은 거래 - [cancelTransaction] 으로 닫는다. */
+        val CANCELLABLE_STATUSES = setOf("draft", "ready")
         const val PARTIAL_NOT_ALLOWED = "PARTIAL_NOT_ALLOWED"
         const val CURRENCY_MISMATCH = "CURRENCY_MISMATCH"
         const val UNREADABLE_RESPONSE = "UNREADABLE_RESPONSE"

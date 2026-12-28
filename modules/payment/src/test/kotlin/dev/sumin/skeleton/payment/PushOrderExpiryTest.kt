@@ -30,16 +30,44 @@ class PushOrderExpiryTest {
     }
 
     @Test
-    fun `a push order without a payment at the provider expires after a lookup`() {
+    fun `an abandoned checkout whose transaction is still open at the provider is canceled there once and then expires`() {
         val push = FakePushGateway()
+        val kit = PaymentLedgerKit(push = push)
+        val order = paddleOrder(kit)
+        val txn = checkNotNull(kit.order(order.id).providerPaymentId)
+        kit.advance(Duration.ofMinutes(31))
+
+        kit.runTasks(expire)
+
+        assertEquals(PaymentOrderStatus.EXPIRED, kit.order(order.id).status)
+        assertEquals(listOf(txn), push.transactionCancelCalls, "the open transaction is canceled once, so the abandoned checkout can no longer be paid")
+    }
+
+    @Test
+    fun `an abandoned checkout whose cancel fails stays open and is retried`() {
+        val push = FakePushGateway().apply { transactionCancelFails = true }
         val kit = PaymentLedgerKit(push = push)
         val order = paddleOrder(kit)
         kit.advance(Duration.ofMinutes(31))
 
         kit.runTasks(expire)
 
-        assertEquals(PaymentOrderStatus.EXPIRED, kit.order(order.id).status)
-        assertEquals(1, push.lookupCalls.size)
+        assertEquals(PaymentOrderStatus.PENDING, kit.order(order.id).status, "a checkout that may still be paid is not closed")
+        assertEquals(State.PENDING, kit.tasks.all(PaymentTaskTypes.ORDER_EXPIRE).single().state, "the task stays for another try")
+    }
+
+    @Test
+    fun `before the deadline the expiry task neither asks nor cancels`() {
+        val push = FakePushGateway()
+        val kit = PaymentLedgerKit(push = push)
+        val order = paddleOrder(kit)
+
+        // 작업이 마감 전에 불려도(큐가 이르게 깨운다) 결제 중인 결제창의 거래를 취소하면 안 된다
+        kit.tasks.runDue(kit.runner, kit.time.now().plus(Duration.ofHours(1)), expire)
+
+        assertEquals(PaymentOrderStatus.PENDING, kit.order(order.id).status)
+        assertEquals(0, push.lookupCalls.size, "an open checkout is not asked about before its deadline")
+        assertEquals(0, push.transactionCancelCalls.size)
     }
 
     @Test

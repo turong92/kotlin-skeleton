@@ -115,7 +115,8 @@ class OrderExpireTaskHandler(
      */
     private fun settlePush(order: PaymentOrder) {
         val id = order.id
-        val asked = askPushProvider(router, order, log)
+        // 마감 전이면 묻지 않는다 - 열린 거래를 취소하는 길이 결제 중인 결제창을 닫지 않게
+        val asked = if (convergence.checkoutOpen(order)) null else askPushProvider(router, order, log)
         val settled = store.inTransaction { tx ->
             val locked = tx.lockOrder(id) ?: return@inTransaction null
             if (locked.status != PaymentOrderStatus.PENDING) locked else convergence.settlePushOrder(tx, locked, asked)

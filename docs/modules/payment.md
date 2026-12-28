@@ -41,6 +41,7 @@
 | `PaymentCheckoutGateway` | 결제창을 여는 데 프론트가 필요한 공개 값. **계약: 결제창 결제사는 서버 승인 없이 돈을 움직이지 않는다** — 모드가 다르거나 결제사 빈이 없는 `PENDING` 을 조회 없이 닫는 규칙이 이것에 기댄다. 서버 승인 없이 결제가 끝나는 결제사를 붙이려면 그 규칙을 먼저 고친다 |
 | `PaymentWebhookGateway` | 웹훅의 진위를 확인하고 「어느 자원의 어떤 일」만 꺼낸다. `signed=false` 면 주소의 비밀 조각이 필수 |
 | `PaymentHostedPlanChangeGateway` | 결제사가 갱신하는 구독의 플랜 올리기 - `previewPlanChange`(적용하지 않는 견적) · `applyPlanChange`(결제까지 끝낸 뒤 돌아온다). 판정은 `PlanChangeRules` 가, 청구 방식과 금액은 결제사가 정한다. 거절된 결제는 `PaymentDeclinedException`, 결제사가 바꿀 수 없는 때는 `PaymentPlanChangeNotAllowedException`, 그 밖(시간 초과 · 5xx)은 던진다(모름 - 웹훅이 맞춘다). 이 능력이 없는 결제사의 구독은 `409 PLAN_CHANGE_NOT_ALLOWED` |
+| `PaymentTransactionCancelGateway` | 푸시형 결제사에서 결제창을 버려 결제가 시작되지 않은 거래(조회 스냅샷 `cancellable`)를 취소한다 - 마감이 지난 `PENDING` 에만 부르고, 성공하면 주문을 `EXPIRED` 로 닫는다. 거절 · 모름은 던진다(주문은 진행 중으로 남는다). 이 능력이 없으면 그런 주문은 진행 중으로 남는다 |
 | `mode` | 지금 끼운 키가 테스트 · 실결제 — 주문 줄에 박히고 배포 가드가 본다 |
 
 결제사 모듈의 의무(확정/모름 분류 등)는 `payment-toss` 문서(결제사 모듈을 고른 프로젝트에 `docs/modules/payment-toss.md`). 결제창을 열 때 **결제사가 거래 번호를 먼저 정하는** 결제사(카카오페이 `ready`)는 `CheckoutInstruction.providerPaymentId` 로 돌려주고 장부가 주문에 박는다 - 승인 요청이 다른 번호를 들고 오면 결제사를 부르기 전에 막는다. 승인에 결제창이 돌려준 증거(`pg_token`)가 필요한 결제사는 `PaymentConfirmRequest.approvalToken` 으로 받는다. `PaymentProvider` 는 능력의 합(+`cancel`)이라 기존 구현은 고치지 않아도 된다.
@@ -158,7 +159,7 @@
 - 대상이 아닌 것: 0원(`FREE`) · 결제 면제(`EXEMPT`) 주문, 구독 결제, 앱 스토어 구매. 거래를 먼저 만드는 결제사(Paddle)의 결제창 주문은 대상이다.
 - 판정 키는 `sha256(계정\n품목종류\n품목\n수량)` 을 `payment_orders.open_item_key` 에 둔다. 결제창 주문에 한 번 쓰고 **닫혀도 지우지 않는다** — 유니크는 열린 상태(`PENDING` · `CONFIRMING`)의 줄에만 걸려 상태로 정해진다(스키마: [payment-jdbc](payment-jdbc.md)). 인스턴스가 여럿이어도 동시에 둘이 열리지 않고, 이 열을 모르는 옛 판(롤링 · 롤백)이 닫은 줄도 새 주문을 막지 않는다.
 
-**알려진 한계**: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 조회 없는 길로 닫지 않으므로, 운영자가 그 줄을 처리할 때까지 같은 품목의 새 구매를 `409 OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 **만료 작업**(`payment-order-expire`)도 위 가드와 같은 함수로 거래 번호를 조회해서 닫는다(결제 없음 → `EXPIRED`, 결제됨 → `PAID`, 물어 볼 수 없거나 진행 중이면 닫지 않고 재시도 — 작업이 죽어도 표시는 없다).
+**알려진 한계**: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 조회 없는 길로 닫지 않으므로, 운영자가 그 줄을 처리할 때까지 같은 품목의 새 구매를 `409 OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 **만료 작업**(`payment-order-expire`)도 위 가드와 같은 함수로 거래 번호를 조회해서 닫는다(결제 없음 → `EXPIRED`, 결제됨 → `PAID`, 물어 볼 수 없거나 진행 중이면 닫지 않고 재시도 — 작업이 죽어도 표시는 없다). 만료 작업은 마감 전에는 묻지 않는다. **버린 결제창**: 결제사가 「진행 중이지만 결제가 시작되지 않았다」(스냅샷 `cancellable`, Paddle `draft` · `ready`)고 답하고 `PaymentTransactionCancelGateway` 가 있으면, 가드 · 만료 작업이 마감 뒤 그 거래를 결제사에서 취소하고 `EXPIRED` 로 닫는다. 취소가 실패하면(결제사 거절 · 모름) 닫지 않고 다음 조회가 맞춘다.
 
 ## 검토 이유와 누가 푸는가
 
@@ -167,7 +168,7 @@
 | 이유 | 푸는 길 |
 |---|---|
 | `AMOUNT_MISMATCH` · `ORDER_MISMATCH` | 장부에는 푸는 단추가 없다 — 사람이 결제사 쪽을 확인해 처리한다. 주문은 `PAID` 로 올라가지 않았다 |
-| `REFUND_MISMATCH` | 숫자가 맞게 되면 웹훅 · 조회가 푼다. 사람이 봐야 하는 이상(풀리지 않은 `PENDING` · 다른 금액 · 늦은 성공 응답 · 줄 표시 `LANDED_UNSEEN` · `REFUNDED_TWICE`)은 사람이 누른 「결제사와 맞추기」만 — 줄 표시는 표시가 찍힌 뒤 누른 맞추기만 푼다. 다른 돈 쪽 이유가 칸을 쥐고 있던 동안 찍힌 줄 표시는 그 이유가 풀린 뒤 다음 맞추기가 이 이유를 다시 세운다. 이 표시(또는 줄 표시)가 있으면 환불을 보내지 않는다 — 구독 중도 해지의 환불은 `NOT_SENT` 로 남아 해지 작업이 `sync` 뒤 다시 보낸다. 이 표시가 칸을 쥔 동안 찍지 못한 이유(이력 `HELD_<이유>`, 예: 작업이 죽은 해지 환불의 `SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED`)는 이 표시가 풀릴 때 다시 선다 |
+| `REFUND_MISMATCH` | 숫자가 맞게 되면 웹훅 · 조회가 푼다. 사람이 봐야 하는 이상(풀리지 않은 `PENDING` · 다른 금액 · 늦은 성공 응답 · 줄 표시 `LANDED_UNSEEN` · `REFUNDED_TWICE`)은 사람이 누른 「결제사와 맞추기」만 — 줄 표시는 표시가 찍힌 뒤 누른 맞추기만 푼다. 다른 돈 쪽 이유가 칸을 쥐고 있던 동안 찍힌 줄 표시는 그 이유가 풀린 뒤 다음 맞추기가 이 이유를 다시 세운다. 이 표시(또는 줄 표시)가 있으면 환불을 보내지 않는다 — 구독 중도 해지의 환불은 `NOT_SENT` 로 남아 해지 작업이 `sync` 뒤 다시 보낸다. 이 표시가 칸을 쥔 동안 찍지 못한 이유(이력 `HELD_<이유>`, 예: 작업이 죽은 해지 환불의 `SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED`)는 이 표시가 풀릴 때 다시 선다. 환불 전 확인이 결과를 모르던(`PENDING`) 줄을 성공으로 맞추면 — 다른 운영자의 환불이 정상으로 이뤄진 경우도 — 줄에 `LANDED_UNSEEN` 을 달고 이 표시 · 경보를 낸다(의도: 지금 운영자가 본 장부에 그 돈이 없었다) |
 | `MODE_MISMATCH` | 키를 맞추고 「결제사와 맞추기」. **승인을 선점한 뒤(`CONFIRMING`)이거나 결제된 주문에만 찍힌다** — 선점한 적 없는 `PENDING` 은 표시 없이 마감 뒤 `EXPIRED` 로 닫힌다 |
 | `CONFIRM_UNRESOLVED` | 조회 작업이 끝내 못 물었다 — 웹훅 · 「결제사와 맞추기」가 `PAID` 로 맞춘다 |
 | `BUYER_COUNTRY_KR` | 해외 결제사(Paddle)로 첫 결제한 구매자의 주소 나라가 한국이다 — 막지 않았다(돈은 받았다). 장부에는 푸는 단추가 없다 |

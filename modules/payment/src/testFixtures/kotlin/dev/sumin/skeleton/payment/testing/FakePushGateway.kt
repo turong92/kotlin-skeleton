@@ -20,6 +20,7 @@ import dev.sumin.skeleton.payment.PaymentRefundGateway
 import dev.sumin.skeleton.payment.PaymentRefundRequest
 import dev.sumin.skeleton.payment.PaymentSnapshot
 import dev.sumin.skeleton.payment.PaymentTransactionGateway
+import dev.sumin.skeleton.payment.PaymentTransactionCancelGateway
 import dev.sumin.skeleton.payment.PaymentWebhookRejectedException
 import dev.sumin.skeleton.payment.ProviderPaymentStatus
 import dev.sumin.skeleton.payment.ProviderRefund
@@ -41,7 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * 환불([adjustments])을 만든다(바로 이뤄지거나 · 검토 중이거나 · 거절 · 모름). 결제사의 결정은 [decide] 로 내리고 같은 내용을 웹훅 사건([PushedRefund])으로 [delivery] 에 실을 수 있다.
  */
 open class FakePushGateway(override val providerId: String = "paddle", override val mode: PaymentMode = PaymentMode.TEST) :
-    PaymentPushGateway, PaymentHostedSubscriptionGateway, PaymentTransactionGateway, PaymentCheckoutGateway, PaymentBuyerCountryGateway, PaymentRefundGateway, PaymentLookupGateway {
+    PaymentPushGateway, PaymentHostedSubscriptionGateway, PaymentTransactionGateway, PaymentCheckoutGateway, PaymentBuyerCountryGateway, PaymentRefundGateway, PaymentLookupGateway, PaymentTransactionCancelGateway {
     private val events = ConcurrentHashMap<String, PushedPaymentEvent>()
     private val txnSeq = AtomicInteger()
     val cancelCalls = CopyOnWriteArrayList<Pair<String, Boolean>>()
@@ -128,7 +129,11 @@ open class FakePushGateway(override val providerId: String = "paddle", override 
     override fun lookup(query: PaymentLookupQuery): PaymentSnapshot? {
         lookupCalls += query
         val id = query.providerPaymentId ?: return null
-        val txn = txns[id] ?: return null
+        val txn = txns[id] ?: return when (id) {
+            in openTxns -> openSnapshot(id, canceled = false)
+            in canceledTxns -> openSnapshot(id, canceled = true)
+            else -> null
+        }
         val approved = txn.adjustments.filter { it.status == "approved" }
         // 같은 금액의 경고와 차지백은 한 이의 - 남은 금액에는 한 번만(Paddle 모듈과 같은 가정)
         val refunded = approved.filterNot { c -> c.chargeback && !c.warning && approved.any { w -> w.warning && w.amount.amount == c.amount.amount } }.sumOf { it.amount.amount }
@@ -180,7 +185,34 @@ open class FakePushGateway(override val providerId: String = "paddle", override 
     override fun createTransaction(request: TransactionRequest): String {
         createFailure?.let { throw it }
         check(!createFails) { "planted Paddle transaction failure" }
-        return "txn_s${txnSeq.incrementAndGet()}".also { transactions += it to request }
+        return "txn_s${txnSeq.incrementAndGet()}".also { transactions += it to request; openTxns += it }
+    }
+
+    /** 서버가 만들고 아직 결제되지도 취소되지도 않은 거래(Paddle `ready`) - 조회는 취소할 수 있는 진행 중으로 답한다. */
+    private val openTxns: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val canceledTxns: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    val transactionCancelCalls = CopyOnWriteArrayList<String>()
+
+    @Volatile
+    var transactionCancelFails = false
+
+    override fun cancelTransaction(providerPaymentId: String) {
+        transactionCancelCalls += providerPaymentId
+        check(!transactionCancelFails) { "planted Paddle transaction cancel failure" }
+        // Paddle 은 결제가 끝난 거래의 취소를 거절한다
+        check(!txns.containsKey(providerPaymentId) && openTxns.remove(providerPaymentId)) { "transaction $providerPaymentId cannot be canceled" }
+        canceledTxns += providerPaymentId
+    }
+
+    private fun openSnapshot(id: String, canceled: Boolean) = PaymentSnapshot(
+        providerPaymentId = id, orderId = null, status = if (canceled) ProviderPaymentStatus.FAILED else ProviderPaymentStatus.IN_PROGRESS,
+        total = OPEN_TOTAL, remaining = OPEN_TOTAL, method = null, paidAt = null, refunds = emptyList(), cancellable = !canceled,
+    )
+
+    private companion object {
+        /** 열린 거래의 금액은 시험이 보지 않는다(진행 중 · 취소된 답은 금액을 대조하지 않는다). */
+        val OPEN_TOTAL = PaymentAmount(0, "KRW")
     }
 
     override fun checkout(order: CheckoutOrder): CheckoutInstruction =

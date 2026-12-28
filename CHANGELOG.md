@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 유니크는 상태로 정해진다: `open_item_key` 는 결제창 주문에 한 번 쓰고 닫혀도 지우지 않으며, 유니크는 열린 상태(`PENDING` · `CONFIRMING`)의 줄에만 걸린다(PostgreSQL 부분 인덱스, MySQL 가상 생성 열 `open_item_slot`). 이 열을 모르는 옛 판이 닫은 줄도 새 주문을 막지 않는다.
 - `V20261228050200__payment_orders_open_item_key` 두 방언 파일을 push 전에 다시 썼다(유니크를 상태 파생으로 — 위 줄). 아직 어디에도 나가지 않은 파일이라 `perl scripts/migrations-lock.pl --rewrite` 로 두 줄을 다시 잠갔다(`docs/schema-management.md` 의 예외 줄). 이 파일을 이미 migrate 한 개인 DB 는 Flyway 체크섬이 어긋나므로 새로 만든다.
 - 푸시형 결제사의 **만료 작업**(`payment-order-expire`)도 마감 뒤 거래 번호로 조회해서 닫는다(가드와 같은 함수): 결제 없음 → `EXPIRED`, 마감 직전 결제 · 웹훅 지연 → `PAID`, 조회 실패 · 진행 중 · 모드가 다르면 닫지 않고 재시도. 거래를 만들지 못한 줄만 조회 없이 닫는다. 전에는 조회 없이 `EXPIRED` 로 닫고 늦은 웹훅이 다시 열었다.
+- 버린 결제창: Paddle 은 결제를 시작하지 않은 거래(`draft` · `ready`)를 조회하면 늘 진행 중이라 답해 주문이 `PENDING` 에 남고 같은 품목을 다시 살 수 없었다. 이제 마감 뒤 조회가 그런 거래를 보면(새 선택 능력 `PaymentTransactionCancelGateway`, 스냅샷 `cancellable`) 결제사에서 취소하고(`PATCH /transactions/{id}` `status=canceled` — 취소된 거래는 복구 메일로도 결제되지 않는다) `EXPIRED` 로 닫는다. 취소가 실패하면 닫지 않고 재시도한다. 결제가 진행 중인 거래(`billed` · `paid` · `past_due`)는 취소하지 않는다. 만료 작업은 마감 전에는 결제사에 묻지 않는다.
 
 ### payment — 같은 환불이 두 번 나가지 않게 (2026-12-28)
 

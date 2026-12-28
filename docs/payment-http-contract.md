@@ -133,7 +133,7 @@
 - 승인이 `202`(`CONFIRMING`)로 끝난 뒤에도 같은 `Idempotency-Key` 를 버리지 않는다 — 새 키로 다시 사면 이 `409` 를 받는다.
 - 알려진 한계: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 운영자가 처리할 때까지 같은 품목의 구매를 `OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 만료 작업도 같은 조회로 닫으므로, 결제사에 물어 볼 수 없는 동안 그 주문은 열린 채 남는다.
 
-주문은 `skeleton.payment.checkout-ttl`(기본 30분) 동안만 결제할 수 있다. 지나면 만료 작업이 결제사에 물어 `EXPIRED` 로 닫거나(결제가 있었으면 `PAID`), 늦게 온 결제를 `PAID` 로 맞춘다.
+주문은 `skeleton.payment.checkout-ttl`(기본 30분) 동안만 결제할 수 있다. 지나면 만료 작업이 결제사에 물어 `EXPIRED` 로 닫거나(결제가 있었으면 `PAID`), 늦게 온 결제를 `PAID` 로 맞춘다. 결제창을 버려 결제가 시작되지 않은 거래(Paddle `draft` · `ready`)는 결제사에서 취소한 뒤 `EXPIRED` 로 닫는다(취소된 거래는 결제사의 복구 메일로도 결제되지 않는다 — 다시 사려면 새 주문).
 
 선택 본문 칸 `discounts: [{ "type": "coupon", "ref": "<쿠폰 id>" }]` — 첫 판은 **최대 1개**(더 보내면 `400 DISCOUNT_NOT_APPLICABLE`). 서버가 카탈로그 가격에 할인을 적용해 **최종가를 정하고**(브라우저가 보낸 금액·할인액은 어디에도 없다), 쿠폰을 그 주문 이름으로 **예약**한다(같은 쿠폰을 두 주문이 쥘 수 없다 — 진 쪽은 `409 DISCOUNT_UNAVAILABLE`). 최종가가 0 이면 결제사를 부르지 않고 `201 { order(status PAID, settlement FREE), checkout: null }`. 호출자가 `payment.exempt` 를 가졌으면 쿠폰은 보지도 않고 `settlement EXEMPT` 로 끝난다. 같은 `Idempotency-Key` 의 재전송은 처음 줄을 돌려준다(예약은 한 번). 결제를 시작하지 않은 주문은 만료 · 그만둠 · 거절 때 쿠폰을 풀고, 늦게 `PAID` 가 된 주문은 쿠폰을 다시 잡으며 그사이 다른 주문이 쥐었으면 둘 다 그대로 두고 운영자 응답의 `reviewReason` 에 `DISCOUNT_CONFLICT` 가 찍힌다(지급은 평소처럼 나간다). 전액 환불은 쿠폰을 돌려주고 부분 환불은 돌려주지 않는다.
 
