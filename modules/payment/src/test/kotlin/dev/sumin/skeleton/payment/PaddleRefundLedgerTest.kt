@@ -292,4 +292,34 @@ class PaddleRefundLedgerTest {
         assertTrue(replay.replayed)
         assertEquals(1, push.refundCalls.size)
     }
+
+    @Test
+    fun `an approved refund adjustment writes one refund fee line - the fee, tax and earnings it hands back are negative`() {
+        val order = paidOrder()
+        feed(adjustment(order, "adj_f1", PushedRefundStatus.PENDING_APPROVAL).copy(fee = 25, earnings = 434, tax = 40))
+        assertEquals(emptyList(), kit.store.feeLines(), "a refund still under review has no fee line")
+
+        val approved = adjustment(order, "adj_f1", PushedRefundStatus.APPROVED).copy(fee = 25, earnings = 434, tax = 40)
+        feed(approved)
+        feed(approved.copy(eventId = "evt_again"))
+
+        val refund = lines(order).single()
+        val line = kit.store.feeLines().single()
+        assertEquals(PaymentFeeLine("paddle", "adj_f1", order.id, refund.id, PaymentFeeLineKind.REFUND, "USD", 499, -25, -40, -434, null, line.recordedAt), line)
+    }
+
+    @Test
+    fun `a rejected refund adjustment or one without a fee writes no fee line`() {
+        val order = paidOrder()
+        feed(adjustment(order, "adj_x1", PushedRefundStatus.APPROVED))
+        assertEquals(PaymentRefundStatus.SUCCEEDED, lines(order).single().status)
+
+        val other = paidOrder(key = "o2")
+        push.refundScript = RefundScript.PENDING_APPROVAL
+        refundNow(other, key = "r2")
+        feed(adjustment(other, checkNotNull(lines(other).single().providerRefundId), PushedRefundStatus.REJECTED).copy(fee = 25, earnings = 434, tax = 40))
+        assertEquals(PaymentRefundStatus.FAILED, lines(other).single().status)
+
+        assertEquals(emptyList(), kit.store.feeLines())
+    }
 }

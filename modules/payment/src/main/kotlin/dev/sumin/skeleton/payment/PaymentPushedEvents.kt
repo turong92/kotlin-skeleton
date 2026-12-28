@@ -29,11 +29,32 @@ class PaymentPushedEvents(
 
     fun apply(tx: PaymentLedgerTx, gateway: PaymentPushGateway, event: PushedPaymentEvent): String? =
         when (event) {
-            is PushedPayment -> payment(tx, gateway, event)
+            is PushedPayment -> payment(tx, gateway, event).also { paymentFee(tx, gateway, event) }
             is PushedSubscription -> subscriptionState(tx, gateway, event)
             is PushedPaymentFailure -> paymentFailure(tx, gateway, event)
-            is PushedRefund -> refund(tx, gateway, event)
+            is PushedRefund -> refund(tx, gateway, event).also { refundFee(tx, gateway, event) }
         }
+
+    /**
+     * 사건이 수수료를 실었으면 같은 트랜잭션에 수수료 줄([PaymentFeeLine])을 덮어 쓴다 — 장부에 돈이 들어온 주문(결제 완료 계열)이 있을 때만. 주문 줄은 고치지 않는다.
+     * 같은 사건이 몇 번 와도 (결제사, 거래 id) 한 줄이다.
+     */
+    private fun paymentFee(tx: PaymentLedgerTx, gateway: PaymentPushGateway, event: PushedPayment) {
+        if (event.fee == null) return
+        val provider = gateway.providerId.trim().lowercase()
+        val order = tx.findOrderByProviderPayment(provider, event.providerPaymentId)?.takeIf { it.status.isPaidFamily } ?: return
+        pushedPaymentFeeLine(provider, order, event, writer.now())?.let(tx::upsertFeeLine)
+    }
+
+    /** 이뤄진 환불 · 차지백(결제사 `APPROVED`, 장부 줄 `SUCCEEDED`)의 수수료 줄 — 접수 · 거절 · 되돌림 사건은 적지 않는다. 줄은 결제사 환불 번호로 찾는다(경고에 접힌 차지백은 옮겨진 번호로). */
+    private fun refundFee(tx: PaymentLedgerTx, gateway: PaymentPushGateway, event: PushedRefund) {
+        if (event.fee == null || event.status != PushedRefundStatus.APPROVED || event.kind == PushedRefundKind.CHARGEBACK_REVERSAL) return
+        val provider = gateway.providerId.trim().lowercase()
+        val order = tx.findOrderByProviderPayment(provider, event.providerPaymentId) ?: return
+        val number = LedgerValues.code(event.providerRefundId) ?: return
+        val refund = tx.listRefunds(order.id).firstOrNull { it.providerRefundId == number && it.status == PaymentRefundStatus.SUCCEEDED } ?: return
+        pushedRefundFeeLine(provider, refund, event, writer.now())?.let(tx::upsertFeeLine)
+    }
 
     /**
      * 구독을 켜는 길이 계정의 자리(`active_key`) 충돌로 막혔을 때 - 되돌려진 트랜잭션 뒤에 다시 부른다. 결제는 「확인 필요」로 기록하고 결제사 구독은 해지한다.
@@ -44,6 +65,7 @@ class PaymentPushedEvents(
         if (event is PushedPayment) {
             val found = store.findSubscriptionByFirstTransaction(provider, event.providerPaymentId)?.id?.let(tx::lockSubscription)
             if (found != null && lifecycle != null) unapplied(tx, lifecycle, found, event, null, cancel = false)
+            paymentFee(tx, gateway, event)
             cancelAtProvider(provider, event.providerSubscriptionId)
         }
         return SEAT_TAKEN

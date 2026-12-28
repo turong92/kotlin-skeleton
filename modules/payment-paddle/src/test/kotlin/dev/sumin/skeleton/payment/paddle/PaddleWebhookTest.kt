@@ -5,6 +5,7 @@ import dev.sumin.skeleton.payment.PaymentWebhookRejectedException
 import dev.sumin.skeleton.payment.PushedEvents
 import dev.sumin.skeleton.payment.PushedPayment
 import dev.sumin.skeleton.payment.PushedPaymentFailure
+import dev.sumin.skeleton.payment.PushedRefund
 import dev.sumin.skeleton.payment.PushedSubscription
 import dev.sumin.skeleton.payment.PushedSubscriptionStatus
 import dev.sumin.skeleton.payment.WebhookDelivery
@@ -81,6 +82,29 @@ class PaddleWebhookTest {
         assertThat(event.customerId).isEqualTo("ctm_1")
         assertThat(event.addressId).isEqualTo("add_1")
         assertThat(event.items).containsExactly(dev.sumin.skeleton.payment.PushedItem("pri_cheer", 1))
+    }
+
+    @Test
+    fun `a completed payment carries Paddle's fee and earnings, and a fee not processed yet stays unknown`() {
+        val processed = gateway.interpret(transactionCompleted().replace(""""total":"990"}""", """"total":"990","fee":"55","earnings":"845"}""")) as PushedPayment
+        assertThat(processed.fee).isEqualTo(55)
+        assertThat(processed.earnings).isEqualTo(845)
+
+        val notYet = gateway.interpret(transactionCompleted().replace(""""total":"990"}""", """"total":"990","fee":null,"earnings":null}""")) as PushedPayment
+        assertThat(notYet.fee).isNull()
+        assertThat(notYet.earnings).isNull()
+    }
+
+    @Test
+    fun `an adjustment carries the fee, earnings and tax of its totals as Paddle sent them`() {
+        val event = gateway.interpret(adjustmentEvent().replace(""""total":"499"}""", """"subtotal":"459","tax":"40","total":"499","fee":"25","earnings":"434"}""")) as PushedRefund
+        assertThat(event.fee).isEqualTo(25)
+        assertThat(event.earnings).isEqualTo(434)
+        assertThat(event.tax).isEqualTo(40)
+
+        val bare = gateway.interpret(adjustmentEvent()) as PushedRefund
+        assertThat(bare.fee).isNull()
+        assertThat(bare.earnings).isNull()
     }
 
     @Test

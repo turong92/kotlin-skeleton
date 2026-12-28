@@ -15,6 +15,9 @@ interface PaymentPushGateway : PaymentWebhookGateway {
 
     /** [priceIdOf] 의 거꾸로 - 결제사 가격 id 가 가리키는 플랜 코드. 모르면 null(콘솔에서 만든 가격 등). */
     fun itemRefOf(priceId: String): String? = null
+
+    /** 결제 · 환불 사건에 수수료를 실어 주는가 — 참이면 늘 [PaymentFeeSources] 에 든다(대사와 상관없이). */
+    val reportsFees: Boolean get() = false
 }
 
 /** 거래의 품목 한 줄 - 결제사의 가격 id 와 수량. */
@@ -66,6 +69,10 @@ data class PushedPayment(
     val buyerCountry: String? = null,
     /** 이 거래의 모드 - null 이면 결제사(게이트웨이)의 모드를 따른다. 스토어는 거래마다 다르다(샌드박스 · 테스트 구매는 `TEST`). */
     val mode: PaymentMode? = null,
+    /** 결제사가 가져간 수수료([total] 의 통화) - 결제사가 아직 처리하지 않았거나 알려 주지 않으면 null(수수료 줄을 쓰지 않는다). */
+    val fee: Long? = null,
+    /** 결제사가 말한 우리 몫(수수료 · 대신 낸 세금을 뺀 것) - 모르면 null. */
+    val earnings: Long? = null,
 ) : PushedPaymentEvent
 
 /** 결제 시도가 실패했다(카드 거절 등). 거래는 열려 있어 같은 거래로 다시 결제할 수 있다 - 장부는 상태를 바꾸지 않고 이력 한 줄만 남긴다. [errorCode] 는 결제사가 준 사유 코드(설명 문장은 싣지 않는다). */
@@ -110,6 +117,10 @@ data class PushedRefund(
     val providerSubscriptionId: String? = null,
     /** 이 거래의 모드 - null 이면 결제사(게이트웨이)의 모드를 따른다. 스토어는 거래마다 다르다(샌드박스 · 테스트 구매는 `TEST`). */
     val mode: PaymentMode? = null,
+    /** 이 환불로 결제사가 조정한 수수료 · 우리 몫 · 세금 - 결제사가 말한 크기 그대로(양수). 장부의 수수료 줄은 되돌림이라 부호를 바꿔 적는다. 모르면 null. */
+    val fee: Long? = null,
+    val earnings: Long? = null,
+    val tax: Long? = null,
 ) : PushedPaymentEvent
 
 enum class PushedSubscriptionStatus { ACTIVE, PAST_DUE, CANCELING, ENDED }

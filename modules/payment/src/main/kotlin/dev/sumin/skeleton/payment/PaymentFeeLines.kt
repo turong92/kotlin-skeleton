@@ -32,15 +32,40 @@ data class PaymentFeeLine(
 
 /**
  * 수수료를 장부에 적는 길을 가진 결제사 id — 「줄이 있으면 안다」로 짐작하지 않고 명시한다. 여기 없는 결제사의 주문은 「수수료를 알려 주지 않는 결제사」다.
- * 정산 대사로 적는 결제사([PaymentSettlementSource.reportsFees])는 대사가 켜져 있을 때만 든다.
+ * 정산 대사로 적는 결제사([PaymentSettlementSource.reportsFees])는 대사가 켜져 있을 때만, 웹훅 사건이 수수료를 싣는 결제사([PaymentPushGateway.reportsFees], Paddle)는 늘 든다.
  */
 class PaymentFeeSources(val providerIds: Set<String>) {
     companion object {
-        fun of(settlementSources: List<PaymentSettlementSource>, properties: PaymentProperties): PaymentFeeSources =
+        fun of(settlementSources: List<PaymentSettlementSource>, properties: PaymentProperties, pushGateways: List<PaymentPushGateway> = emptyList()): PaymentFeeSources =
             PaymentFeeSources(
-                if (properties.settlementReconcile.enabled) settlementSources.filter { it.reportsFees }.map { it.providerId }.toSet() else emptySet(),
+                (if (properties.settlementReconcile.enabled) settlementSources.filter { it.reportsFees }.map { it.providerId }.toSet() else emptySet()) +
+                    pushGateways.filter { it.reportsFees }.map { it.providerId.trim().lowercase() },
             )
     }
+}
+
+/** 웹훅이 수수료를 실어 준 결제 하나의 수수료 줄 — 줄 키 = 결제사 거래 id. 수수료 · 우리 몫 중 하나라도 모르면 null(추정하지 않는다). */
+internal fun pushedPaymentFeeLine(provider: String, order: PaymentOrder, event: PushedPayment, at: Instant): PaymentFeeLine? {
+    val fee = event.fee ?: return null
+    val earnings = event.earnings ?: return null
+    return PaymentFeeLine(
+        provider, event.providerPaymentId, order.id, refundId = null, PaymentFeeLineKind.PAYMENT, event.total.normalizedCurrency,
+        amount = event.total.amount, fee = fee, withheldTax = event.tax ?: 0, payout = earnings, payoutDate = null, recordedAt = at,
+    )
+}
+
+/**
+ * 웹훅이 수수료를 실어 준 환불(환불 · 차지백) 하나의 수수료 줄 — 줄 키 = 결제사 환불 번호. 결제사는 조정의 크기를 양수로 말하므로
+ * 되돌린 수수료 · 세금 · 지급액을 음수로 적는다(금액은 토스 취소 줄처럼 양수). 수수료 · 우리 몫 중 하나라도 모르면 null.
+ */
+internal fun pushedRefundFeeLine(provider: String, refund: PaymentRefund, event: PushedRefund, at: Instant): PaymentFeeLine? {
+    val fee = event.fee ?: return null
+    val earnings = event.earnings ?: return null
+    val key = refund.providerRefundId ?: return null
+    return PaymentFeeLine(
+        provider, key, refund.orderId, refund.id, PaymentFeeLineKind.REFUND, event.amount.normalizedCurrency,
+        amount = event.amount.amount, fee = -fee, withheldTax = -(event.tax ?: 0), payout = -earnings, payoutDate = null, recordedAt = at,
+    )
 }
 
 /**

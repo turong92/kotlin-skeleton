@@ -78,6 +78,9 @@ class PaddlePaymentProvider(
     override val supportedCountries: Set<String> = properties.supportedCountries
     override val mode: PaymentMode = if (properties.sandbox) PaymentMode.TEST else PaymentMode.LIVE
     override val signed: Boolean = true
+
+    // transaction.completed 의 details.totals.fee · earnings 와 조정의 totals 가 수수료를 싣는다
+    override val reportsFees: Boolean = true
     override val answersByOrderId: Boolean = false
 
     private val lookupMapper = PaddleErrorMapper(providerId, definitiveAllowed = false)
@@ -156,6 +159,9 @@ class PaddlePaymentProvider(
                 data["totals"]?.text("total")?.toLongOrNull() ?: error("Paddle adjustment without a total"),
                 data.text("currency_code") ?: data["totals"]?.text("currency_code") ?: error("Paddle adjustment without a currency"),
             ),
+            fee = data["totals"]?.text("fee")?.toLongOrNull(),
+            earnings = data["totals"]?.text("earnings")?.toLongOrNull(),
+            tax = data["totals"]?.text("tax")?.toLongOrNull(),
         )
     }
 
@@ -213,6 +219,9 @@ class PaddlePaymentProvider(
             credit = totals.text("credit")?.toLongOrNull()?.takeIf { it > 0 },
             // 구독 변경 거래는 갱신이 아니다 - 주문만 남기고 구독 금액 · 기간을 건드리지 않는다
             subscriptionChange = data.text("origin") == "subscription_update",
+            // completed 이고 Paddle 이 수수료를 처리한 뒤에만 값이 있다(그 전엔 null - 추정하지 않는다)
+            fee = totals.text("fee")?.toLongOrNull(),
+            earnings = totals.text("earnings")?.toLongOrNull(),
         )
     }
 

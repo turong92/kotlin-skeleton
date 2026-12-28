@@ -499,4 +499,34 @@ class PaddleLedgerTest {
         assertEquals("basic", sub(line.id).planCode)
         assertEquals(PaymentAmount(1_990, "USD"), sub(line.id).amount, "another currency is not taken")
     }
+
+    @Test
+    fun `a payment with Paddle's fee becomes one fee line - tax withheld, earnings paid out - and the same payment again stays one line`() {
+        val txn = checkNotNull(pending().firstTransactionId)
+        val paid = payment(txn).copy(fee = 55, earnings = 845)
+        feed(paid)
+        feed(paid.copy(eventId = "evt_again"))
+
+        val line = kit.store.feeLines().single()
+        val order = kit.store.allOrders().single()
+        assertEquals(PaymentFeeLine("paddle", txn, order.id, null, PaymentFeeLineKind.PAYMENT, "USD", 990, 55, 90, 845, null, line.recordedAt), line)
+    }
+
+    @Test
+    fun `a payment whose fee Paddle has not processed yet writes no fee line - the fee is not guessed`() {
+        feed(payment(checkNotNull(pending().firstTransactionId)).copy(fee = 55))
+
+        assertEquals(emptyList(), kit.store.feeLines())
+    }
+
+    @Test
+    fun `a push gateway that reports fees is always a fee source, even with settlement reconciliation off`() {
+        val reporting = object : FakePushGateway("paddle_eu") {
+            override val reportsFees = true
+        }
+
+        val sources = PaymentFeeSources.of(emptyList(), PaymentProperties(), listOf(FakePushGateway(), reporting))
+
+        assertEquals(setOf("paddle_eu"), sources.providerIds)
+    }
 }

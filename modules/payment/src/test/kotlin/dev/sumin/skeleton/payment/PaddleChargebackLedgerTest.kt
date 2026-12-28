@@ -369,4 +369,16 @@ class PaddleChargebackLedgerTest {
         assertEquals(PaymentRefundReason.CHARGEBACK.name, line.reasonCode)
         assertEquals(PaymentOrderStatus.REFUNDED, kit.order(order.id).status)
     }
+
+    @Test
+    fun `a chargeback with Paddle's fee writes one refund fee line with negative signs, and a resent chargeback stays one line`() {
+        val order = paidOrder()
+        val taken = chargeback(order, "adj_cbf").copy(fee = 25, earnings = 434, tax = 40)
+        feed(taken)
+        feed(taken.copy(eventId = "evt_again"))
+
+        val refund = lines(order).single()
+        val fee = kit.store.feeLines().single()
+        assertEquals(PaymentFeeLine("paddle", "adj_cbf", order.id, refund.id, PaymentFeeLineKind.REFUND, "USD", 499, -25, -40, -434, null, fee.recordedAt), fee)
+    }
 }
