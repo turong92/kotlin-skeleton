@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 판단은 잠근 줄로 한다 — 마감 경계에서 승인이 먼저 이기면 `409 ORDER_CONFIRMING`. 열린 주문이 동시 요청으로 두 번 연달아 닫히면 500 대신 `data` 없는 `409 OPEN_ORDER_EXISTS`(다시 시도하면 된다).
 - 유니크는 상태로 정해진다: `open_item_key` 는 결제창 주문에 한 번 쓰고 닫혀도 지우지 않으며, 유니크는 열린 상태(`PENDING` · `CONFIRMING`)의 줄에만 걸린다(PostgreSQL 부분 인덱스, MySQL 가상 생성 열 `open_item_slot`). 이 열을 모르는 옛 판이 닫은 줄도 새 주문을 막지 않는다.
 - `V20261228050200__payment_orders_open_item_key` 두 방언 파일을 push 전에 다시 썼다(유니크를 상태 파생으로 — 위 줄). 아직 어디에도 나가지 않은 파일이라 `perl scripts/migrations-lock.pl --rewrite` 로 두 줄을 다시 잠갔다(`docs/schema-management.md` 의 예외 줄). 이 파일을 이미 migrate 한 개인 DB 는 Flyway 체크섬이 어긋나므로 새로 만든다.
-- 알려진 한계: 푸시형 결제사의 **만료 작업**(`payment-order-expire`)은 아직 조회 없이 닫는다 — 가드의 조회는 주문 만들기에서만 한다.
+- 푸시형 결제사의 **만료 작업**(`payment-order-expire`)도 마감 뒤 거래 번호로 조회해서 닫는다(가드와 같은 함수): 결제 없음 → `EXPIRED`, 마감 직전 결제 · 웹훅 지연 → `PAID`, 조회 실패 · 진행 중 · 모드가 다르면 닫지 않고 재시도. 거래를 만들지 못한 줄만 조회 없이 닫는다. 전에는 조회 없이 `EXPIRED` 로 닫고 늦은 웹훅이 다시 열었다.
 
 ### payment — 같은 환불이 두 번 나가지 않게 (2026-12-28)
 

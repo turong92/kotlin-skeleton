@@ -37,7 +37,7 @@
 |---|---|
 | `PaymentConfirmGateway` | 승인. `acceptsPaymentKey`(결제 키 **모양** 확인 — 선점 전에 불리고 **락 안이라 I/O 금지**) · `confirmDeclineCategory`(확정 거절 코드 → `DECLINED` 의 `data.category`) |
 | `PaymentRefundGateway` | 전액 · 부분 환불. `refundDeclineCategory`(확정 거절 코드 → `REFUND_DECLINED` 의 `data.category`). **환불은 이 능력과 `PaymentLookupGateway`(환불 전 확인) 둘 다 있어야 한다** — 하나라도 없으면 운영자 환불 · 승인은 결제사를 부르기 전에 `409 REFUND_UNSUPPORTED`, 운영자 응답의 `refundBlock` 이 미리 말한다 |
-| `PaymentLookupGateway` | 결제사가 아는 지금 상태(이뤄진 취소 `refunds`, 결제사가 **검토 중으로 쥔** 환불 `pendingRefunds` 포함). 결제가 없으면 null. `answersByOrderId`(기본 true)가 false 인 결제사(거래 번호로만 조회되는 Paddle)는 주문 번호만 든 조회가 결제사를 부르지 않고 null 이고, 만료 작업은 그 결제사의 `PENDING` 을 조회 없이 마감 뒤 닫는다 |
+| `PaymentLookupGateway` | 결제사가 아는 지금 상태(이뤄진 취소 `refunds`, 결제사가 **검토 중으로 쥔** 환불 `pendingRefunds` 포함). 결제가 없으면 null. `answersByOrderId`(기본 true)가 false 인 결제사(거래 번호로만 조회되는 Paddle)는 주문 번호만 든 조회가 결제사를 부르지 않고 null 이다. 만료 작업은 그런 서버 승인형 결제사(카카오페이)의 `PENDING` 은 조회 없이 마감 뒤 닫고, 푸시형(Paddle)의 `PENDING` 은 거래 번호로 조회해서 닫는다 |
 | `PaymentCheckoutGateway` | 결제창을 여는 데 프론트가 필요한 공개 값. **계약: 결제창 결제사는 서버 승인 없이 돈을 움직이지 않는다** — 모드가 다르거나 결제사 빈이 없는 `PENDING` 을 조회 없이 닫는 규칙이 이것에 기댄다. 서버 승인 없이 결제가 끝나는 결제사를 붙이려면 그 규칙을 먼저 고친다 |
 | `PaymentWebhookGateway` | 웹훅의 진위를 확인하고 「어느 자원의 어떤 일」만 꺼낸다. `signed=false` 면 주소의 비밀 조각이 필수 |
 | `PaymentHostedPlanChangeGateway` | 결제사가 갱신하는 구독의 플랜 올리기 - `previewPlanChange`(적용하지 않는 견적) · `applyPlanChange`(결제까지 끝낸 뒤 돌아온다). 판정은 `PlanChangeRules` 가, 청구 방식과 금액은 결제사가 정한다. 거절된 결제는 `PaymentDeclinedException`, 결제사가 바꿀 수 없는 때는 `PaymentPlanChangeNotAllowedException`, 그 밖(시간 초과 · 5xx)은 던진다(모름 - 웹훅이 맞춘다). 이 능력이 없는 결제사의 구독은 `409 PLAN_CHANGE_NOT_ALLOWED` |
@@ -158,7 +158,7 @@
 - 대상이 아닌 것: 0원(`FREE`) · 결제 면제(`EXEMPT`) 주문, 구독 결제, 앱 스토어 구매. 거래를 먼저 만드는 결제사(Paddle)의 결제창 주문은 대상이다.
 - 판정 키는 `sha256(계정\n품목종류\n품목\n수량)` 을 `payment_orders.open_item_key` 에 둔다. 결제창 주문에 한 번 쓰고 **닫혀도 지우지 않는다** — 유니크는 열린 상태(`PENDING` · `CONFIRMING`)의 줄에만 걸려 상태로 정해진다(스키마: [payment-jdbc](payment-jdbc.md)). 인스턴스가 여럿이어도 동시에 둘이 열리지 않고, 이 열을 모르는 옛 판(롤링 · 롤백)이 닫은 줄도 새 주문을 막지 않는다.
 
-**알려진 한계**: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 조회 없는 길로 닫지 않으므로, 운영자가 그 줄을 처리할 때까지 같은 품목의 새 구매를 `409 OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 **만료 작업**(`payment-order-expire`)은 아직 조회 없이 닫는다 — 위 조회는 주문 만들기의 가드에서만 한다.
+**알려진 한계**: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 조회 없는 길로 닫지 않으므로, 운영자가 그 줄을 처리할 때까지 같은 품목의 새 구매를 `409 OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 **만료 작업**(`payment-order-expire`)도 위 가드와 같은 함수로 거래 번호를 조회해서 닫는다(결제 없음 → `EXPIRED`, 결제됨 → `PAID`, 물어 볼 수 없거나 진행 중이면 닫지 않고 재시도 — 작업이 죽어도 표시는 없다).
 
 ## 검토 이유와 누가 푸는가
 

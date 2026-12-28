@@ -37,6 +37,10 @@ private fun lookupGatewayOrNull(router: PaymentProviderRouter, order: PaymentOrd
  * 결제가 없거나 끝난 실패면 `EXPIRED`, 돈이 들어왔으면 `PAID`, 아직 진행 중이면 던져서 백오프 뒤 다시. 줄이 그 사이 다른 길로 끝났으면 아무것도 하지 않는다
  * (조회는 락 밖이고 판단은 락 안에서 줄을 다시 읽고 한다).
  *
+ * **푸시형 결제사**([PaymentPushGateway], 서버 승인 없이 웹훅이 사실)는 아래 「선점한 적 없다」 전제가 서지 않는다 — 결제창 안에서 이미 결제됐을 수 있다. 그래서 **거래 번호로** 묻고
+ * 같은 품목 새 주문과 같은 함수로 맞춘다([PaymentConvergence.settlePushOrder]): 결제 없음 → `EXPIRED`, 결제됨 → `PAID`, 조회 실패 · 진행 중 · 모드가 다르면 닫지 않고 재시도.
+ * 거래를 만들지 못한 줄(결제창을 연 적이 없다)만 조회 없이 닫는다.
+ *
  * **모드를 먼저 본다**: 줄의 모드와 지금 결제사의 모드가 다르면 조회하지 않는다 — 다른 모드의 키로 물으면 "결제 없음"이나 인증 오류가 와서 헛돌기 때문이다.
  * `PENDING` 은 승인을 선점한 적이 없어 돈이 움직였을 수 없으므로(**전제**: 결제창 결제사는 서버 승인 없이 돈을 움직이지 않는다 — [PaymentCheckoutGateway]) **표시 · 경보 없이**
  * 마감이 지났으면 `EXPIRED` 로 닫고, 마감 전이면 큐가 나중에 다시 부른다(모드가 다른 `CONFIRMING` 은 돈이 움직였을 수 있어 [OrderReconcileTaskHandler] 가 `MODE_MISMATCH` 를 표시한다).
@@ -60,6 +64,11 @@ class OrderExpireTaskHandler(
         val id = run.subjectId
         val order = store.findOrder(id) ?: return
         if (order.status != PaymentOrderStatus.PENDING) return
+        if (router.isPushProvider(order.provider)) {
+            // 푸시형(Paddle) - 서버 승인 없이 결제창 안에서 이미 결제됐을 수 있다. 거래 번호로 물어서 맞추고, 물을 수 없으면 닫지 않는다(같은 품목 새 주문과 같은 길)
+            settlePush(order)
+            return
+        }
         val gateway = try {
             router.gateway(order.provider, PaymentLookupGateway::class)
         } catch (e: PaymentProviderNotFoundException) {
@@ -68,12 +77,12 @@ class OrderExpireTaskHandler(
             closeWithoutLookup(id, ConvergeContext(order.providerMode, ConvergeSource.EXPIRE), "No payment provider is available to look up order $id")
             return
         } catch (e: PaymentCapabilityUnsupportedException) {
-            // 조회 능력이 없는 결제사(서명된 웹훅이 사실인 Paddle)의 `PENDING` 은 조회 없이 마감 뒤 닫는다 - 늦게 결제되면 웹훅이 `EXPIRED` 를 `PAID` 로 다시 연다
+            // 조회 능력이 없는 서버 승인형 결제사의 `PENDING` 은 선점한 적이 없다 — 조회 없이 마감 뒤 닫는다
             closeWithoutLookup(id, ConvergeContext(order.providerMode, ConvergeSource.EXPIRE), "Order $id is still open for payment")
             return
         }
         if (!gateway.answersByOrderId) {
-            // 거래 번호로만 조회되는 결제사(Paddle) - 주문 번호로 물을 수 없으니 조회 능력이 없는 결제사와 같은 길이다
+            // 결제 키로만 조회되는 서버 승인형 결제사(카카오페이) - 선점한 적 없는 `PENDING` 은 돈이 움직였을 수 없으니 조회 없이 마감 뒤 닫는다
             closeWithoutLookup(id, ConvergeContext(order.providerMode, ConvergeSource.EXPIRE), "Order $id is still open for payment")
             return
         }
@@ -98,6 +107,22 @@ class OrderExpireTaskHandler(
         if (settled.status != PaymentOrderStatus.PENDING) return
         if (settled.reviewReason in PERMANENT_REVIEWS) throw PaymentTaskPermanentException("Order $id needs a person to review it")
         throw PaymentTaskRetryException("Order $id is not settled yet")
+    }
+
+    /**
+     * 푸시형 `PENDING` — 락 밖에서 거래 번호로 묻고([askPushProvider]) 락 안에서 [PaymentConvergence.settlePushOrder] 로 맞춘다. 결제 없음 → `EXPIRED`, 결제됨 → `PAID`,
+     * 거래를 만들지 못한 줄은 조회 없이 닫는다. 조회 실패 · 진행 중 · 모드가 다르면 닫지 않고 재시도(작업이 죽어도 표시는 없다 — [onDead]).
+     */
+    private fun settlePush(order: PaymentOrder) {
+        val id = order.id
+        val asked = askPushProvider(router, order, log)
+        val settled = store.inTransaction { tx ->
+            val locked = tx.lockOrder(id) ?: return@inTransaction null
+            if (locked.status != PaymentOrderStatus.PENDING) locked else convergence.settlePushOrder(tx, locked, asked)
+        } ?: return
+        if (settled.status != PaymentOrderStatus.PENDING) return
+        if (settled.reviewReason in PERMANENT_REVIEWS) throw PaymentTaskPermanentException("Order $id needs a person to review it")
+        throw PaymentTaskRetryException("Order $id is still open for payment")
     }
 
     /**

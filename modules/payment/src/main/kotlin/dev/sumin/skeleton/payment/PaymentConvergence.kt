@@ -91,6 +91,19 @@ class PaymentConvergence(
         return result(order, expireIfAsked(tx, order, ConvergeContext(order.providerMode, ConvergeSource.EXPIRE)))
     }
 
+    /**
+     * 잠근 푸시형 `PENDING`([askPushProvider] 의 답과 함께): 마감 전이면 그대로, 거래를 만들지 못한 줄(결제창을 연 적이 없다)은 조회 없이 닫고,
+     * 그 밖은 조회한 답으로만 맞춘다 — 결제 없음이면 `EXPIRED`, 결제됐으면 `PAID`. 답이 없거나(조회 실패 · 모드가 다름) 다른 거래의 답이면 그대로.
+     */
+    internal fun settlePushOrder(tx: PaymentLedgerTx, locked: PaymentOrder, asked: PushAnswer?): PaymentOrder = when {
+        writer.now().isBefore(locked.checkoutExpiresAt) -> locked
+        locked.providerPaymentId == null -> expireUnpaid(tx, locked, ConvergeContext(locked.providerMode, ConvergeSource.EXPIRE)).order
+        asked == null || asked.providerPaymentId != locked.providerPaymentId -> locked
+        else -> ConvergeContext(asked.mode, ConvergeSource.EXPIRE).let { context ->
+            if (asked.snapshot == null) convergeAbsent(tx, locked, context).order else converge(tx, locked, asked.snapshot, context).order
+        }
+    }
+
     /** 결제사가 **돈이 움직이지 않았다**고 확정해서 거절했다 — `CONFIRMING` 만 `FAILED` 로 닫는다(이미 끝난 줄은 그대로). */
     fun declined(tx: PaymentLedgerTx, order: PaymentOrder, providerCode: String?, context: ConvergeContext, clearReceivedMarks: Boolean = false): ConvergeResult {
         if (order.status != PaymentOrderStatus.CONFIRMING) return ConvergeResult(order, changed = false)

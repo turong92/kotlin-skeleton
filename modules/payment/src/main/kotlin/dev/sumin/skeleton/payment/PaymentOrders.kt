@@ -561,14 +561,14 @@ class PaymentOrders(
      */
     private fun openOrderAnswer(openItemKey: String, amount: PaymentAmount, provider: String, mode: PaymentMode, command: CreateOrderCommand): CreatedOrder? {
         val seen = store.findOpenOrderByItemKey(openItemKey) ?: return null
-        val push = isPushProvider(seen.provider)
+        val push = router.isPushProvider(seen.provider)
         // 결제사 호출은 트랜잭션 밖에서 - 마감이 지난 푸시형 `PENDING` 만 묻는다
-        val asked = if (push && seen.status == PaymentOrderStatus.PENDING && !writer.now().isBefore(seen.checkoutExpiresAt)) askPushProvider(seen) else null
+        val asked = if (push && seen.status == PaymentOrderStatus.PENDING && !writer.now().isBefore(seen.checkoutExpiresAt)) askPushProvider(router, seen, log) else null
         val after = store.inTransaction { tx ->
             val locked = tx.lockOrder(seen.id) ?: return@inTransaction null
             when {
                 locked.status != PaymentOrderStatus.PENDING -> locked
-                push -> settlePushOrder(tx, locked, asked)
+                push -> convergence.settlePushOrder(tx, locked, asked)
                 locked.providerMode != mode -> convergence.expireOtherMode(tx, locked, mode).order
                 else -> convergence.expireUnpaid(tx, locked, ConvergeContext(locked.providerMode, ConvergeSource.EXPIRE)).order
             }
@@ -579,40 +579,6 @@ class PaymentOrders(
             after.providerMode == mode && after.amount.sameAs(amount) && after.provider == provider
         if (reusable) return replay(after, command)
         throw PaymentOpenOrderExistsException(after.id) // 결제됐거나 · 결제사가 받았다고 답한 적 있거나 · 물어 볼 수 없었거나 · 금액 · 결제사 · 모드가 다르다
-    }
-
-    private fun isPushProvider(providerId: String): Boolean = router.gateways(PaymentPushGateway::class).any { it.providerId == providerId }
-
-    /** 푸시형 결제사의 답 - [providerPaymentId] 거래에 대해 [mode] 결제사가 [snapshot](null = 그런 결제 없음)으로 답했다. */
-    private class PushAnswer(val providerPaymentId: String, val mode: PaymentMode, val snapshot: PaymentSnapshot?)
-
-    /** 거래 번호로 묻는다. 거래가 없거나 · 조회 능력이 없거나 · 모드가 다르거나 · 실패하면 null(모름 - 닫지 않는다). */
-    private fun askPushProvider(order: PaymentOrder): PushAnswer? {
-        val txn = order.providerPaymentId ?: return null
-        val gateway = try {
-            router.gateway(order.provider, PaymentLookupGateway::class)
-        } catch (e: PaymentProviderNotFoundException) {
-            return null
-        } catch (e: PaymentCapabilityUnsupportedException) {
-            return null
-        }
-        if (gateway.mode != order.providerMode) return null
-        return try {
-            PushAnswer(txn, gateway.mode, gateway.lookup(PaymentLookupQuery(providerPaymentId = txn, orderId = order.id, recurring = false)))
-        } catch (e: Exception) {
-            log.warn("payment lookup failed for an open order of the same item order={} exception={}", order.id, e.javaClass.simpleName)
-            null
-        }
-    }
-
-    /** 잠근 푸시형 `PENDING`: 마감 전이면 그대로, 거래를 만들지 못한 줄(결제창을 연 적이 없다)은 닫고, 그 밖은 조회한 답으로만 맞춘다. */
-    private fun settlePushOrder(tx: PaymentLedgerTx, locked: PaymentOrder, asked: PushAnswer?): PaymentOrder = when {
-        writer.now().isBefore(locked.checkoutExpiresAt) -> locked
-        locked.providerPaymentId == null -> convergence.expireUnpaid(tx, locked, ConvergeContext(locked.providerMode, ConvergeSource.EXPIRE)).order
-        asked == null || asked.providerPaymentId != locked.providerPaymentId -> locked
-        else -> ConvergeContext(asked.mode, ConvergeSource.EXPIRE).let { context ->
-            if (asked.snapshot == null) convergence.convergeAbsent(tx, locked, context).order else convergence.converge(tx, locked, asked.snapshot, context).order
-        }
     }
 
     private fun replay(existing: PaymentOrder, command: CreateOrderCommand): CreatedOrder {

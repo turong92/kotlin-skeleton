@@ -131,7 +131,7 @@
 - `409 OPEN_ORDER_EXISTS` → `data.orderId` 주문으로 이어 간다(`GET /orders/{id}` 로 보고 결제창을 다시 열거나, `POST /orders/{id}/abandon` 으로 그만둔 뒤 다시 산다). **`data.orderId` 가 없을 수 있다**(열린 주문이 동시에 두 번 닫힌 드문 경우) — 그때는 잠시 뒤 같은 요청을 다시 보낸다.
 - `409 ORDER_CONFIRMING` → 「결제 확인 중이에요」로 안내하고 `GET /orders/{data.orderId}` 를 본다. 다시 결제하게 하지 않는다.
 - 승인이 `202`(`CONFIRMING`)로 끝난 뒤에도 같은 `Idempotency-Key` 를 버리지 않는다 — 새 키로 다시 사면 이 `409` 를 받는다.
-- 알려진 한계: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 운영자가 처리할 때까지 같은 품목의 구매를 `OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 만료 작업은 아직 조회 없이 닫는다(위 조회는 주문 만들기에서만 한다).
+- 알려진 한계: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 운영자가 처리할 때까지 같은 품목의 구매를 `OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 만료 작업도 같은 조회로 닫으므로, 결제사에 물어 볼 수 없는 동안 그 주문은 열린 채 남는다.
 
 주문은 `skeleton.payment.checkout-ttl`(기본 30분) 동안만 결제할 수 있다. 지나면 만료 작업이 결제사에 물어 `EXPIRED` 로 닫거나(결제가 있었으면 `PAID`), 늦게 온 결제를 `PAID` 로 맞춘다.
 
