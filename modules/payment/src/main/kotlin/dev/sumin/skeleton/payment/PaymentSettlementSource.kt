@@ -19,6 +19,14 @@ data class SettlementTransaction(
     val currency: String,
     val kind: SettlementTransactionKind,
     val occurredAt: Instant,
+    /** 결제사가 말한 이 줄의 수수료(부호 그대로 — 되돌린 수수료는 음수). 모르면 null — 대사가 수수료 줄을 적지 않는다(추정하지 않는다). */
+    val fee: Long? = null,
+    /** 결제사가 말한 지급액(토스 `payOutAmount`). 모르면 null. */
+    val payout: Long? = null,
+    /** 결제사가 말한 지급 날짜(토스 `paidOutDate`). */
+    val payoutDate: LocalDate? = null,
+    /** 취소 줄의 결제사 거래 키(토스 `transactionKey` = 장부 환불의 `providerRefundId`). 취소 줄의 수수료를 그 환불에 잇는다. */
+    val transactionKey: String? = null,
 )
 
 /**
@@ -33,6 +41,9 @@ interface PaymentSettlementSource {
 
     /** 결제사가 날짜를 끊는 시간대(토스: Asia/Seoul). 맞추는 「하루」도 이 시간대다. */
     val zone: ZoneId
+
+    /** 정산 줄에 수수료 · 지급액을 실어 주는가 — 참이면 대사를 켰을 때 [PaymentFeeSources] 에 든다. */
+    val reportsFees: Boolean get() = false
 
     /**
      * 결제사 정산 날짜 [from] ~ [to](둘 다 포함)의 거래 전부. 페이지를 넘겨 다 모은다 — 결제사 호출이 [maxCalls] 번을 넘어야 하면

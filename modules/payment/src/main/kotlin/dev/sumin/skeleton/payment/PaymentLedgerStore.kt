@@ -117,6 +117,9 @@ interface PaymentLedgerStore {
 
     fun findSettlementRun(provider: String, date: java.time.LocalDate): PaymentSettlementRun?
 
+    /** 수수료 줄 하나([PaymentFeeLine]) — 없으면 null. */
+    fun findFeeLine(provider: String, lineKey: String): PaymentFeeLine?
+
     // --- 구독 (스펙 `2026-10-09-subscription-design.md` §4). 모두 잠그지 않고 커밋된 줄을 읽는다 — 상태를 바꾸는 판단은 [PaymentLedgerTx.lockSubscription] 으로. ---
 
     fun findSubscription(id: String): PaymentSubscription?
@@ -283,6 +286,9 @@ interface PaymentLedgerTx {
 
     /** 그 날짜를 맞춰 본 결과(불일치 줄 수)를 남긴다. */
     fun recordSettlementRun(provider: String, date: java.time.LocalDate, mismatches: Int, at: Instant)
+
+    /** 수수료 줄을 넣는다 — 같은 `(provider, lineKey)` 가 있으면 덮는다(같은 정산 줄을 다시 받아도 한 줄). 주문 락과 무관하다. */
+    fun upsertFeeLine(line: PaymentFeeLine)
 }
 
 /** 유니크 제약이 막았다(예: 한 결제 키가 두 주문에 붙으려 했다). 저장소가 던진다 — 서비스는 "결제할 수 없는 주문"으로 읽는다. */

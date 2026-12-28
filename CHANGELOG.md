@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- payment: 정산 대사가 결제사가 말한 수수료 · 지급액을 `payment_fee_lines`(새 마이그레이션, 두 방언)에 줄마다 남긴다 — `payment-toss` 는 정산 줄의 `fees` · `payOutAmount` · `paidOutDate` · `transactionKey` 를 읽고(`fees` · `payOutAmount` 가 없으면 「읽지 못함」), 맞지 않거나 수수료가 빈 줄은 적지 않는다. **앱이 저장소를 직접 구현했으면 컴파일이 깨진다**: `PaymentLedgerStore.findFeeLine`, `PaymentLedgerTx.upsertFeeLine` 이 기본 구현 없이 더해졌다.
 - jdbc 모듈 저장소가 select * 대신 칸을 적는다 — PgBouncer 트랜잭션 풀링 뒤에서 칸을 더하는 마이그레이션이 남은 준비 문장 때문에 0A000(cached plan must not change result type) 간헐 500 을 냈다. NoSelectStarRulesTest 가 모든 모듈 main 을 막는다(허용 목록 없음).
 - payment: `PaymentService` 를 폐기 예정(`@Deprecated`)으로 — 락 · 중복 막기 없이 결제사를 바로 불러 같은 요청이 두 번 오면 두 번 결제 · 환불된다. 장부 없는 조립 호환으로 빈은 그대로 등록되고, 장부(`PaymentOrders`)가 있는 조립에서 부르면 첫 호출에 WARN 한 줄(동작은 그대로). 결제 · 환불은 장부의 `PaymentOrders` · `PaymentRefunds` 로. 다음 큰 판에서 지운다. 공개된 `PaymentProviderRouter.resolve` 나 결제사 빈을 직접 부르는 것도 같은 우회다.
 

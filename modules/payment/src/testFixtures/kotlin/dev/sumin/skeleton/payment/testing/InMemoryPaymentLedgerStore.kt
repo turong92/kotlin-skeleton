@@ -195,6 +195,15 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
     override fun findSettlementRun(provider: String, date: java.time.LocalDate): dev.sumin.skeleton.payment.PaymentSettlementRun? =
         synchronized(commitMutex) { settlementRuns[provider to date] }
 
+    /** 수수료 줄 — 정산 대사 자리처럼 트랜잭션을 흉내 내지 않는다(넣는 즉시 보인다). */
+    private val feeLines = LinkedHashMap<Pair<String, String>, dev.sumin.skeleton.payment.PaymentFeeLine>()
+
+    override fun findFeeLine(provider: String, lineKey: String): dev.sumin.skeleton.payment.PaymentFeeLine? =
+        synchronized(commitMutex) { feeLines[provider to lineKey] }
+
+    /** 시험용 — 적힌 수수료 줄 전부(넣은 차례). */
+    fun feeLines(): List<dev.sumin.skeleton.payment.PaymentFeeLine> = synchronized(commitMutex) { feeLines.values.toList() }
+
     override fun findSubscriptionDiscount(subscriptionId: String): SubscriptionDiscount? = synchronized(commitMutex) { committedSubscriptionDiscounts[subscriptionId] }
 
     override fun findSubscription(id: String): PaymentSubscription? = synchronized(commitMutex) { committedSubscriptions[id] }
@@ -498,6 +507,10 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
         override fun recordSettlementRun(provider: String, date: java.time.LocalDate, mismatches: Int, at: Instant): Unit = synchronized(commitMutex) {
             val run = checkNotNull(settlementRuns[provider to date]) { "no settlement run for $provider $date" }
             settlementRuns[provider to date] = run.copy(mismatches = mismatches, checkedAt = at)
+        }
+
+        override fun upsertFeeLine(line: dev.sumin.skeleton.payment.PaymentFeeLine): Unit = synchronized(commitMutex) {
+            feeLines[line.provider to line.lineKey] = line
         }
 
         /** `(provider, provider_subscription_id)` 유니크 — 결제사의 구독 하나는 우리 구독 하나에만 붙는다. */

@@ -68,24 +68,42 @@ class TossSettlementSource(
             currency = currency?.takeIf { it.isNotBlank() } ?: unreadable("currency"),
             kind = if (cancel == null) SettlementTransactionKind.PAYMENT else SettlementTransactionKind.CANCEL,
             occurredAt = OffsetDateTime.parse((if (cancel == null) approvedAt else cancel.canceledAt) ?: unreadable("time")).toInstant(),
+            // 수수료는 결제사가 말한 그대로(부호 포함) — 칸이 비면 추정하지 않고 읽기를 실패시킨다
+            fee = (fees ?: unreadable("fees")).sumOf { it.fee ?: unreadable("fees.fee") },
+            payout = payOutAmount ?: unreadable("payOutAmount"),
+            payoutDate = paidOutDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+            transactionKey = (transactionKey ?: cancel?.transactionKey)?.takeIf { it.isNotBlank() },
         )
     }
+
+    /** 정산 줄에 `fees[]` · `payOutAmount` 를 싣는다 — 대사가 켜져 있으면 수수료 줄을 적는다. */
+    override val reportsFees: Boolean get() = true
 
     /** 칸 이름만 싣는다 — 응답 값(개인정보가 섞일 수 있다)은 싣지 않는다. */
     private fun unreadable(field: String): Nothing = throw IllegalStateException("toss settlement row without $field")
 }
 
-/** 정산 줄 중 대사에 쓰는 칸만 읽는다(카드 · 구매자 칸은 읽지 않는다). */
+/** 정산 줄 중 대사 · 수수료에 쓰는 칸만 읽는다(카드 · 구매자 칸은 읽지 않는다). */
 internal data class TossSettlementRow(
     val paymentKey: String? = null,
+    val transactionKey: String? = null,
     val orderId: String? = null,
     val currency: String? = null,
     val amount: Long? = null,
     val approvedAt: String? = null,
+    val fees: List<TossSettlementFee>? = null,
+    val payOutAmount: Long? = null,
+    val paidOutDate: String? = null,
     val cancel: TossSettlementCancel? = null,
+)
+
+internal data class TossSettlementFee(
+    val type: String? = null,
+    val fee: Long? = null,
 )
 
 internal data class TossSettlementCancel(
     val cancelAmount: Long? = null,
     val canceledAt: String? = null,
+    val transactionKey: String? = null,
 )

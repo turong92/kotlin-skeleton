@@ -170,6 +170,113 @@ class SettlementReconcileTest {
         assertEquals(listOf("scripted:$day"), alert.failed)
     }
 
+    // ---- 수수료 줄: 맞은 줄만, 결제사가 말한 값 그대로 ----
+
+    @Test
+    fun `a matched payment line writes one fee line with the provider's fee, payout and payout date`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        source.lines += paidLine(order).copy(fee = 99, payout = order.amount.amount - 99, payoutDate = day.plusDays(3))
+        reconcile()
+        assertEquals(
+            PaymentFeeLine(
+                provider = source.providerId, lineKey = order.providerPaymentId!!, orderId = order.id, refundId = null, kind = PaymentFeeLineKind.PAYMENT,
+                currency = "KRW", amount = order.amount.amount, fee = 99, withheldTax = 0, payout = order.amount.amount - 99, payoutDate = day.plusDays(3),
+                recordedAt = kit.store.findSettlementRun(source.providerId, day)!!.checkedAt!!,
+            ),
+            kit.store.findFeeLine(source.providerId, order.providerPaymentId!!),
+        )
+    }
+
+    @Test
+    fun `payment lines of one key are one fee line with the fees and payouts added up`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        source.lines += paidLine(order, amount = order.amount.amount - 1000).copy(fee = 50, payout = order.amount.amount - 1050)
+        source.lines += paidLine(order, amount = 1000).copy(fee = 20, payout = 980)
+        reconcile()
+        val line = kit.store.findFeeLine(source.providerId, order.providerPaymentId!!)!!
+        assertEquals(listOf(order.amount.amount, 70L, order.amount.amount - 70), listOf(line.amount, line.fee, line.payout))
+    }
+
+    @Test
+    fun `the next day's reconcile reads the same line again and leaves one fee line`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        source.lines += paidLine(order).copy(fee = 99, payout = order.amount.amount - 99)
+        reconcile()
+        kit.time.advance(Duration.ofDays(1))
+        run()
+        assertEquals(0, kit.store.findSettlementRun(source.providerId, day.plusDays(1))?.mismatches)
+        assertEquals(listOf(order.providerPaymentId), kit.store.feeLines().map { it.lineKey })
+    }
+
+    @Test
+    fun `a mismatched line writes no fee line while a matched line of the same day does`(): Unit = with(Fixture()) {
+        val first = kit.paid()
+        val second = kit.paid(key = "key-2", paymentKey = "pay_2")
+        source.lines += paidLine(first, amount = first.amount.amount - 1).copy(fee = 10, payout = first.amount.amount - 11)
+        source.lines += paidLine(second).copy(fee = 10, payout = second.amount.amount - 10)
+        reconcile()
+        assertEquals(1, recorded())
+        assertEquals(listOf("pay_2"), kit.store.feeLines().map { it.lineKey })
+    }
+
+    @Test
+    fun `a line without a fee writes nothing - the fee is not guessed`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        source.lines += paidLine(order)
+        reconcile()
+        assertEquals(0, recorded())
+        assertTrue(kit.store.feeLines().isEmpty())
+    }
+
+    @Test
+    fun `a matched cancel line writes a refund fee line keyed by the cancel's transaction key, with the fee sign as given`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        kit.refunds.refund("op_1", order.id, "OPERATOR", 1000, IdempotencyKey("r-1"))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
+        val refund = kit.store.listRefunds(order.id).single()
+        val transactionKey = checkNotNull(refund.providerRefundId)
+        source.lines += paidLine(order).copy(fee = 99, payout = order.amount.amount - 99)
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, 1000, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = -33, payout = -967, transactionKey = transactionKey)
+        reconcile()
+        assertEquals(0, recorded())
+        val line = kit.store.findFeeLine(source.providerId, transactionKey)!!
+        assertEquals(PaymentFeeLineKind.REFUND, line.kind)
+        assertEquals(listOf(order.id, refund.id), listOf(line.orderId, line.refundId))
+        assertEquals(listOf(1000L, -33L, -967L), listOf(line.amount, line.fee, line.payout))
+    }
+
+    @Test
+    fun `cancels that do not add up write no refund fee line`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        kit.refunds.refund("op_1", order.id, "OPERATOR", 1000, IdempotencyKey("r-1"))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
+        val refund = kit.store.listRefunds(order.id).single()
+        source.lines += paidLine(order).copy(fee = 99, payout = order.amount.amount - 99)
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, 400, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = -10, payout = -390, transactionKey = refund.providerRefundId)
+        reconcile()
+        assertEquals(1, recorded())
+        assertEquals(listOf(order.providerPaymentId), kit.store.feeLines().map { it.lineKey })
+    }
+
+    @Test
+    fun `switched off - no fee line is written`(): Unit = with(Fixture(enabled = false)) {
+        val order = kit.paid()
+        source.lines += paidLine(order).copy(fee = 99, payout = order.amount.amount - 99)
+        reconcile()
+        assertTrue(kit.store.feeLines().isEmpty())
+    }
+
+    @Test
+    fun `fee sources are the settlement sources that report fees, and only while the reconcile is on`() {
+        val reporting = object : PaymentSettlementSource by FakeSettlementSource("toss", zone) {
+            override val reportsFees = true
+        }
+        val silent = FakeSettlementSource("other", zone)
+        fun of(enabled: Boolean) = PaymentFeeSources.of(listOf(reporting, silent), PaymentProperties(settlementReconcile = PaymentProperties.SettlementReconcile(enabled = enabled))).providerIds
+        assertEquals(setOf("toss"), of(enabled = true))
+        assertEquals(emptySet(), of(enabled = false))
+    }
+
     @Test
     fun `too many provider calls is not retried`(): Unit = with(Fixture()) {
         source.overLimit = true

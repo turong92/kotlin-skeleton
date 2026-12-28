@@ -199,6 +199,12 @@ class PaymentLedgerAutoConfiguration {
         alert: PaymentSettlementAlert,
     ): SettlementReconcileTaskHandler = SettlementReconcileTaskHandler(store, tasks, sources.orderedStream().toList(), writer, properties, alert)
 
+    /** 수수료를 장부에 적는 결제사 — 정산 줄에 수수료를 싣는 정산 소스(토스)는 대사가 켜져 있을 때만. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun paymentFeeSources(sources: ObjectProvider<PaymentSettlementSource>, properties: PaymentProperties): PaymentFeeSources =
+        PaymentFeeSources.of(sources.orderedStream().toList(), properties)
+
     /** 앱이 다 뜬 뒤(작업 큐 · 마이그레이션이 준비된 뒤) 결제사마다 가장 최근 날짜의 대사를 건다 — 그 뒤로는 작업이 다음 날을 스스로 건다. */
     @Bean
     fun settlementReconcileScheduler(handler: SettlementReconcileTaskHandler): ApplicationListener<ApplicationReadyEvent> =

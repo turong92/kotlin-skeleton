@@ -60,7 +60,13 @@ class SettlementReconcileTaskHandler(
         }
         // 경보를 먼저 — 기록 전에 죽으면 다시 돌아 한 번 더 알린다(경보는 (종류, 키)로 접힌다). 기록 뒤에는 다시 돌지 않는다.
         if (mismatches.isNotEmpty()) alert.mismatched(providerId, date, mismatches.size)
-        store.inTransaction { tx -> tx.recordSettlementRun(providerId, date, mismatches.size, writer.now()) }
+        // 맞은 줄의 수수료를 대사 기록과 같은 트랜잭션에 — 기록이 남았으면 수수료 줄도 남았다
+        val now = writer.now()
+        val feeLines = settledFeeLines(providerId, from, until, transactions, orders, refunds, mismatches, now)
+        store.inTransaction { tx ->
+            feeLines.forEach(tx::upsertFeeLine)
+            tx.recordSettlementRun(providerId, date, mismatches.size, now)
+        }
         log.info("settlement reconciled provider={} date={} lines={} mismatches={}", providerId, date, transactions.size, mismatches.size)
     }
 

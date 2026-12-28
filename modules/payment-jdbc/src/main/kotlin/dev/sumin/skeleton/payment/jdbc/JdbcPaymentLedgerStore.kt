@@ -27,6 +27,7 @@ import dev.sumin.skeleton.payment.WebhookEventCursor
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
 import dev.sumin.skeleton.payment.PaymentMode
 import dev.sumin.skeleton.payment.PaymentSettlementRun
+import dev.sumin.skeleton.payment.PaymentFeeLine
 import java.time.Instant
 import java.time.LocalDate
 import org.springframework.dao.DuplicateKeyException
@@ -62,6 +63,7 @@ class JdbcPaymentLedgerStore(
     private val subscriptionRows = PaymentSubscriptionRows(dialect)
     private val discountRows = PaymentDiscountRows(dialect)
     private val subscriptionDiscountRows = PaymentSubscriptionDiscountRows(dialect)
+    private val feeLineRows = PaymentFeeLineRows(dialect)
     private val webhook = JdbcWebhookInbox(jdbc, dialect)
     private val template = TransactionTemplate(transactionManager).also { it.isolationLevel = TransactionDefinition.ISOLATION_READ_COMMITTED }
 
@@ -321,6 +323,11 @@ class JdbcPaymentLedgerStore(
             createdAt = dialect.readInstant(rs, "created_at")!!,
         )
     }.firstOrNull()
+
+    override fun findFeeLine(provider: String, lineKey: String): PaymentFeeLine? = jdbc.query(
+        "${feeLineRows.select} where provider = :provider and line_key = :line_key",
+        mapOf("provider" to provider, "line_key" to lineKey),
+    ) { rs, _ -> feeLineRows.line(rs) }.firstOrNull()
 
     private fun orderCursor(before: OrderCursor?, params: MutableMap<String, Any?>): String {
         if (before == null) return ""
@@ -614,6 +621,10 @@ class JdbcPaymentLedgerStore(
                 "update payment_settlement_runs set mismatches = :mismatches, checked_at = :at where provider = :provider and settle_date = :date",
                 mapOf("mismatches" to mismatches, "at" to dialect.instantParam(at), "provider" to provider, "date" to java.sql.Date.valueOf(date)),
             )
+        }
+
+        override fun upsertFeeLine(line: PaymentFeeLine) {
+            jdbc.update(feeLineRows.upsert, feeLineRows.params(line))
         }
 
         override fun appendEvent(event: PaymentEvent) {

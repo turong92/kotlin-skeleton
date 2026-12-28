@@ -36,11 +36,21 @@ class TossSettlementSourceTest {
         }
     }
 
+    /** 결제 줄 — 수수료 99(fees 두 개: 60 + 39), 지급액 = 금액 − 99, 지급일 12-29. */
     private fun paid(key: String, amount: Long = 3_000) =
-        mapOf("paymentKey" to key, "orderId" to "ord_$key", "currency" to "KRW", "amount" to amount, "approvedAt" to "2026-12-27T10:00:00+09:00", "cancel" to null)
+        mapOf(
+            "paymentKey" to key, "transactionKey" to "tx_$key", "orderId" to "ord_$key", "currency" to "KRW", "amount" to amount, "approvedAt" to "2026-12-27T10:00:00+09:00",
+            "fees" to listOf(mapOf("type" to "BASE", "fee" to 60), mapOf("type" to "INSTALLMENT_DISCOUNT", "fee" to 39)), "payOutAmount" to amount - 99, "paidOutDate" to "2026-12-29", "cancel" to null,
+        )
 
+    /** 취소 줄 — 거래 키는 취소의 것, 수수료 부호는 결제사가 준 그대로(되돌린 수수료 −33). */
     private fun canceled(key: String) =
-        paid(key) + mapOf("cancel" to mapOf("cancelAmount" to 1_000, "canceledAt" to "2026-12-27T11:30:00+09:00", "cancelReason" to TossFixtures.PLANTED.NAME))
+        paid(key) + mapOf(
+            "transactionKey" to "tx_cancel_$key", "fees" to listOf(mapOf("type" to "BASE", "fee" to -33)), "payOutAmount" to -967,
+            "cancel" to mapOf("cancelAmount" to 1_000, "canceledAt" to "2026-12-27T11:30:00+09:00", "cancelReason" to TossFixtures.PLANTED.NAME),
+        )
+
+    private val payoutDate = LocalDate.of(2026, 12, 29)
 
     @Test
     fun `reads pages from 1 until a page has fewer rows than size - payments and cancels`(): Unit {
@@ -50,9 +60,9 @@ class TossSettlementSourceTest {
 
         assertEquals(
             listOf(
-                SettlementTransaction("pay_a", "ord_pay_a", 3_000, "KRW", SettlementTransactionKind.PAYMENT, Instant.parse("2026-12-27T01:00:00Z")),
-                SettlementTransaction("pay_b", "ord_pay_b", 1_000, "KRW", SettlementTransactionKind.CANCEL, Instant.parse("2026-12-27T02:30:00Z")),
-                SettlementTransaction("pay_c", "ord_pay_c", 5_000, "KRW", SettlementTransactionKind.PAYMENT, Instant.parse("2026-12-27T01:00:00Z")),
+                SettlementTransaction("pay_a", "ord_pay_a", 3_000, "KRW", SettlementTransactionKind.PAYMENT, Instant.parse("2026-12-27T01:00:00Z"), 99, 2_901, payoutDate, "tx_pay_a"),
+                SettlementTransaction("pay_b", "ord_pay_b", 1_000, "KRW", SettlementTransactionKind.CANCEL, Instant.parse("2026-12-27T02:30:00Z"), -33, -967, payoutDate, "tx_cancel_pay_b"),
+                SettlementTransaction("pay_c", "ord_pay_c", 5_000, "KRW", SettlementTransactionKind.PAYMENT, Instant.parse("2026-12-27T01:00:00Z"), 99, 4_901, payoutDate, "tx_pay_c"),
             ),
             rows,
         )
@@ -81,6 +91,19 @@ class TossSettlementSourceTest {
             source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2)
         }
         assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun `a row without payOutAmount or fees fails the read - the fee is never guessed`(): Unit {
+        pages(listOf(paid("pay_a") - "payOutAmount"))
+        assertFailsWith<IllegalStateException> { source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2) }
+        pages(listOf(paid("pay_a") - "fees"))
+        assertFailsWith<IllegalStateException> { source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2) }
+    }
+
+    @Test
+    fun `toss reports fees`(): Unit {
+        assertEquals(true, source().reportsFees)
     }
 
     @Test
