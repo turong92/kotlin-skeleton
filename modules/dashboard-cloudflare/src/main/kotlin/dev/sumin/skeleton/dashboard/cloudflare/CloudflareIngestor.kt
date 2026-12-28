@@ -2,6 +2,8 @@ package dev.sumin.skeleton.dashboard.cloudflare
 
 import dev.sumin.skeleton.dashboard.DashboardDailyRow
 import dev.sumin.skeleton.dashboard.DashboardIngestor
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -11,17 +13,22 @@ import java.time.ZoneId
  */
 class CloudflareIngestor(private val data: CloudflareSource) : DashboardIngestor {
     override val source = CloudflareKinds.SOURCE
-    override val kinds = setOf(CloudflareKinds.VISITS, CloudflareKinds.PAGEVIEWS, CloudflareKinds.REFERRER, CloudflareKinds.PATH, CloudflareKinds.COUNTRY, CloudflareKinds.DEVICE)
+    override val kinds = setOf(
+        CloudflareKinds.VISITS, CloudflareKinds.PAGEVIEWS, CloudflareKinds.REFERRER, CloudflareKinds.PATH, CloudflareKinds.COUNTRY, CloudflareKinds.DEVICE,
+        CloudflareKinds.VISITS_HOUR, CloudflareKinds.PAGEVIEWS_HOUR,
+    )
 
     override fun active() = data.connected()
 
     override fun ingest(day: LocalDate, zone: ZoneId): List<DashboardDailyRow> {
         if (!data.connected()) return emptyList()
-        val loaded = data.day(day, zone)
+        val hourly = CloudflareKinds.wholeHours(zone)
+        val loaded = data.day(day, zone, hourly)
         val total = loaded[CloudflareAnalyticsClient.Grouping.TOTAL].orEmpty()
         val rows = ArrayList<DashboardDailyRow>()
         rows += row(day, CloudflareKinds.VISITS, "", total.sumOf { it.visits })
         rows += row(day, CloudflareKinds.PAGEVIEWS, "", total.sumOf { it.pageviews })
+        if (hourly) rows += hours(day, zone, loaded[CloudflareAnalyticsClient.Grouping.HOUR].orEmpty())
         rows += dimensional(day, CloudflareKinds.REFERRER, loaded[CloudflareAnalyticsClient.Grouping.REFERRER].orEmpty())
         rows += dimensional(day, CloudflareKinds.PATH, loaded[CloudflareAnalyticsClient.Grouping.PATH].orEmpty())
         rows += dimensional(day, CloudflareKinds.COUNTRY, loaded[CloudflareAnalyticsClient.Grouping.COUNTRY].orEmpty())
@@ -34,6 +41,26 @@ class CloudflareIngestor(private val data: CloudflareSource) : DashboardIngestor
         val sums = LinkedHashMap<String, Long>()
         rows.forEach { row -> CloudflareKinds.value(kind, row).takeIf { it > 0 }?.let { sums.merge(CloudflareKinds.dimension(kind, row.dimension).take(MAX_DIMENSION), it, Long::plus) } }
         return sums.map { (dimension, n) -> row(day, kind, dimension, n) }
+    }
+
+    /**
+     * 시간별 방문 · 페이지뷰: `datetimeHour`(UTC 시)를 대시보드 시간대의 시 `00` ~ `23` 으로 옮긴다. 그날 있는 시는 0 이어도 모두 적는다 — 줄이 있으면 「그날은 시간별로 적재했다」는 표시다
+     * (적재 전 날을 0 으로 보이지 않게). 여름시간제로 겹친 시(두 번 있는 01시)는 한 줄로 더하고, 빠진 시는 줄이 없다
+     */
+    private fun hours(day: LocalDate, zone: ZoneId, rows: List<CloudflareRow>): List<DashboardDailyRow> {
+        val from = day.atStartOfDay(zone).toInstant()
+        val to = day.plusDays(1).atStartOfDay(zone).toInstant()
+        fun label(at: Instant) = "%02d".format(at.atZone(zone).hour)
+        val visits = sortedMapOf<String, Long>()
+        val pageviews = sortedMapOf<String, Long>()
+        generateSequence(from) { it.plus(Duration.ofHours(1)) }.takeWhile { it.isBefore(to) }.forEach { visits[label(it)] = 0; pageviews[label(it)] = 0 }
+        rows.forEach { row ->
+            val at = Instant.parse(row.dimension)
+            if (at.isBefore(from) || !at.isBefore(to)) return@forEach
+            visits.merge(label(at), row.visits, Long::plus)
+            pageviews.merge(label(at), row.pageviews, Long::plus)
+        }
+        return visits.map { (hour, n) -> row(day, CloudflareKinds.VISITS_HOUR, hour, n) } + pageviews.map { (hour, n) -> row(day, CloudflareKinds.PAGEVIEWS_HOUR, hour, n) }
     }
 
     private fun row(day: LocalDate, kind: String, dimension: String, value: Long) = DashboardDailyRow(day, CloudflareKinds.SOURCE, kind, dimension, value)
