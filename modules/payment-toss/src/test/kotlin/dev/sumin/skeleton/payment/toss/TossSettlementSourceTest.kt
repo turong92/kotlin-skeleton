@@ -142,6 +142,17 @@ class TossSettlementSourceTest {
     }
 
     @Test
+    fun `a cancel row whose amount and payOutAmount are both positive leaves the fee unknown`(): Unit {
+        // 크기만 온 취소 줄(1,000 · 967)을 그대로 빼면 +33 「더 낸 수수료」가 된다 — 취소 줄은 음수 amount 일 때만 믿는다
+        pages(listOf(canceled("pay_a") + mapOf("amount" to 1_000, "payOutAmount" to 967, "fees" to null)))
+
+        val row = source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2).single()
+
+        assertEquals(1_000L, row.amount)
+        assertEquals(null, row.fee)
+    }
+
+    @Test
     fun `a cancel row is keyed by the cancel's own transaction key first`(): Unit {
         pages(listOf(canceled("pay_a") + mapOf("cancel" to mapOf("cancelAmount" to 1_000, "canceledAt" to "2026-12-27T11:30:00+09:00", "transactionKey" to "tx_inner"))))
 

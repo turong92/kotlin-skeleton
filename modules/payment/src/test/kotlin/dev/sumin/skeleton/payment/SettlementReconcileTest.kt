@@ -251,13 +251,26 @@ class SettlementReconcileTest {
         kit.refunds.refund("op_1", order.id, "OPERATOR", order.amount.amount, IdempotencyKey("r-1"))
         kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
         val refund = kit.store.listRefunds(order.id).single()
-        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, order.amount.amount, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = 0, payout = 0, transactionKey = refund.providerRefundId)
+        // 실제 경로: 토스 취소 줄은 amount · payOutAmount 가 음수, 수수료 0 이면 payout = −결제 금액
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, order.amount.amount, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = 0, payout = -order.amount.amount, transactionKey = refund.providerRefundId)
         reconcile()
         assertEquals(0, recorded())
         val line = kit.store.findFeeLine(source.providerId, order.providerPaymentId!!)!!
         assertEquals(listOf(PaymentFeeLineKind.PAYMENT, order.id, null), listOf(line.kind, line.orderId, line.refundId))
         assertEquals(listOf(order.amount.amount, 0L, 0L, order.amount.amount), listOf(line.amount, line.fee, line.withheldTax, line.payout))
         assertEquals(PaymentFeeLineKind.REFUND, kit.store.findFeeLine(source.providerId, refund.providerRefundId!!)!!.kind)
+    }
+
+    @Test
+    fun `a same-day full cancel whose cancel line hands a fee back writes no zero-fee payment line`(): Unit = with(Fixture()) {
+        // 취소 줄에 되돌린 수수료(−33)가 실리면 결제 수수료는 0 이 아니었다 — 0 결제 줄과 안 맞으니 결제 수수료는 「모름」으로 둔다
+        val order = kit.paid()
+        kit.refunds.refund("op_1", order.id, "OPERATOR", order.amount.amount, IdempotencyKey("r-1"))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
+        val refund = kit.store.listRefunds(order.id).single()
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, order.amount.amount, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = -33, payout = -(order.amount.amount - 33), transactionKey = refund.providerRefundId)
+        reconcile()
+        assertEquals(listOf(refund.providerRefundId), kit.store.feeLines().map { it.lineKey })
     }
 
     @Test
