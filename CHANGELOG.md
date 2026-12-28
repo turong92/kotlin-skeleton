@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### payment — 조회 없는 결제사의 손 마감 (2026-12-28)
 
-- 운영자 경로 다섯(`skeleton.payment.admin.enabled`): `POST /orders/{id}/clear-refund-review`(`payment.operate`) — 줄은 모두 닫혔는데 남은 `REFUND_MISMATCH` 를 주문 단위로 푼다, `POST /orders/{id}/resolve-paid` · `POST /orders/{id}/resolve-unpaid`(`payment.operate`) — 결제사가 끝내 답하지 않은 `CONFIRM_UNRESOLVED` 주문을 `PAID` · `FAILED` 로, `POST /refunds/{id}/resolve`(`payment.operate`) — `REFUND_MISMATCH` 의 `PENDING` 환불 줄을 `SUCCEEDED` · `FAILED` 로, `POST /orders/{id}/record-refund`(`payment.refund`, `Idempotency-Key`) — 결제사 관리 화면에서 한 환불을 `origin` `PROVIDER` 의 `SUCCEEDED` 줄로 적는다.
+- 운영자 경로 다섯(`skeleton.payment.admin.enabled`): `POST /orders/{id}/clear-refund-review`(`payment.operate`) — 줄은 모두 닫혔는데 남은 `REFUND_MISMATCH` 를 주문 단위로 푼다, `POST /orders/{id}/resolve-paid` · `POST /orders/{id}/resolve-unpaid`(`payment.operate`) — 결제사가 끝내 답하지 않은 `CONFIRM_UNRESOLVED` 주문을 `PAID` · `FAILED` 로, `POST /refunds/{id}/resolve`(`payment.operate`, `succeeded: true` 는 `payment.refund` 도) — 정산 작업이 손을 뗀(보낸 지 `refund.settle-delay` 가 지난) `PENDING` 환불 줄을 `SUCCEEDED` · `FAILED` 로, `POST /orders/{id}/record-refund`(`payment.refund`, `Idempotency-Key`) — 결제사 관리 화면에서 한 환불을 `origin` `PROVIDER` 의 `SUCCEEDED` 줄로 적는다.
 - 조회 능력이 없는 결제사의 줄에만 열린다(조회되는 결제사 · 이미 깨끗한 줄은 `409`). 결제사를 부르지 않고 기록만 한다. `confirmedAtProvider: true` 필수, 금액이 장부와 다르면 새 오류 `409 PAYMENT.MANUAL_AMOUNT_MISMATCH`. 행동마다 `OperatorAuditLog` 한 줄.
 - `PaymentAdminController` 생성자에 `PaymentManualResolutions` 인자가 늘었다 — 컨트롤러를 직접 만들거나 상속한 앱은 인자를 하나 더 넘긴다.
 

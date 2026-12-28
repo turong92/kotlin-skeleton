@@ -179,7 +179,7 @@
 
 ### 손 마감 (`PaymentManualResolutions`)
 
-조회 능력이 없는 결제사는 「결제사와 맞추기」가 물을 곳이 없어 `CONFIRM_UNRESOLVED` 주문 · `REFUND_MISMATCH` 의 `PENDING` 환불 줄이 그대로 남는다. 운영자가 결제사 관리 화면에서 본 것을 장부에 적어 닫는다: 주문은 `PAID` · `FAILED` 로, 환불 줄은 `SUCCEEDED` · `FAILED`(`NOT_APPLIED`)로, 콘솔에서 직접 한 환불은 `origin` `PROVIDER` 의 `SUCCEEDED` 줄로. 표시가 찍힌 뒤 웹훅 · 늦은 응답이 줄을 닫아 `REFUND_MISMATCH` 만 남으면(조회가 없어 자동으로 풀 길이 없다) `clear-refund-review` 가 주문 단위로 푼다. **결제사를 부르지 않고 돈을 움직이지 않는다.** `confirmedAtProvider: true` 가 있어야 하고, 금액이 장부와 맞지 않으면 `409 MANUAL_AMOUNT_MISMATCH`, 조회되는 결제사 · 이미 깨끗한 줄은 `409`. 행동마다 `OperatorAuditLog` 한 줄. 경로 · 권한은 [계약 §3](../payment-http-contract.md).
+조회 능력이 없는 결제사는 「결제사와 맞추기」가 물을 곳이 없어 `CONFIRM_UNRESOLVED` 주문 · 정산 작업이 손을 뗀(보낸 지 `refund.settle-delay` 가 지난) `PENDING` 환불 줄이 그대로 남는다 — 다른 돈 이유가 검토 칸을 쥐어 `REFUND_MISMATCH` 가 못 찍혀도 경보는 나가고 같은 길로 닫는다. 운영자가 결제사 관리 화면에서 본 것을 장부에 적어 닫는다: 주문은 `PAID` · `FAILED` 로, 환불 줄은 `SUCCEEDED` · `FAILED`(`NOT_APPLIED`)로, 콘솔에서 직접 한 환불은 `origin` `PROVIDER` 의 `SUCCEEDED` 줄로. 표시가 찍힌 뒤 웹훅 · 늦은 응답이 줄을 닫아 `REFUND_MISMATCH` 만 남으면(조회가 없어 자동으로 풀 길이 없다) `clear-refund-review` 가 주문 단위로 푼다. **결제사를 부르지 않고 돈을 움직이지 않는다.** `confirmedAtProvider: true` 가 있어야 하고, 금액이 장부와 맞지 않으면 `409 MANUAL_AMOUNT_MISMATCH`, 조회되는 결제사 · 꺼진 결제사(다시 켜고 맞춘다) · 이미 깨끗한 줄은 `409`. 행동마다 `OperatorAuditLog` 한 줄. 경로 · 권한은 [계약 §3](../payment-http-contract.md).
 
 ## `sync` — 결제사와 맞추기가 하는 일
 
@@ -355,6 +355,7 @@
 - 선점한 적 없는 `PENDING` 은 이 한계에 들지 않는다: 모드가 바뀌어도(`sync` · 웹훅도 표시를 찍지 않는다) · 결제사 빈이 없거나 꺼져 있어도 마감 뒤 만료 작업이 표시 · 경보 없이 `EXPIRED` 로 닫는다(닫을 때 그 줄에 남은 `MODE_MISMATCH` 는 비운다). 마감 전이면 재시도한다. 예외 하나: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH`)은 조회 없는 길에서는 닫지 않고 작업이 죽는다 — 사람이 본다(같은 모드 경로에서 결제사가 이번에는 「결제 없음 · 실패 · 만료」로 답하면 표시를 단 채 `EXPIRED` 로 닫힌다 — 표시가 남아 안전하다). 이 규칙은 결제창 결제사가 서버 승인 없이 돈을 움직이지 않는다는 계약(`PaymentCheckoutGateway`)에 기댄다.
 - **전환 뒤 옛 `PAID` 주문에 `sync` 를 누르면 `MODE_MISMATCH` 가 영구히 남는다** — 돈이 걸린 주문이라 표시하고, 키를 되돌리고 결제사가 그 결제를 알아야 풀린다(테스트 키로 낸 결제는 실결제 키로 보이지 않는다). 위 ①과 같은 모양이다.
 - **결제사가 계속 「받지 않았다」고 답하는 `PAID` 주문은 `REFUND_MISMATCH` 가 남는다.** 이때 `sync` 는 404 가 아니라 **200** 이라(결제사가 진행 중 · 실패 · 만료로 답했으므로 「모른다」가 아니다) 화면이 이유를 말해 줄 코드가 없다. 환불 쪽 `409 REFUND_NOT_ALLOWED` 의 「먼저 결제사와 맞추기」 안내가 이 경우에는 풀지 못한다 — 지금 출구는 결제사 쪽을 확인하는 것뿐이다.
+- **조회 없는 결제사에서 웹훅 · 늦은 응답이 줄을 닫아도 `REFUND_MISMATCH` 는 저절로 풀리지 않는다** — 운영자가 `clear-refund-review` 로 푼다(그때까지 그 주문의 다음 환불은 `409`).
 
 ## 지원 안 하는 것
 
