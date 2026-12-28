@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 이미지 빌드에서 비밀 파일 빼기 (2026-12-28)
+
+- `.dockerignore` 가 `.env` · 비밀 설정 yml · SSM 덤프 · CI 자격증명 · terraform 상태를 뺀다. 빌드나 실행에 쓰던 파일이 아니라 동작은 그대로다.
+
 ### DB 시험 도우미 — 모듈마다 베끼던 것을 방언 모듈 한 벌로 (2026-12-25)
 
 - `-jdbc` 모듈 39개가 `postgresTest` · `mysqlTest` 에 따로 들고 있던 `DbTestcontainers` · `DbTestDatabase` 78개 파일이 `db-postgresql` · `db-mysql` 의 `src/testFixtures` 한 벌씩이 된다. 제품 코드와 시험 내용은 그대로다.

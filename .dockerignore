@@ -7,3 +7,15 @@
 *.md
 docker-compose.yml
 .crac
+# 비밀 파일 — .gitignore 의 비밀 패턴 + CI 자격증명 · terraform 로컬 상태(builder 단계 `COPY . .` 가 이미지 층에 넣지 않게)
+**/.env
+**/.env.*
+!**/.env.example
+**/application-*.private.*
+**/application-*.secret.*
+**/*ssm*dump*
+**/*ssm*export*
+**/gha-creds-*.json
+**/.terraform
+**/*.tfstate*
+**/terraform.tfvars
