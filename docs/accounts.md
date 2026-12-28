@@ -453,6 +453,10 @@ skeleton:
 - **저장**: `accounts.contact_email` · `contact_email_verified_at`(확인된 주소만, 유니크 · 인덱스 없음; `verified_at` 은 코드를 입력한 시각의 기록용이고 저장 자체가 확인 뒤라 읽어서 판정하지는 않는다). 탈퇴 익명화(`erase`)가 둘 다 NULL 로 비운다(DELETE purge 는 행째). 시험: `JdbcErasureDbTest`(양 방언의 표 전체 스캔), `AccountJourneyIntegrationTest`(샘플 전체 표 스캔), 업그레이드 시험.
 - 관리자 DTO 에는 싣지 않는다(개인정보 최소화).
 
+## 가입 출처 (`skeleton.account.signup-source.enabled`, 기본 꺼짐)
+
+가입한 사람이 어디서 왔는지(첫 접촉 UTM · 유입 호스트)를 계정당 한 줄로 남긴다. 소셜 가입은 서버 콜백에서 계정이 생겨 브라우저 저장소를 못 읽으니, 프런트가 첫 방문 때 1st-party 쿠키 `sk_signup_source` 에 적고 서버는 `SIGN_UP` 때 그 쿠키를 읽는다(시드 · 운영자 생성 계정은 빠진다). 값은 서버가 다시 거르고(소문자 · 100자 · `a-z 0-9 - _ .` · `www.` 뗌, 클릭 id · 전체 주소 · 쿼리는 버림), 계정을 지우면 줄도 지운다. 쿠키 계약과 개인정보 절: [modules/account.md](modules/account.md) 「가입 출처」, 표: [modules/account-jdbc.md](modules/account-jdbc.md).
+
 ## 삭제 · 지우기 · 내보내기
 
 ### 삭제 수명주기

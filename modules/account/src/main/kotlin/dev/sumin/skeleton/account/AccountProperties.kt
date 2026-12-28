@@ -32,6 +32,7 @@ data class AccountProperties(
     val captcha: Captcha = Captcha(),
     val audit: Audit = Audit(),
     val http: Http = Http(),
+    val signupSource: SignupSourceCapture = SignupSourceCapture(),
 ) {
     data class SignUp(
         /** false 면 가입을 닫는다 (ACCOUNT.SIGN_UP_CLOSED) — 초대 · 시드 계정만 쓰는 서비스 */
@@ -378,5 +379,10 @@ data class AccountProperties(
     data class Http(
         /** false 면 컨트롤러를 등록하지 않는다 (앱이 자기 컨트롤러를 둘 때) */
         val enabled: Boolean = true,
+    )
+
+    data class SignupSourceCapture(
+        /** true 면 가입할 때 요청의 `sk_signup_source` 쿠키(첫 접촉 UTM · 유입 호스트)를 계정에 붙여 저장한다 (`account-jdbc` 의 `account_signup_sources`). false(기본)면 쿠키를 읽지도 않는다 */
+        val enabled: Boolean = false,
     )
 }

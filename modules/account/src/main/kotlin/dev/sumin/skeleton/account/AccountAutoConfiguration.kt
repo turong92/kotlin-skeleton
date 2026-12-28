@@ -59,7 +59,9 @@ import dev.sumin.skeleton.common.web.InMemoryFixedWindowRateLimitStore
 import dev.sumin.skeleton.common.web.RateLimitStore
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.core.env.Environment
@@ -213,6 +215,13 @@ class AccountAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = ["loggingAccountEventListener"])
     fun loggingAccountEventListener(): AccountEventListener = LoggingAccountEventListener()
+
+    /** 가입 출처(첫 접촉 쿠키) — 스위치를 켜고 저장소(`account-jdbc`)가 있을 때만. 꺼져 있으면 쿠키를 읽지도 않는다 */
+    @Bean
+    @ConditionalOnMissingBean(name = ["signupSourceListener"])
+    @ConditionalOnProperty(prefix = "skeleton.account.signup-source", name = ["enabled"], havingValue = "true")
+    @ConditionalOnBean(SignupSourceStore::class)
+    fun signupSourceListener(store: SignupSourceStore): AccountEventListener = SignupSourceListener(store)
 
     @Bean
     @ConditionalOnMissingBean(AccountEventPublisher::class)

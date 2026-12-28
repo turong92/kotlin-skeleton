@@ -3,7 +3,9 @@ package dev.sumin.skeleton.account.jdbc
 import dev.sumin.skeleton.account.AccountAutoConfiguration
 import dev.sumin.skeleton.account.AccountBlockStore
 import dev.sumin.skeleton.account.AccountMaintenanceLease
+import dev.sumin.skeleton.account.SignupSourceStore
 import dev.sumin.skeleton.account.TestAccountMarks
+import dev.sumin.skeleton.common.erasure.AccountErasureListener
 import dev.sumin.skeleton.common.account.TestAccountFilter
 import dev.sumin.skeleton.common.audience.AudienceSource
 import dev.sumin.skeleton.common.time.TimeProvider
@@ -76,6 +78,16 @@ class AccountJdbcAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(TestAccountMarks::class)
     fun jdbcTestAccountMarks(dataSource: DataSource, dialect: SqlDialect): TestAccountMarks = JdbcTestAccountMarks(NamedParameterJdbcTemplate(dataSource), dialect)
+
+    /** 가입 출처 저장소 — 듣는 쪽은 `skeleton.account.signup-source.enabled=true` 일 때만 `account` 가 등록한다(꺼져 있으면 이 빈을 아무도 쓰지 않는다) */
+    @Bean
+    @ConditionalOnMissingBean(SignupSourceStore::class)
+    fun jdbcSignupSourceStore(dataSource: DataSource, dialect: SqlDialect): SignupSourceStore = JdbcSignupSourceStore(NamedParameterJdbcTemplate(dataSource), dialect)
+
+    /** 계정을 지울 때 가입 출처 줄도 — 스위치와 상관없이(켰다가 끈 앱의 남은 줄) */
+    @Bean
+    @ConditionalOnMissingBean(name = ["signupSourceErasureListener"])
+    fun signupSourceErasureListener(dataSource: DataSource): AccountErasureListener = SignupSourceErasureListener(NamedParameterJdbcTemplate(dataSource))
 
     /** 집계가 시험 계정을 빼는 조건 — 결제 · 쿠폰 · 활동 같은 모듈이 이 빈 하나만 보고 자기 질의에 붙인다 */
     @Bean
