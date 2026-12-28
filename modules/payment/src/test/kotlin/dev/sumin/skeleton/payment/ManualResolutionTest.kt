@@ -106,6 +106,33 @@ class ManualResolutionTest {
         assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(created.id).status)
     }
 
+    @Test
+    fun `a provider that is switched off is not resolved by hand - turn it back on and sync`() {
+        val (kit, _, order) = unresolvedOrder()
+        // 같은 장부, 결제사 「nolookup」 이 빠진 조립 — 다시 켜고 맞추면 손으로 적은 줄 옆에 한 줄이 더 생긴다
+        val off = PaymentManualResolutions(
+            kit.store, kit.tasks, PaymentProviderRouter(listOf(kit.gateway), kit.properties), kit.convergence, kit.applier, kit.writer, kit.audit, kit.properties.refund.settleDelay,
+        )
+
+        assertFailsWith<PaymentOrderNotClosableException> { off.resolvePaid(op, order.id, 3000, null, confirmedAtProvider = true) }
+        assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(order.id).status)
+    }
+
+    @Test
+    fun `a payment key that belongs to another order is refused, not a storage error`() {
+        val (kit, inner, order) = unresolvedOrder()
+        val other = kit.orders.create(CreateOrderCommand("acc_2", "cheer", "cheer-3000", IdempotencyKey("key-m"), 1, provider = "nolookup")).order
+        inner.authenticate("pay_m", other.id, other.amount)
+        kit.orders.confirm("acc_2", other.id, "pay_m", other.amount)
+        check(kit.order(other.id).status == PaymentOrderStatus.PAID)
+        // 장부에 결제 키가 없는 주문 — 운영자가 콘솔에서 옮겨 적다 다른 주문의 키를 넣었다
+        kit.store.inTransaction { tx -> tx.updateOrder(tx.lockOrder(order.id)!!.copy(providerPaymentId = null)) }
+
+        assertFailsWith<PaymentOrderNotClosableException> { kit.manual.resolvePaid(op, order.id, 3000, providerPaymentId = "pay_m", confirmedAtProvider = true) }
+        assertEquals(PaymentOrderStatus.CONFIRMING, kit.order(order.id).status)
+        assertTrue(kit.audit.actions.isEmpty())
+    }
+
     // --- 환불 줄 ---
 
     @Test
@@ -205,6 +232,27 @@ class ManualResolutionTest {
         // 아직 정산 작업이 보지 않았다 — 표시가 없다
         assertFailsWith<PaymentRefundNotAllowedException> { setup.kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_console", confirmedAtProvider = true) }
         assertEquals(PaymentRefundStatus.PENDING, setup.kit.store.findRefund(line.id)!!.status)
+    }
+
+    @Test
+    fun `a timed-out refund is resolved by hand and alerted even when another money reason holds the review box`() {
+        val setup = paidWithoutLookup()
+        val kit = setup.kit
+        setup.inner.scriptRefund(RefundScript.TimeoutApplied)
+        val line = kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-1")).refund
+        // 정산 작업이 보기 전에 다른 돈 이유가 칸을 쥐었다 — REFUND_MISMATCH 는 그 칸에 못 찍힌다
+        kit.store.inTransaction { tx -> tx.updateOrder(tx.lockOrder(setup.order.id)!!.copy(reviewReason = PaymentReviewReason.SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED)) }
+        kit.advance(Duration.ofHours(1))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_RECONCILE))
+
+        // 칸은 못 찍어도 사람에게는 알린다
+        assertTrue(setup.order.id to PaymentReviewReason.REFUND_MISMATCH in kit.review.flagged)
+        kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_console", confirmedAtProvider = true)
+
+        assertEquals(PaymentRefundStatus.SUCCEEDED, kit.store.findRefund(line.id)!!.status)
+        assertEquals(1000, kit.order(setup.order.id).refundedAmount)
+        // 칸을 쥔 이유는 그 이유의 길로 푼다 — 손 마감이 건드리지 않는다
+        assertEquals(PaymentReviewReason.SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED, kit.order(setup.order.id).reviewReason)
     }
 
     // --- 콘솔에서 한 환불 기록 ---

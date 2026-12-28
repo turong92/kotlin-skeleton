@@ -163,7 +163,8 @@ class PaymentLedgerAutoConfiguration {
         applier: PaymentRefundApplier,
         writer: PaymentLedgerWriter,
         audit: ObjectProvider<OperatorAuditLog>,
-    ): PaymentManualResolutions = PaymentManualResolutions(store, tasks, router, convergence, applier, writer, audit.getIfAvailable { NoOpOperatorAuditLog() })
+        properties: PaymentProperties,
+    ): PaymentManualResolutions = PaymentManualResolutions(store, tasks, router, convergence, applier, writer, audit.getIfAvailable { NoOpOperatorAuditLog() }, properties.refund.settleDelay)
 
     @Bean
     @ConditionalOnMissingBean

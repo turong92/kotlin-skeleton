@@ -33,7 +33,7 @@ class RefundReconcileTaskHandler(
         } catch (e: PaymentProviderNotFoundException) {
             throw retryAndFlagAtEnd(run, order, order.providerMode, "No payment provider is available to settle refund ${refund.id}")
         } catch (e: PaymentCapabilityUnsupportedException) {
-            flag(order.id, order.providerMode, PaymentReviewReason.REFUND_MISMATCH)
+            flag(order.id, order.providerMode, PaymentReviewReason.REFUND_MISMATCH, alertWhenHeld = true)
             throw PaymentTaskPermanentException("The payment provider of refund ${refund.id} cannot be looked up")
         }
         if (gateway.mode != order.providerMode) {
@@ -82,10 +82,10 @@ class RefundReconcileTaskHandler(
         return PaymentTaskRetryException(message)
     }
 
-    private fun flag(orderId: String, mode: PaymentMode, reason: PaymentReviewReason) {
+    private fun flag(orderId: String, mode: PaymentMode, reason: PaymentReviewReason, alertWhenHeld: Boolean = false) {
         store.inTransaction { tx ->
             val locked = tx.lockOrder(orderId) ?: return@inTransaction
-            convergence.flagReview(tx, locked, reason, ConvergeContext(mode, ConvergeSource.REFUND))
+            convergence.flagReview(tx, locked, reason, ConvergeContext(mode, ConvergeSource.REFUND), alertWhenHeld)
         }
     }
 }

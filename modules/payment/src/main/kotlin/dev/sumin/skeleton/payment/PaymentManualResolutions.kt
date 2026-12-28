@@ -17,6 +17,8 @@ class PaymentManualResolutions(
     private val applier: PaymentRefundApplier,
     private val writer: PaymentLedgerWriter,
     private val audit: OperatorAuditLog,
+    /** 환불 정산 작업이 보는 때(`refund.settle-delay`) — 그 뒤의 `PENDING` 줄만 손으로 닫는다. */
+    private val settleDelay: java.time.Duration,
 ) {
     private val lines = RefundLines(writer, tasks)
 
@@ -27,6 +29,8 @@ class PaymentManualResolutions(
             val given = providerPaymentId?.trim()?.takeIf { it.isNotEmpty() }
             if (given != null && order.providerPaymentId != null && given != order.providerPaymentId) throw PaymentOrderNotClosableException()
             val key = given ?: order.providerPaymentId ?: throw FieldValidationException("providerPaymentId", "NotBlank", "providerPaymentId is required when the ledger has no payment key")
+            // 다른 주문에 붙은 결제 키면 옮겨 적다 틀린 것이다 — 저장소 유니크 위반(500)까지 가지 않고 409
+            if (tx.findOrderByProviderPayment(order.provider, key)?.let { it.id != order.id } == true) throw PaymentOrderNotClosableException()
             val seen = PaymentSnapshot(key, order.id, ProviderPaymentStatus.PAID, order.amount, order.amount, method = null, paidAt = ctx.snapshotAt, refunds = emptyList())
             convergence.converge(tx, order, seen, ctx).order.also { check(it.status == PaymentOrderStatus.PAID) { "the manual resolution did not settle the order" } }
         }
@@ -38,7 +42,7 @@ class PaymentManualResolutions(
         }
 
     /**
-     * 결과를 모르는(`PENDING`) 환불 줄 — 주문에 `REFUND_MISMATCH` 가 찍힌 — 을 콘솔에서 본 대로 닫는다. [succeeded] 면 이뤄짐(주문에 한 번 센다), 아니면 `FAILED`(`NOT_APPLIED`).
+     * 결과를 모르는(`PENDING`) 환불 줄 — 보낸 지 `settle-delay` 가 지나 정산 작업이 손을 뗀 — 을 콘솔에서 본 대로 닫는다. [succeeded] 면 이뤄짐(주문에 한 번 센다), 아니면 `FAILED`(`NOT_APPLIED`).
      * 열린 줄 · 못 본 성공 표시가 더 없으면 주문의 표시를 푼다.
      */
     fun resolveRefund(operatorId: String, refundId: String, succeeded: Boolean, providerRefundId: String?, confirmedAtProvider: Boolean): RefundOutcome {
@@ -49,12 +53,15 @@ class PaymentManualResolutions(
         if (!confirmedAtProvider) throw PaymentOrderCloseNeedsConfirmationException()
         val refund0 = store.findRefund(refundId) ?: throw PaymentRefundNotFoundException()
         val order0 = store.findOrder(refund0.orderId) ?: throw PaymentRefundNotFoundException()
-        if (canLookUp(order0)) throw PaymentRefundNotAllowedException()
+        if (syncIsTheAnswer(order0)) throw PaymentRefundNotAllowedException()
         store.inTransaction { tx ->
             val order = tx.lockOrder(order0.id) ?: throw PaymentOrderNotFoundException()
             val refund = tx.lockRefund(refundId) ?: throw PaymentRefundNotFoundException()
-            if (refund.status != PaymentRefundStatus.PENDING || order.reviewReason != PaymentReviewReason.REFUND_MISMATCH) throw PaymentRefundNotAllowedException()
             val now = writer.now()
+            // 정산 작업이 손을 뗀 줄만 — 보낸 지 settle-delay 가 지났으면 작업이 이미 봤다(조회가 없으니 표시만 하고 멈춘다).
+            // 표시 칸은 보지 않는다: 다른 돈 이유가 칸을 쥐면 REFUND_MISMATCH 가 안 찍혀도 줄은 사람을 기다린다
+            val sentAt = refund.sentAt ?: refund.requestedAt
+            if (refund.status != PaymentRefundStatus.PENDING || now.isBefore(sentAt.plus(settleDelay))) throw PaymentRefundNotAllowedException()
             val ctx = ConvergeContext(order.providerMode, ConvergeSource.SYNC, PaymentActor.OPERATOR, operatorId, now)
             val after = if (succeeded) {
                 if (tx.listRefunds(order.id).any { it.id != refund.id && it.providerRefundId == cancelId }) {
@@ -91,7 +98,7 @@ class PaymentManualResolutions(
         val dedupe = PaymentOrderIds.dedupeKey(operatorId, key)
         store.findRefundByDedupeKey(dedupe)?.let { return outcome(sameRecord(it, orderId, amount, cancelId).id, replayed = true) }
         val order0 = store.findOrder(orderId) ?: throw PaymentOrderNotFoundException()
-        if (canLookUp(order0)) throw PaymentRefundNotAllowedException()
+        if (syncIsTheAnswer(order0)) throw PaymentRefundNotAllowedException()
         val recorded = store.inTransaction { tx ->
             val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
             tx.findRefundByDedupeKey(dedupe)?.let { return@inTransaction sameRecord(it, orderId, amount, cancelId) to true }
@@ -124,7 +131,7 @@ class PaymentManualResolutions(
         store.requireNoOpenTransaction("PaymentManualResolutions.clearRefundReview")
         if (!confirmedAtProvider) throw PaymentOrderCloseNeedsConfirmationException()
         val order0 = store.findOrder(orderId) ?: throw PaymentOrderNotFoundException()
-        if (canLookUp(order0)) throw PaymentOrderNotClosableException()
+        if (syncIsTheAnswer(order0)) throw PaymentOrderNotClosableException()
         return store.inTransaction { tx ->
             val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
             val ctx = ConvergeContext(order.providerMode, ConvergeSource.SYNC, PaymentActor.OPERATOR, operatorId, writer.now())
@@ -143,7 +150,7 @@ class PaymentManualResolutions(
         store.requireNoOpenTransaction("PaymentManualResolutions.resolveOrder")
         if (!confirmedAtProvider) throw PaymentOrderCloseNeedsConfirmationException()
         val order0 = store.findOrder(orderId) ?: throw PaymentOrderNotFoundException()
-        if (canLookUp(order0)) throw PaymentOrderNotClosableException()
+        if (syncIsTheAnswer(order0)) throw PaymentOrderNotClosableException()
         return store.inTransaction { tx ->
             val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
             if (order.status != PaymentOrderStatus.CONFIRMING || order.reviewReason != PaymentReviewReason.CONFIRM_UNRESOLVED) throw PaymentOrderNotClosableException()
@@ -162,15 +169,18 @@ class PaymentManualResolutions(
         return if (held != null) convergence.flagReview(tx, cleared, held, ctx).order else cleared
     }
 
-    /** 결제사 조회가 되면 사람이 아니라 「결제사와 맞추기」가 답이다. 꺼진 결제사도 물을 수 없다. */
-    private fun canLookUp(order: PaymentOrder): Boolean =
+    /**
+     * 결제사 조회가 되면 사람이 아니라 「결제사와 맞추기」가 답이다. 꺼진 결제사도 손으로 닫지 않는다 — 다시 켜고 맞춘다
+     * (손으로 번호 없이 적은 줄 옆에 다시 켠 뒤의 맞추기가 한 줄을 더 만든다). 조회 능력이 없는 결제사만 사람이 닫는다.
+     */
+    private fun syncIsTheAnswer(order: PaymentOrder): Boolean =
         try {
             router.gateway(order.provider, PaymentLookupGateway::class)
             true
         } catch (_: PaymentCapabilityUnsupportedException) {
             false
         } catch (_: PaymentProviderNotFoundException) {
-            false
+            true
         }
 
     private fun sameRecord(existing: PaymentRefund, orderId: String, amount: Long, cancelId: String): PaymentRefund {
