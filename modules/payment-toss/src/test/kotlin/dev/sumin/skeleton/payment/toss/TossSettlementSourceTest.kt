@@ -122,6 +122,36 @@ class TossSettlementSourceTest {
     }
 
     @Test
+    fun `a cancel row whose top-level amount is not the cancel amount leaves the fee unknown`(): Unit {
+        // 최상위 amount 가 원래 결제 금액(3,000)이면 amount − payOutAmount 는 수수료가 아니다
+        pages(listOf(canceled("pay_a") + mapOf("amount" to 3_000, "fees" to null)))
+
+        val row = source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2).single()
+
+        assertEquals(1_000L, row.amount)
+        assertEquals(null, row.fee)
+    }
+
+    @Test
+    fun `a cancel row whose amount and payOutAmount have different signs leaves the fee unknown`(): Unit {
+        pages(listOf(canceled("pay_a") + mapOf("payOutAmount" to 967, "fees" to null)))
+
+        val row = source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2).single()
+
+        assertEquals(null, row.fee)
+    }
+
+    @Test
+    fun `a cancel row is keyed by the cancel's own transaction key first`(): Unit {
+        pages(listOf(canceled("pay_a") + mapOf("cancel" to mapOf("cancelAmount" to 1_000, "canceledAt" to "2026-12-27T11:30:00+09:00", "transactionKey" to "tx_inner"))))
+
+        val row = source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2).single()
+
+        assertEquals("tx_inner", row.transactionKey)
+        assertEquals(-33L, row.fee)
+    }
+
+    @Test
     fun `toss reports fees`(): Unit {
         assertEquals(true, source().reportsFees)
     }

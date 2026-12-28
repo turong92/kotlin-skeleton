@@ -246,6 +246,44 @@ class SettlementReconcileTest {
     }
 
     @Test
+    fun `a payment paid and fully cancelled the same day with only cancel lines writes a zero-fee payment line next to the refund line`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        kit.refunds.refund("op_1", order.id, "OPERATOR", order.amount.amount, IdempotencyKey("r-1"))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
+        val refund = kit.store.listRefunds(order.id).single()
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, order.amount.amount, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = 0, payout = 0, transactionKey = refund.providerRefundId)
+        reconcile()
+        assertEquals(0, recorded())
+        val line = kit.store.findFeeLine(source.providerId, order.providerPaymentId!!)!!
+        assertEquals(listOf(PaymentFeeLineKind.PAYMENT, order.id, null), listOf(line.kind, line.orderId, line.refundId))
+        assertEquals(listOf(order.amount.amount, 0L, 0L, order.amount.amount), listOf(line.amount, line.fee, line.withheldTax, line.payout))
+        assertEquals(PaymentFeeLineKind.REFUND, kit.store.findFeeLine(source.providerId, refund.providerRefundId!!)!!.kind)
+    }
+
+    @Test
+    fun `a same-day full cancel whose cancel fee is unknown writes no payment line either`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        kit.refunds.refund("op_1", order.id, "OPERATOR", order.amount.amount, IdempotencyKey("r-1"))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
+        val refund = kit.store.listRefunds(order.id).single()
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, order.amount.amount, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = null, payout = 0, transactionKey = refund.providerRefundId)
+        reconcile()
+        assertEquals(0, recorded())
+        assertTrue(kit.store.feeLines().isEmpty())
+    }
+
+    @Test
+    fun `a partial same-day cancel with no payment line writes no payment line - the payment fee stays unknown`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        kit.refunds.refund("op_1", order.id, "OPERATOR", 1000, IdempotencyKey("r-1"))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
+        val refund = kit.store.listRefunds(order.id).single()
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, 1000, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = -30, payout = -970, transactionKey = refund.providerRefundId)
+        reconcile()
+        assertEquals(listOf(refund.providerRefundId), kit.store.feeLines().map { it.lineKey })
+    }
+
+    @Test
     fun `cancels that do not add up write no refund fee line`(): Unit = with(Fixture()) {
         val order = kit.paid()
         kit.refunds.refund("op_1", order.id, "OPERATOR", 1000, IdempotencyKey("r-1"))

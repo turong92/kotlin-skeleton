@@ -72,7 +72,7 @@ class TossSettlementSource(
             fee = fee(payout),
             payout = payout,
             payoutDate = paidOutDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
-            transactionKey = (transactionKey ?: cancel?.transactionKey)?.takeIf { it.isNotBlank() },
+            transactionKey = (cancel?.transactionKey?.takeIf { it.isNotBlank() } ?: transactionKey)?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -80,9 +80,13 @@ class TossSettlementSource(
      * 수수료 = `amount − payOutAmount`(부호 그대로) — 문서가 보장하는 식은 「payOutAmount = amount − fee」뿐이다.
      * `fees[]` 합은 쓰지 않는다: 카드사 · 토스가 부담하는 무이자 할부(`INSTALLMENT_DISCOUNT`)가 섞이면 상점이 낸 돈보다 커질 수 있다.
      * `fees[]` 가 있는데 합이 그 식과 다르면 어느 쪽도 고르지 않고 null(「모름」, 수수료 줄을 적지 않는다). 금액이 비어도 null.
+     * 취소 줄은 최상위 amount 가 그 취소의 금액(`|amount| == cancelAmount`)이고 amount 와 payOutAmount 의 부호가 같을 때만 낸다 —
+     * 취소 줄 칸의 뜻은 문서에 없다(최상위 amount 가 원래 결제 금액이면 결제 금액 전체가 수수료로 읽힌다).
      */
     private fun TossSettlementRow.fee(payout: Long): Long? {
-        val fee = (amount ?: return null) - payout
+        val amount = amount ?: return null
+        cancel?.let { if (Math.abs(amount) != it.cancelAmount || java.lang.Long.signum(amount) != java.lang.Long.signum(payout)) return null }
+        val fee = amount - payout
         val listed = fees?.map { it.fee ?: return null }?.sum() ?: return fee
         return fee.takeIf { it == listed }
     }

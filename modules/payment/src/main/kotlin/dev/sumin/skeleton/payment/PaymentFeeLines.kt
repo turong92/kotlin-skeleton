@@ -2,6 +2,7 @@ package dev.sumin.skeleton.payment
 
 import java.time.Instant
 import java.time.LocalDate
+import kotlin.math.abs
 
 /** 수수료 줄이 결제의 것인가 환불(취소 · 조정)의 것인가. */
 enum class PaymentFeeLineKind { PAYMENT, REFUND }
@@ -56,7 +57,8 @@ internal fun pushedPaymentFeeLine(provider: String, order: PaymentOrder, event: 
 
 /**
  * 웹훅이 수수료를 실어 준 환불(환불 · 차지백) 하나의 수수료 줄 — 줄 키 = 결제사 환불 번호. 결제사는 조정의 크기를 양수로 말하므로
- * 되돌린 수수료 · 세금 · 지급액을 음수로 적는다(금액은 토스 취소 줄처럼 양수). 수수료 · 우리 몫 중 하나라도 모르면 null.
+ * 되돌린 수수료 · 세금 · 지급액을 음수로 적는다(금액은 토스 취소 줄처럼 양수). 문서에 부호가 없어 결제사가 음수로 줘도 `-abs` 로 고정한다.
+ * 수수료 · 우리 몫 중 하나라도 모르면 null.
  */
 internal fun pushedRefundFeeLine(provider: String, refund: PaymentRefund, event: PushedRefund, at: Instant): PaymentFeeLine? {
     val fee = event.fee ?: return null
@@ -64,7 +66,7 @@ internal fun pushedRefundFeeLine(provider: String, refund: PaymentRefund, event:
     val key = refund.providerRefundId ?: return null
     return PaymentFeeLine(
         provider, key, refund.orderId, refund.id, PaymentFeeLineKind.REFUND, event.amount.normalizedCurrency,
-        amount = event.amount.amount, fee = -fee, withheldTax = -(event.tax ?: 0), payout = -earnings, payoutDate = null, recordedAt = at,
+        amount = event.amount.amount, fee = -abs(fee), withheldTax = -abs(event.tax ?: 0), payout = -abs(earnings), payoutDate = null, recordedAt = at,
     )
 }
 
@@ -72,6 +74,7 @@ internal fun pushedRefundFeeLine(provider: String, refund: PaymentRefund, event:
  * 대사에서 맞은 줄의 수수료 줄 — 순수 함수. [mismatches] 에 든 결제 키의 줄은 적지 않는다. 수수료 · 지급액 중 하나라도 모르는 줄도 적지 않는다(추정하지 않는다).
  * - 결제: 그날 안의 결제 줄을 결제 키마다 합친다(금액 · 수수료 · 지급액). 줄 키 = 결제 키.
  * - 취소: 그날 안의 취소 줄마다, 장부의 그날 `SUCCEEDED` 환불 중 `providerRefundId` 가 그 줄의 [SettlementTransaction.transactionKey] 인 것에 잇는다. 못 이으면 적지 않는다.
+ * - 같은 날 결제 · 전액 취소(결제 줄 없이 취소 줄만): 취소 줄이 모두 환불 수수료 줄이 됐고 합이 결제 금액 전부면 수수료 0 결제 줄을 적는다.
  */
 fun settledFeeLines(
     provider: String,
@@ -108,6 +111,23 @@ fun settledFeeLines(
         lines += PaymentFeeLine(
             provider, transactionKey, refund.orderId, refund.id, PaymentFeeLineKind.REFUND, refund.amount.normalizedCurrency,
             amount = line.amount, fee = line.fee, withheldTax = 0, payout = line.payout, payoutDate = line.payoutDate, recordedAt = at,
+        )
+    }
+
+    // 같은 날 결제 · 전액 취소: 결제사는 취소 줄만 보낸다 — 결제 줄이 끝내 없으니 결제 수수료 0 을 사실로 적는다.
+    // 그날 결제한 주문이고, 결제 줄이 하나도 없고, 그날 취소 줄이 모두 환불 수수료 줄이 됐고 그 합이 결제 금액 전부일 때만.
+    val paymentKeys = transactions.filter { it.kind == SettlementTransactionKind.PAYMENT }.map { it.providerPaymentId }.toSet()
+    val refundLinesByOrder = lines.filter { it.kind == PaymentFeeLineKind.REFUND }.groupBy { it.orderId }
+    orders.filter { it.paidAt != null && it.paidAt >= from && it.paidAt < until && it.providerPaymentId != null }.forEach { order ->
+        val key = order.providerPaymentId!!
+        if (key in paymentKeys || key in paymentMismatch || key in cancelMismatch) return@forEach
+        val cancels = transactions.filter { it.kind == SettlementTransactionKind.CANCEL && inDay(it) && it.providerPaymentId == key }
+        val written = refundLinesByOrder[order.id].orEmpty()
+        val paid = order.paidAmount ?: order.amount.amount
+        if (cancels.isEmpty() || written.size != cancels.size || written.sumOf { it.amount } != paid) return@forEach
+        lines += PaymentFeeLine(
+            provider, key, order.id, refundId = null, PaymentFeeLineKind.PAYMENT, order.amount.normalizedCurrency,
+            amount = paid, fee = 0, withheldTax = 0, payout = paid, payoutDate = null, recordedAt = at,
         )
     }
     return lines

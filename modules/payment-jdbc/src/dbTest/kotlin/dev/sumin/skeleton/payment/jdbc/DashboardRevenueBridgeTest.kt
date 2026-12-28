@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 
 /**
  * 돈 회귀: 매출 계단. 모든 경우에 순매출 막대 = 순매출 타일([NetRevenueMetric]), 합계 막대 = 순매출 − 수수료 − 세금 = 겹의 합.
- * 수수료를 모르는 몫은 추정하지 않고 「정산 전」(수수료를 알려 주는 결제사) · 「결제사」(알려 주지 않는 결제사) 겹으로 남는다. 두 방언에서 같다.
+ * 수수료를 모르는 몫은 추정하지 않고 「수수료 아직 모름」(수수료를 알려 주는 결제사) · 「결제사」(알려 주지 않는 결제사) 겹으로 남는다. 두 방언에서 같다.
  */
 class DashboardRevenueBridgeTest {
     private val week1 = range("2026-10-12T00:00:00Z", "2026-10-19T00:00:00Z")
@@ -152,19 +152,24 @@ class DashboardRevenueBridgeTest {
     }
 
     @Test
-    fun `a same-day full cancel leaves only the cancel line - the payment is not pending`() {
-        // 토스: 같은 날 결제 · 전액 취소는 정산에 취소 줄만 온다 — 결제 줄이 끝내 오지 않는다
+    fun `a same-day full cancel is known through the zero payment line the reconcile writes - a payment line is never guessed`() {
+        // 토스: 같은 날 결제 · 전액 취소는 정산에 취소 줄만 온다 — 대사가 그 주문에 수수료 0 결제 줄을 적는다
         paid("ord_1", 10000, "2026-10-13T01:00:00Z")
         val r = refund("ord_1", 10000, "2026-10-13T02:00:00Z")
+        paymentLine("ord_1", 10000, fee = 0)
         refundLine("ord_1", r, 10000, fee = 0)
-        // 부분 취소만 있고 결제 줄이 없는 주문은 아직 정산 전이다
+        // 부분 취소만 있고 결제 줄이 없는 주문은 수수료를 아직 모른다
         paid("ord_2", 5000, "2026-10-13T03:00:00Z")
         val r2 = refund("ord_2", 1000, "2026-10-13T04:00:00Z")
         refundLine("ord_2", r2, 1000, fee = -30)
+        // 전액 환불됐어도 결제 줄이 없으면 결제 수수료를 모른다 — 환불 줄만 보고 「앎」으로 짐작하지 않는다
+        paid("ord_3", 2000, "2026-10-13T05:00:00Z")
+        val r3 = refund("ord_3", 2000, "2026-10-18T05:00:00Z")
+        refundLine("ord_3", r3, 2000, fee = -60)
 
         val krw = steps(week1).getValue("KRW")
 
-        assertEquals(mapOf("settled" to (0L - 1000 + 30), "pending" to 5000L), krw.parts())
+        assertEquals(mapOf("settled" to (0L - 1000 + 30 - 2000 + 60), "pending" to 7000L), krw.parts())
     }
 
     @Test

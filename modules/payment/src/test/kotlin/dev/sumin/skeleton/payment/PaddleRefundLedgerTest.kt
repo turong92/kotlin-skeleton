@@ -309,6 +309,15 @@ class PaddleRefundLedgerTest {
     }
 
     @Test
+    fun `an adjustment whose totals come negative is still written negative - the sign is not flipped back`() {
+        val order = paidOrder()
+        feed(adjustment(order, "adj_n1", PushedRefundStatus.APPROVED).copy(fee = -25, earnings = -434, tax = -40))
+
+        val line = kit.store.feeLines().single()
+        assertEquals(listOf(-25L, -40L, -434L), listOf(line.fee, line.withheldTax, line.payout))
+    }
+
+    @Test
     fun `a rejected refund adjustment or one without a fee writes no fee line`() {
         val order = paidOrder()
         feed(adjustment(order, "adj_x1", PushedRefundStatus.APPROVED))
