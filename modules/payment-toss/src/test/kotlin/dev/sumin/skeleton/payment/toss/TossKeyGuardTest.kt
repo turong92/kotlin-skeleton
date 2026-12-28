@@ -176,6 +176,15 @@ class TossKeyGuardTest {
     }
 
     @Test
+    fun `a settlement client whose response limit is shorter than settlement-timeout is a warning while reconcile is on`(): Unit = run {
+        fun warned(limit: Duration?) = TossKeyGuard(TossPaymentProperties(enabled = true, secretKey = testSecret, clientKey = testClient), settlementResponseTimeout = { limit })
+            .warnings(local).filter { "skeleton.http.clients.payment-toss-settlement.response-timeout" in it }
+        assertEquals(1, warned(Duration.ofSeconds(5)).size)
+        assertEquals(0, warned(Duration.ofSeconds(60)).size)
+        assertEquals(0, warned(null).size, "reconcile off")
+    }
+
+    @Test
     fun `with a ledger a refund settle delay that is not longer than the response limit fails the start too`() {
         val problems = guard(ledger = true, responseTimeout = Duration.ofSeconds(30), settleDelay = Duration.ofSeconds(30)).problems(local)
         assertEquals(1, problems.count { "skeleton.payment.refund.settle-delay" in it }, "$problems")

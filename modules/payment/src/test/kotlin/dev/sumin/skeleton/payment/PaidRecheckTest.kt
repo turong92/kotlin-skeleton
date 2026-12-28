@@ -136,6 +136,18 @@ class PaidRecheckTest {
         assertFailsWith<IllegalArgumentException> { PaymentProperties.PaidRecheck(enabled = true, after = List(6) { Duration.ofHours(it + 1L) }) }
         assertFailsWith<IllegalArgumentException> { PaymentProperties.PaidRecheck(enabled = true, after = listOf(Duration.ZERO)) }
     }
+
+    @Test
+    fun `an order fulfilled days late gets its past rounds as one task now`(): Unit = run {
+        val (kit, _, order) = paidWithoutWebhook()
+        val earlier = kit.rechecks().size
+        kit.advance(Duration.ofDays(4))
+
+        kit.store.inTransaction { kit.paidRecheck.schedule(order) }
+
+        val late = kit.rechecks().drop(earlier).map { it.task.runAt }
+        assertEquals(listOf(kit.time.now(), order.paidAt!!.plus(Duration.ofHours(168))), late)
+    }
 }
 
 /** 조회는 되고 웹훅은 없는 결제사 — 승인 · 결제창 · 환불 · 조회만 넘긴다. */

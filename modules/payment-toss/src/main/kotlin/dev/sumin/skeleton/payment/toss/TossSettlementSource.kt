@@ -45,7 +45,7 @@ class TossSettlementSource(
 
     private fun fetch(from: LocalDate, to: LocalDate, page: Int): List<TossSettlementRow> =
         requireNotNull(
-            httpClient.getResponse(properties.clientName, properties.settlementPath, Array<TossSettlementRow>::class.java) {
+            httpClient.getResponse(properties.settlementClientName, properties.settlementPath, Array<TossSettlementRow>::class.java) {
                 baseUrl(properties.baseUrl)
                 queryParam("startDate", from.toString())
                 queryParam("endDate", to.toString())

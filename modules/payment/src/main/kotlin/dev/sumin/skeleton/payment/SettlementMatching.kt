@@ -29,6 +29,8 @@ data class SettlementMismatch(val kind: SettlementMismatchKind, val orderId: Str
  *   「결제사엔 없음」은 `paid_at` 이 그날 안이고 결제사가 정산하는 주문만 본다(`settlement` 이 결제사가 아닌 주문은 정산 내역에 없다).
  * - 취소는 결제 한 건마다 그날 취소 합계 ↔ 그날 `completed_at` 인 `SUCCEEDED` 환불 합계([refunds], [refundOrders] 는 그 환불의 주문). 자정 근처의 취소는
  *   결제사 시각과 장부 시각이 다른 날로 갈려 이틀 연달아 불일치로 보일 수 있다 — 고치지 않고 알리기만 하므로 운영자가 「결제사와 맞추기」로 확인한다.
+ *   장부가 뒤늦게 되살린 환불 줄(결제사 콘솔 취소를 맞추기로 들인 줄)도 `completed_at` 이 되살린 시각이라, 결제사 취소일과 되살린 날 두 날짜 모두 불일치로 보인다
+ *   (그 주문엔 이미 `REFUND_MISMATCH` 표시가 있다).
  */
 fun matchSettlement(
     from: Instant,
@@ -44,12 +46,15 @@ fun matchSettlement(
     val ordersByKey = orders.filter { it.providerPaymentId != null }.associateBy { it.providerPaymentId!! }
     val ordersById = orders.associateBy { it.id }
 
-    payments.filter { inDay(it.occurredAt) }.forEach { tx ->
-        val order = ordersByKey[tx.providerPaymentId] ?: tx.orderId?.let { ordersById[it] }
+    // 한 결제가 결제 줄 여럿으로 올 수 있다 — 키마다 합친 뒤 비교한다.
+    // 주문 번호로 짝짓는 것은 장부 주문에 결제 키가 없을 때만 — 키가 있는데 다른 키로 온 승인은 「장부엔 없음」으로 남긴다(이상 신호)
+    payments.filter { inDay(it.occurredAt) }.groupBy { it.providerPaymentId }.forEach { (key, lines) ->
+        val orderId = lines.firstNotNullOfOrNull { it.orderId }
+        val order = ordersByKey[key] ?: orderId?.let { ordersById[it] }?.takeIf { it.providerPaymentId == null }
         if (order == null) {
-            mismatches += SettlementMismatch(SettlementMismatchKind.MISSING_IN_LEDGER, tx.orderId, tx.providerPaymentId)
-        } else if ((order.paidAmount ?: order.amount.amount) != tx.amount || order.amount.normalizedCurrency != tx.currency.trim().uppercase()) {
-            mismatches += SettlementMismatch(SettlementMismatchKind.AMOUNT_MISMATCH, order.id, tx.providerPaymentId)
+            mismatches += SettlementMismatch(SettlementMismatchKind.MISSING_IN_LEDGER, orderId, key)
+        } else if ((order.paidAmount ?: order.amount.amount) != lines.sumOf { it.amount } || lines.any { order.amount.normalizedCurrency != it.currency.trim().uppercase() }) {
+            mismatches += SettlementMismatch(SettlementMismatchKind.AMOUNT_MISMATCH, order.id, key)
         }
     }
 

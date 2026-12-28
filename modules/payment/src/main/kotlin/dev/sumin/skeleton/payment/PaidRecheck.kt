@@ -25,12 +25,17 @@ class PaidRecheckTaskHandler(
 
     override val type: String = PaymentTaskTypes.PAID_RECHECK
 
-    /** 지급 트랜잭션 안에서 — 켜져 있고 대상 결제사면 [PaymentProperties.PaidRecheck.after] 마다 작업 하나(결제 시각부터). */
+    /**
+     * 지급 트랜잭션 안에서 — 켜져 있고 대상 결제사면 [PaymentProperties.PaidRecheck.after] 마다 작업 하나(결제 시각부터).
+     * 지급이 늦어 이미 지난 회차는 지금 하나로 합친다(한 번 물으면 그때까지의 취소가 다 보인다 — 몰아서 여러 번 묻지 않는다).
+     */
     fun schedule(order: PaymentOrder) {
         val config = properties.paidRecheck
         if (!config.enabled || lookupWithoutWebhook(order) == null) return
-        val from = order.paidAt ?: writer.now()
-        config.after.forEach { tasks.enqueue(PaymentTask(type, order.id, runAt = from.plus(it))) }
+        val now = writer.now()
+        val from = order.paidAt ?: now
+        val (past, future) = config.after.map { from.plus(it) }.partition { it <= now }
+        (listOfNotNull(now.takeIf { past.isNotEmpty() }) + future).forEach { tasks.enqueue(PaymentTask(type, order.id, runAt = it)) }
     }
 
     override fun handle(run: PaymentTaskRun) {

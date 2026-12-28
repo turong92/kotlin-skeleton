@@ -30,7 +30,7 @@
 | 웹훅 해석 `PaymentWebhookGateway` | `PAYMENT_STATUS_CHANGED` | `signed=false`(주소의 비밀 조각이 필수). **결제 키 · 주문 번호만** 꺼낸다 — 본문의 상태 · 금액은 읽지 않는다. 이벤트 키 = 헤더 `tosspayments-webhook-transmission-id`, 없으면 본문 sha256 |
 | 자동결제 `PaymentBillingGateway` | 발급 `POST /v1/billing/authorizations/issue` · 승인 `POST /v1/billing/{billingKey}` · 삭제 `DELETE /v1/billing/{billingKey}` | 구독용(`payment` 의 구독 서비스가 쓴다). 카드 등록 창 값 `kind=TOSS_BILLING_AUTH`(클라이언트 키는 결제창과 같은 규칙). 승인은 `Idempotency-Key` = 주문 번호이고 응답을 결제 승인과 **같은 규칙**으로 읽는다. 삭제는 이미 없는 키(`INVALID_BILL_KEY_REQUEST` · `NOT_FOUND_BILLING`)를 정상으로 읽는다. 빌링키는 응답 · 로그 · `toString` 에 나오지 않는다. 진짜 토스로 잰 것은 [real-provider-setup §11.7](../real-provider-setup.md) |
 | 모드 | 시크릿 키 접두사 `test_` → TEST · `live_` → LIVE | 주문 줄에 박고 가드가 본다 |
-| 정산 내역 `PaymentSettlementSource` | `GET /v1/settlements`(`startDate` · `endDate`, `page` 1부터 · `size` 최대 5000) | `TossSettlementSource` — 장부의 정산 대사([payment](payment.md) 「정산 대사」)가 쓴다. 마지막 쪽 표시가 없어 받은 줄이 `size` 보다 적으면 멈추고, `max-calls` 를 넘으면 「읽지 못함」. `cancel` 이 있는 줄은 취소(`cancel.cancelAmount`), 없는 줄은 결제(`amount`). 날짜는 Asia/Seoul 로 읽는다(문서에 시간대가 없어 둔 가정). 설정 `settlement-path` · `settlement-page-size` · `settlement-timeout`(60초, 문서 권장). 프로젝트 모드에서는 서지 않는다 |
+| 정산 내역 `PaymentSettlementSource` | `GET /v1/settlements`(`startDate` · `endDate`, `page` 1부터 · `size` 최대 5000) | `TossSettlementSource` — 장부의 정산 대사([payment](payment.md) 「정산 대사」)가 쓴다. 마지막 쪽 표시가 없어 받은 줄이 `size` 보다 적으면 멈추고, `max-calls` 를 넘으면 「읽지 못함」. `cancel` 이 있는 줄은 취소(`cancel.cancelAmount`), 없는 줄은 결제(`amount`). 날짜는 Asia/Seoul 로 읽는다(문서에 시간대가 없어 둔 가정). 설정 `settlement-path` · `settlement-page-size`(기본 1000 — 쪽 크기 × 줄 크기(1KB 안팎)가 `skeleton.http.max-in-memory-size` 를 넘지 않게) · `settlement-timeout`(60초, 문서 권장) · `settlement-client-name`(기본 `payment-toss-settlement` — 승인 클라이언트와 따로 두어 `skeleton.http.clients.payment-toss-settlement.response-timeout: 60s` 로 올린다, 짧으면 기동 경고). 줄 수가 정확히 `max-calls × size` 면 끝을 확인할 다음 쪽이 상한에 걸려 다 받았어도 「읽지 못함」이 된다(드물어 그대로 둔다). 프로젝트 모드에서는 서지 않는다 |
 
 상태 대응: `READY` · `IN_PROGRESS` · `WAITING_FOR_DEPOSIT` → 진행 중 / `DONE` → 받았다 / `PARTIAL_CANCELED` → 일부 환불 / `CANCELED` → 전액 환불 / `ABORTED` → 실패 / `EXPIRED` → 만료.
 **모르는 상태는 추측하지 않고 읽을 수 없는 응답으로 던진다**(모름으로 분류된다).
@@ -86,6 +86,7 @@
 | 장부가 있는데 `skeleton.http.clients.payment-toss.response-timeout` 이 10초보다 짧다 | 경고 |
 | 장부가 있는데 `skeleton.payment.reconcile.first-delay` 가 `response-timeout` 보다 **길지 않다**(같거나 짧다) | **기동 실패**(어느 환경이든) — 조회 작업이 아직 진행 중인 승인과 겹치지 않게(스펙 §9.2). 장부가 없으면 보지 않는다 |
 | 장부가 있는데 `skeleton.payment.refund.settle-delay` 가 `response-timeout` 보다 **길지 않다**(같거나 짧다) | **기동 실패**(어느 환경이든) — 환불 정산 작업이 아직 진행 중인 환불 요청을 「적용되지 않았다」로 닫아 이중 환불이 되지 않게. 장부가 없으면 보지 않는다 |
+| 정산 대사(`skeleton.payment.settlement-reconcile.enabled`)를 켰는데 `skeleton.http.clients.<settlement-client-name>.response-timeout`(기본 `payment-toss-settlement`, 없으면 `skeleton.http.default-response-timeout` 5초)이 `settlement-timeout` 보다 짧다 | 경고 — 요청 단위 `settlement-timeout` 은 클라이언트 단위 제한보다 길어질 수 없어 느린 정산 조회가 끊기고 그날이 「읽지 못함」이 된다. 단건 모드만 |
 
 장부 유무는 `PaymentLedgerStore` 타입의 빈이 있는가로 가려낸다(타입 참조). 장부가 없는 조립에서는 장부 줄이 모두 꺼진다.
 

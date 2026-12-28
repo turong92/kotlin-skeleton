@@ -14,7 +14,8 @@ skeleton:
     lookup-timeout: 10s                             # 조회 한 번의 제한 시간(요청 단위 — 클라이언트 단위 응답 제한보다 짧을 때만 뜻이 있다). 환불 전 확인 조회는 이 시간 안에 한 번, 재시도 없음
     settlement-path: /v1/settlements                # 정산 조회(skeleton.payment.settlement-reconcile.enabled 일 때만 쓴다). 프로젝트 모드에서는 정산 원천이 서지 않는다
     settlement-page-size: 1000                      # 한 페이지 줄 수(1~5000, 토스 최대 5000). 받은 줄이 이보다 적으면 마지막 페이지. 쪽 크기 × 줄 크기(1KB 안팎)가 skeleton.http.max-in-memory-size(기본 2MB)를 넘지 않게
-    settlement-timeout: 60s                         # 정산 조회 한 페이지의 제한 시간
+    settlement-timeout: 60s                         # 정산 조회 한 페이지의 제한 시간(요청 단위 — skeleton.http.clients.<settlement-client-name>.response-timeout 보다 길어질 수 없어 그 값도 60s 로 둔다, 짧으면 기동 경고)
+    settlement-client-name: payment-toss-settlement # 정산 조회만 쓰는 외부 HTTP 클라이언트 이름 — 승인 클라이언트(client-name)의 응답 제한을 올리면 승인 쪽 가드(reconcile.first-delay > response-timeout)에 걸려 따로 둔다
     allow-test-keys-in-protected-env: false         # true 면 skeleton.env=stage|prod 에서 테스트 키로 서는 것을 일부러 허락한다(경고로 내려간다)
     easy-pays: []                                   # 결제창 안에서 바로 열 간편결제 코드: TOSSPAY · NAVERPAY · KAKAOPAY · SAMSUNGPAY · LPAY · PAYCO · SSG · APPLEPAY · PINPAY. 비면 카드 단추 하나(지금과 같다). 있으면 GET /config 의 easyPays(주문 전에 단추를 그리는 용)와 checkout 응답 attributes.easyPays 로 나가 프론트가 단추를 하나씩 그린다. 상점 계약(MID)에 있는 것만 열린다. 모르는 코드는 기동 실패. 프로젝트 모드는 프로젝트마다 자기 목록(공통에서 물려받으면 기동 실패). 단건 결제만(자동결제 카드 등록 창에는 간편결제가 없다)
     supported-currencies: [KRW]                     # 이 통화는 이 제공자로 라우팅

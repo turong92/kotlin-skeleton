@@ -114,6 +114,23 @@ class SettlementReconcileTest {
     }
 
     @Test
+    fun `a line with our order id but another payment key is a mismatch even when the amount agrees`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        source.lines += paidLine(order).copy(providerPaymentId = "pay_other")
+        reconcile()
+        assertEquals(1, recorded())
+    }
+
+    @Test
+    fun `payment lines of one key are added up before they are compared`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        source.lines += paidLine(order, amount = order.amount.amount - 1000)
+        source.lines += paidLine(order, amount = 1000)
+        reconcile()
+        assertEquals(0, recorded())
+    }
+
+    @Test
     fun `switched off - no task is queued and nothing is read`(): Unit = with(Fixture(enabled = false)) {
         kit.paid()
         reconcile()

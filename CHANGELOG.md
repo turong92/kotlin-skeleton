@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### payment — 결제사 정산 내역 일괄 대사 (2026-12-28)
 
 - `skeleton.payment.settlement-reconcile`(기본 꺼짐): 결제사 모듈의 `PaymentSettlementSource`(지금은 `payment-toss` 의 `TossSettlementSource`, `GET /v1/settlements`)가 준 하루치 결제 · 취소 줄을 장부와 맞춘다 — 결제사엔 있고 장부엔 없음 · 장부 결제가 결제사에 없음 · 금액 · 통화 다름 · 취소 합계 다름. **장부를 고치지 않고** 날짜당 경보 한 번(`PAYMENT_SETTLEMENT_MISMATCH`, 읽지 못하면 `PAYMENT_SETTLEMENT_RECONCILE_FAILED`)과 `payment_settlement_runs` 한 줄(새 마이그레이션, 두 방언)만 남긴다 — 고치는 길은 운영자의 「결제사와 맞추기」. 날짜당 한 번은 DB 기본 키가 지킨다. 기동 때 가장 최근 날짜부터 걸고 지난 날짜는 소급하지 않는다.
+- **앱이 저장소를 직접 구현했으면 컴파일이 깨진다**: `PaymentLedgerStore` 에 `listOrdersPaidBetween` · `listRefundsCompletedBetween` · `findSettlementRun`, `PaymentLedgerTx` 에 `insertSettlementRunIfAbsent` · `recordSettlementRun` 이 기본 구현 없이 더해졌다(`payment-jdbc` · 메모리 대역은 구현함). 직접 구현한 앱은 다섯을 채운다.
+- 리뷰 반영: 결제 줄은 결제 키마다 합친 뒤 견주고, 주문 번호로 짝짓는 것은 장부 주문에 결제 키가 없을 때만(키가 다르면 「장부엔 없음」). 토스 정산 조회는 따로 이름 붙인 외부 HTTP 클라이언트 `skeleton.payment-toss.settlement-client-name`(기본 `payment-toss-settlement`)을 쓴다 — 요청 단위 `settlement-timeout`(60s)은 클라이언트 단위 `response-timeout`(기본 5s)보다 길어질 수 없어 `skeleton.http.clients.payment-toss-settlement.response-timeout: 60s` 를 같이 둔다(짧으면 `TossKeyGuard` 경고). 결제 뒤 다시 조회는 지급이 늦어 이미 지난 회차를 지금 작업 하나로 합친다. 문서: 되살린 환불 줄 · 큐 `stale-lock-timeout` · 경보 두 번(`JOB_DEAD`) · 웹훅 판단의 틈 · 쪽 상한 끝.
 
 ### payment — 웹훅 없는 결제사의 결제 뒤 다시 조회 (2026-12-28)
 

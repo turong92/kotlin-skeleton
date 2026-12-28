@@ -23,6 +23,8 @@ import java.time.Duration
  * @param responseTimeout 이 모듈의 외부 HTTP 클라이언트 응답 제한(`skeleton.http.clients.<client-name>.response-timeout`)
  * @param reconcileFirstDelay 승인 선점 뒤 첫 조회까지(`skeleton.payment.reconcile.first-delay`)
  * @param refundSettleDelay 환불 선점 뒤 첫 조회까지(`skeleton.payment.refund.settle-delay`)
+ * @param settlementResponseTimeout 정산 조회 클라이언트(`settlement-client-name`)의 응답 제한 — 정산 대사가 꺼졌으면 null. `settlement-timeout` 보다 짧으면 경고한다
+ *   (요청 단위 제한은 클라이언트 단위 제한보다 길어질 수 없다).
  */
 class TossKeyGuard(
     private val properties: TossPaymentProperties,
@@ -31,6 +33,7 @@ class TossKeyGuard(
     private val responseTimeout: () -> Duration = { Duration.ofSeconds(5) },
     private val reconcileFirstDelay: () -> Duration = { PaymentProperties.Reconcile().firstDelay },
     private val refundSettleDelay: () -> Duration = { PaymentProperties.Refund().settleDelay },
+    private val settlementResponseTimeout: () -> Duration? = { null },
 ) : DeployGuard {
     override val name: String = "payment-toss"
 
@@ -117,6 +120,13 @@ class TossKeyGuard(
         }
         if (ledger && responseTimeout() < MIN_CONFIRM_RESPONSE_TIMEOUT) {
             add("skeleton.http.clients.payment-toss.response-timeout is shorter than ${MIN_CONFIRM_RESPONSE_TIMEOUT.seconds}s while the payment ledger is present: a normal confirm would often end as 'unknown' and wait for a lookup")
+        }
+        val settlementLimit = settlementResponseTimeout()
+        if (settlementLimit != null && settlementLimit < properties.settlementTimeout) {
+            add(
+                "skeleton.http.clients.${properties.settlementClientName}.response-timeout (${settlementLimit.seconds}s) is shorter than skeleton.payment-toss.settlement-timeout " +
+                    "(${properties.settlementTimeout.seconds}s) while settlement reconcile is on: a slow settlement read is cut at the client limit and the day ends unread",
+            )
         }
     }
 

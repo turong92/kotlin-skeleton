@@ -11,6 +11,7 @@ import dev.sumin.skeleton.payment.PaymentGatewaySource
 import dev.sumin.skeleton.payment.PaymentProperties
 import dev.sumin.skeleton.payment.PaymentProviderCredentialAlert
 import dev.sumin.skeleton.payment.PaymentSettlementSource
+import java.time.Duration
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionOutcome
@@ -114,14 +115,16 @@ class TossPaymentAutoConfiguration {
         environment: Environment,
         outboundHttp: ObjectProvider<OutboundHttpProperties>,
         paymentProperties: ObjectProvider<PaymentProperties>,
-    ): TossKeyGuard = guard(properties, applicationContext, environment, outboundHttp, paymentProperties)
+    ): TossKeyGuard = guard(properties, applicationContext, environment, outboundHttp, paymentProperties, settlementSource = true)
 
+    /** @param settlementSource 이 모드에 정산 원천([tossSettlementSource])이 있는가 — 프로젝트 모드는 만들지 않는다 */
     private fun guard(
         properties: TossPaymentProperties,
         applicationContext: ApplicationContext,
         environment: Environment,
         outboundHttp: ObjectProvider<OutboundHttpProperties>,
         paymentProperties: ObjectProvider<PaymentProperties>,
+        settlementSource: Boolean = false,
     ): TossKeyGuard =
         TossKeyGuard(
             properties = properties,
@@ -130,14 +133,21 @@ class TossPaymentAutoConfiguration {
                 environment.getProperty("skeleton.job-queue.enabled", Boolean::class.java, true) &&
                     environment.getProperty("skeleton.job-queue.worker-enabled", Boolean::class.java, true)
             },
-            responseTimeout = {
-                val outbound = outboundHttp.getIfAvailable { OutboundHttpProperties() }
-                outbound.clients[properties.clientName]?.responseTimeout ?: outbound.defaultResponseTimeout
+            responseTimeout = { clientResponseTimeout(outboundHttp, properties.clientName) },
+            settlementResponseTimeout = {
+                val reconcileOn = paymentProperties.getIfAvailable { PaymentProperties() }.settlementReconcile.enabled
+                if (settlementSource && reconcileOn) clientResponseTimeout(outboundHttp, properties.settlementClientName) else null
             },
             // 문자열 키가 아니라 묶인 PaymentProperties 에서 읽는다 — 이름을 고쳐도 가드가 말없이 기본값을 보지 않게
             reconcileFirstDelay = { paymentProperties.getIfAvailable { PaymentProperties() }.reconcile.firstDelay },
             refundSettleDelay = { paymentProperties.getIfAvailable { PaymentProperties() }.refund.settleDelay },
         )
+
+    /** 외부 HTTP 클라이언트 하나의 응답 제한 — `ExternalHttpClient` 와 같은 순서(클라이언트 값, 없으면 기본값). */
+    private fun clientResponseTimeout(outboundHttp: ObjectProvider<OutboundHttpProperties>, clientName: String): Duration {
+        val outbound = outboundHttp.getIfAvailable { OutboundHttpProperties() }
+        return outbound.clients[clientName]?.responseTimeout ?: outbound.defaultResponseTimeout
+    }
 
     internal class TossSecretKeyConfigured : SpringBootCondition() {
         override fun getMatchOutcome(context: ConditionContext, metadata: AnnotatedTypeMetadata): ConditionOutcome =

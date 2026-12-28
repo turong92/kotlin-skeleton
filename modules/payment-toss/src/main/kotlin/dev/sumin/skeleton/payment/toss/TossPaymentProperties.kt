@@ -32,8 +32,13 @@ data class TossPaymentProperties(
     /** 정산 조회 한 페이지의 줄 수(토스 최대 5000). */
     // 정산 줄 한 줄은 카드 · 수수료 칸까지 1KB 안팎 — 5000 줄 한 쪽은 skeleton.http.max-in-memory-size(기본 2MB)를 넘을 수 있어 1000 을 기본으로 둔다
     val settlementPageSize: Int = 1000,
-    /** 정산 조회 한 번의 제한 시간 — 토스는 최대 60초 걸릴 수 있다며 60초 이상을 권한다. */
+    /**
+     * 정산 조회 한 번의 제한 시간 — 토스는 최대 60초 걸릴 수 있다며 60초 이상을 권한다. 요청 단위라 클라이언트 단위
+     * `skeleton.http.clients.<settlement-client-name>.response-timeout` 보다 길어질 수 없다 — 그 값도 같이 올린다(짧으면 기동 경고).
+     */
     val settlementTimeout: Duration = Duration.ofSeconds(60),
+    /** 정산 조회만 쓰는 외부 HTTP 클라이언트 이름 — 승인 클라이언트(`client-name`)의 응답 제한을 60초로 올리면 승인 쪽 가드(`reconcile.first-delay`)에 걸려 따로 둔다. */
+    val settlementClientName: String = "payment-toss-settlement",
 ) {
     init {
         TossEasyPays.normalize(easyPays)
@@ -45,7 +50,7 @@ data class TossPaymentProperties(
         "TossPaymentProperties(enabled=$enabled, providerId=$providerId, clientName=$clientName, secretKey=${if (secretKey.isBlank()) "<unset>" else "<redacted>"}, " +
             "baseUrl=${if (baseUrl == DEFAULT_BASE_URL) "<default>" else "<set>"}, confirmPath=$confirmPath, cancelPath=$cancelPath, supportedCurrencies=$supportedCurrencies, supportedCountries=$supportedCountries, " +
             "clientKey=$clientKey, lookupPath=$lookupPath, lookupByOrderPath=$lookupByOrderPath, lookupTimeout=$lookupTimeout, allowTestKeysInProtectedEnv=$allowTestKeysInProtectedEnv, easyPays=$easyPays, " +
-            "settlementPath=$settlementPath, settlementPageSize=$settlementPageSize, settlementTimeout=$settlementTimeout)"
+            "settlementPath=$settlementPath, settlementPageSize=$settlementPageSize, settlementTimeout=$settlementTimeout, settlementClientName=$settlementClientName)"
 }
 
 private const val DEFAULT_BASE_URL = "https://api.tosspayments.com"
