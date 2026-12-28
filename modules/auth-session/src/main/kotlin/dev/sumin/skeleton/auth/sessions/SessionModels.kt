@@ -14,6 +14,7 @@ enum class AuthSessionErrorCode(
 ) : ErrorCode {
     REFRESH_INVALID("AUTH.REFRESH_INVALID", HttpStatus.UNAUTHORIZED, "Invalid refresh token", "The refresh token is unknown, expired or revoked"),
     REFRESH_REUSED("AUTH.REFRESH_REUSED", HttpStatus.UNAUTHORIZED, "Refresh token reused", "The refresh token was already used; the session was closed"),
+    SESSION_EVICTED("AUTH.SESSION_EVICTED", HttpStatus.UNAUTHORIZED, "Session evicted", "The session was closed because the account has too many sessions; sign in again"),
     SESSION_NOT_FOUND("AUTH.SESSION_NOT_FOUND", HttpStatus.NOT_FOUND, "Session not found", "Session not found"),
     TOO_MANY_REFRESHES("AUTH.TOO_MANY_REFRESHES", HttpStatus.TOO_MANY_REQUESTS, "Too many token refreshes", "This session refreshed too often; wait and retry. The session is still valid"),
     CSRF_HEADER_REQUIRED("AUTH.CSRF_HEADER_REQUIRED", HttpStatus.FORBIDDEN, "Request header required", "Cookie-based refresh needs the CSRF header"),
@@ -22,6 +23,8 @@ enum class AuthSessionErrorCode(
 class RefreshInvalidException : ApplicationException("Refresh token is invalid", AuthSessionErrorCode.REFRESH_INVALID)
 
 class RefreshReusedException : ApplicationException("Refresh token was reused", AuthSessionErrorCode.REFRESH_REUSED)
+
+class SessionEvictedException : ApplicationException("Session was evicted", AuthSessionErrorCode.SESSION_EVICTED)
 
 class RefreshRateLimitedException(val retryAfterSeconds: Long) : ApplicationException(
     "Too many refreshes", AuthSessionErrorCode.TOO_MANY_REFRESHES, data = mapOf("retryAfterSeconds" to retryAfterSeconds),

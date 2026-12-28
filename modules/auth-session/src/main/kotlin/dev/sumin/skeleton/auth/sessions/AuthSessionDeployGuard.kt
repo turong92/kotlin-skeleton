@@ -30,7 +30,7 @@ class AuthSessionDeployGuard(
     override fun warnings(context: DeployContext): List<String> = buildList {
         if (!context.protectedBy(protectedProfiles)) return@buildList
         views().forEach { (at, p) ->
-            if (p.reuseGrace.isZero) {
+            if (p.reuseGrace.isZero && !p.reuseUnusedSuccessor) {
                 add("${at}skeleton.auth-session.reuse-grace=0s: a refresh whose response is lost (cold start, proxy timeout) ends the session on the retry. Recommended: reuse-grace: 60s (docs/cloud-run-scale-to-zero.md)")
             }
             if (p.delivery == AuthSessionProperties.Delivery.COOKIE && p.cookie.sameSite.equals("None", ignoreCase = true)) {

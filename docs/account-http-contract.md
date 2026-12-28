@@ -266,6 +266,7 @@ Req `{ "token" }` -> `200` AuthTokenResponse (creates the account on first use i
 ### POST /api/v1/auth/refresh  (public; credential = refresh token)
 Req `{ "refreshToken": "r1...." }` (body mode) | cookie (cookie mode). Res `200` AuthTokenResponse with a rotated refresh token.
 Errors: `401 AUTH.REFRESH_INVALID` (unknown/expired/revoked), `401 AUTH.REFRESH_REUSED` (rotated-away token replayed -> family revoked),
+`401 AUTH.SESSION_EVICTED` (the session was closed because the account went over `max-sessions-per-account` — sign out and say why; checked before expiry),
 `403 AUTH.ACCOUNT_SUSPENDED`, `429 AUTH.TOO_MANY_REFRESHES` (this session rotated more than 30 times in 10 minutes; `Retry-After`; the session stays valid — do not sign out). Roles in the new access token are the account's CURRENT roles.
 ### POST /api/v1/auth/logout  (public; idempotent) -> always `204`. Req `{ "refreshToken"? }` / cookie. Revokes that session (also when the token presented was already rotated away — a client that lost the rotation race can still sign out); clears the cookie.
 ### GET /api/v1/auth/sessions  (auth)
@@ -373,6 +374,7 @@ Data export: no endpoint; `AccountDataExporter` is an interface only (not wired)
 | ACCOUNT.ROLE_ESCALATION | 403 | admin grant of a role with permissions the caller lacks |
 | AUTH.REFRESH_INVALID | 401 | refresh token unknown/expired/revoked |
 | AUTH.REFRESH_REUSED | 401 | rotated-away refresh token replayed (family revoked) |
+| AUTH.SESSION_EVICTED | 401 | refresh of a session closed by the per-account session cap |
 | AUTH.SESSION_NOT_FOUND | 404 | revoke of a session that is not yours / does not exist |
 | AUTH.CSRF_HEADER_REQUIRED | 403 | cookie mode refresh / logout without `X-Requested-With` |
 | ACCOUNT.TOKEN_INVALID | 410 | one-time **link** token unknown / expired / used (password reset, magic link, deletion restore token) |

@@ -27,6 +27,12 @@ data class AuthSessionProperties(
      * 이 유예 안에서 도둑이 옛 토큰을 내밀어도 얻는 것은 주인이 이미 가진 후속 토큰뿐이다. 앱이 정한다 — `apps/api` · `apps/sample` 은 60s(관행의 상한: Okta 최대 60초 · Auth0 reuse interval). 콜드 스타트로 응답을 잃은 클라이언트는 이 안에 같은 토큰으로 재시도해야 한다.
      */
     val reuseGrace: Duration = Duration.ZERO,
+    /**
+     * 앱 선택: 쓰고 난 토큰을 다시 내밀어도 그 후속 토큰이 같은 세션에 남아 있고 **아직 쓰이지 않았으면** 시간과 상관없이 같은 후속을 돌려준다
+     * (응답을 잃은 클라이언트가 며칠 뒤 돌아와도 살아난다). 후속이 한 번이라도 쓰였으면 [reuseGrace] 안이어도 재사용 → 세션 종료.
+     * 절대 · 유휴 만료와 철회는 면제하지 않는다. 쓴 토큰을 세션 내내 기억해야 하므로 [reuseMemory] 를 정하면 기동이 거부된다. 기본 false = [reuseGrace] 규칙만.
+     */
+    val reuseUnusedSuccessor: Boolean = false,
     /** 계정 하나가 가질 수 있는 세션 수 — 넘으면 가장 오래 안 쓴(마지막 사용이 가장 이른) 세션부터 닫는다 */
     val maxSessionsPerAccount: Int = 20,
     val rotation: Rotation = Rotation(),
@@ -38,6 +44,7 @@ data class AuthSessionProperties(
     init {
         require(!absoluteTtl.isNegative && !absoluteTtl.isZero && !idleTtl.isNegative && !idleTtl.isZero) { "skeleton.auth-session.*-ttl must be > 0" }
         require(!reuseGrace.isNegative && reuseMemory?.isNegative != true) { "skeleton.auth-session.reuse-* must be >= 0" }
+        require(!reuseUnusedSuccessor || reuseMemory == null) { "skeleton.auth-session.reuse-unused-successor needs reuse-memory unset (remembered for the whole session)" }
         require(maxSessionsPerAccount >= 1) { "skeleton.auth-session.max-sessions-per-account must be >= 1" }
     }
 

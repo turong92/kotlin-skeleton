@@ -246,6 +246,37 @@ class SessionServiceTest {
     }
 
     @Test
+    fun `a session closed by the cap answers SESSION_EVICTED on refresh, even once it is past its lifetime - other closes stay REFRESH_INVALID`() {
+        val s = service(AuthSessionProperties(maxSessionsPerAccount = 1, idleTtl = Duration.ofDays(1)))
+        val evicted = s.open(account.accountId, client); time.advance(Duration.ofMinutes(1))
+        val kept = s.open(account.accountId, client)
+        assertEquals("AUTH.SESSION_EVICTED", code { s.refresh(evicted.refreshToken!!, client) })
+        time.advance(Duration.ofDays(2))
+        assertEquals("AUTH.SESSION_EVICTED", code { s.refresh(evicted.refreshToken!!, client) }, "the reason is checked before the lifetime")
+        assertEquals("AUTH.REFRESH_INVALID", code { s.refresh(kept.refreshToken!!, client) }, "an idle-expired session is not evicted")
+        assertTrue(events.none { it.type == SessionEventType.REFRESH_REUSE_DETECTED })
+    }
+
+    @Test
+    fun `reuse-unused-successor - the previous token days later gets the SAME successor while that successor is unused, then replay is reuse even inside the grace`() {
+        val s = service(AuthSessionProperties(reuseUnusedSuccessor = true, reuseGrace = Duration.ofSeconds(60)))
+        val first = s.open(account.accountId, client)
+        val lost = s.refresh(first.refreshToken!!, client)
+        time.advance(Duration.ofDays(3))
+        repeat(2) { assertEquals(lost.session.refreshToken, s.refresh(first.refreshToken!!, client).session.refreshToken) }
+        assertEquals(1, store.tokenHashes().count { it != SessionService.hash(first.refreshToken!!) }, "no fork - one successor")
+        s.refresh(lost.session.refreshToken!!, client)                // the successor is now used
+        assertEquals("AUTH.REFRESH_REUSED", code { s.refresh(first.refreshToken!!, client) }, "the grace does not excuse an ancestor once its successor was used")
+        assertTrue(events.any { it.type == SessionEventType.REFRESH_REUSE_DETECTED })
+    }
+
+    @Test
+    fun `reuse-unused-successor needs the reuse memory to last the whole session`() {
+        assertFailsWith<IllegalArgumentException> { AuthSessionProperties(reuseUnusedSuccessor = true, reuseMemory = Duration.ofDays(1)) }
+        AuthSessionProperties(reuseUnusedSuccessor = true)
+    }
+
+    @Test
     fun `old used tokens are forgotten after the reuse memory so the table does not grow forever`() {
         val s = service(AuthSessionProperties(reuseMemory = Duration.ofHours(1)))
         var token = s.open(account.accountId, client).refreshToken!!

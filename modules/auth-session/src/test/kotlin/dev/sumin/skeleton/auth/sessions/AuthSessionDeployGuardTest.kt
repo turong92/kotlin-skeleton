@@ -64,6 +64,8 @@ class AuthSessionDeployGuardTest {
         assertEquals(emptyList(), guard.warnings(unset))
         val tuned = AuthSessionProperties(reuseGrace = Duration.ofSeconds(60))
         assertEquals(emptyList(), AuthSessionDeployGuard(tuned, PROTECTED) { NotInMemory }.warnings(prod))
+        val recovering = AuthSessionProperties(reuseUnusedSuccessor = true)
+        assertEquals(emptyList(), AuthSessionDeployGuard(recovering, PROTECTED) { NotInMemory }.warnings(prod), "unused-successor recovery covers a lost response without a grace")
     }
 
     @Test

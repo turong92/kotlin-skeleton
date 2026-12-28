@@ -59,6 +59,8 @@ class SessionService(
         val oldHash = hash(rawToken)
         val token = store.findToken(oldHash) ?: throw RefreshInvalidException()
         val session = store.find(token.sessionId) ?: throw RefreshInvalidException()
+        // 상한으로 밀려난 세션은 이유를 알린다(클라이언트가 "다른 기기가 많다"를 보여 줄 수 있게) — 만료보다 먼저 본다. 재사용 규칙에는 닿지 않는다
+        if (session.revokedAt != null && session.revokedReason == "EVICTED") throw SessionEvictedException()
         if (!isLive(session, now)) throw RefreshInvalidException()
         // 회전마다 토큰 행이 하나 늘어 세션이 끝날 때까지 남는다 — 세션 하나가 창 안에 돌 수 있는 횟수를 묶어 행 수의 상한을 둔다 (유효한 토큰을 낸 세션에만 센다).
         // **이미 쓴 토큰은 한도를 보지 않고** 바로 아래 재사용 규칙으로 간다 — 도둑이 창을 채워 놓고 주인의 옛 토큰을 429 로 덮을 수 없게 (그 경로는 행을 늘리지 않는다)
@@ -75,8 +77,8 @@ class SessionService(
                 usedAt = store.findToken(oldHash)?.usedAt ?: now
             }
         }
-        // 유예 안의 재제시(응답을 잃은 브라우저 · 동시 새로고침)는 **같은 후속 토큰**을 돌려준다 — 새 토큰을 또 찍어 갈래를 만들지도, 세션을 닫지도 않는다
-        if (usedAt != null && !(properties.reuseGrace.toMillis() > 0 && !usedAt.plus(properties.reuseGrace).isBefore(now))) {
+        // 허용된 재제시(응답을 잃은 브라우저 · 동시 새로고침)는 **같은 후속 토큰**을 돌려준다 — 새 토큰을 또 찍어 갈래를 만들지도, 세션을 닫지도 않는다
+        if (usedAt != null && !replayAllowed(session.id, next, usedAt, now)) {
             store.revoke(session.id, now, "REUSE")
             onEvent(
                 SessionEvent(
@@ -87,11 +89,23 @@ class SessionService(
             throw RefreshReusedException()
         }
 
-        store.addToken(session.id, hash(next), now)   // 멱등 — 유예 안의 재제시는 같은 후속 토큰을 그대로 돌려준다
+        store.addToken(session.id, hash(next), now)   // 멱등 — 허용된 재제시는 같은 후속 토큰을 그대로 돌려준다
         store.touch(session.id, now, client.ip, client.userAgent)
         properties.reuseMemory?.let { store.pruneUsedTokens(session.id, now.minus(it)) }
         activity.record(session.accountId)
         return RefreshResult(session.accountId, OpenedSession(session.id, next, session.expiresAt))
+    }
+
+    /**
+     * 쓴 토큰의 재제시를 받아 줄지. `reuse-unused-successor` 면 시간이 아니라 후속 토큰의 상태가 기준이다 — 같은 세션에 있고 아직 안 쓰였을 때만
+     * (없어진 후속을 다시 만들어 주지 않는다: 위 addToken 은 허용된 뒤에만 닿는다). 아니면 [AuthSessionProperties.reuseGrace] 안일 때만.
+     */
+    private fun replayAllowed(sessionId: String, next: String, usedAt: Instant, now: Instant): Boolean {
+        if (properties.reuseUnusedSuccessor) {
+            val successor = store.findToken(hash(next)) ?: return false
+            return successor.sessionId == sessionId && successor.usedAt == null
+        }
+        return properties.reuseGrace.toMillis() > 0 && !usedAt.plus(properties.reuseGrace).isBefore(now)
     }
 
     /** 토큰 하나로 그 세션을 닫는다. 모르는 토큰 · 이미 닫힌 세션도 조용히 (로그아웃은 멱등) */

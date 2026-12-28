@@ -49,7 +49,7 @@ class SessionController(
     private val tokens: AuthTokenResponseFactory,
 ) {
     @Operation(summary = "Exchange a refresh token for a new access token and a rotated refresh token",
-        description = "Body mode: {refreshToken}. Cookie mode: the cookie plus the CSRF header. A replayed (already rotated) token closes the whole session: AUTH.REFRESH_REUSED.")
+        description = "Body mode: {refreshToken}. Cookie mode: the cookie plus the CSRF header. A replayed (already rotated) token closes the whole session: AUTH.REFRESH_REUSED (unless the app allows it: reuse-grace or reuse-unused-successor). A session closed by the per-account cap: AUTH.SESSION_EVICTED.")
     @PostMapping("/refresh")
     fun refresh(@RequestBody(required = false) body: RefreshRequest?, request: HttpServletRequest, response: HttpServletResponse): DataResponse<AuthTokenResponse> {
         requireCsrf(request)

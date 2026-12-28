@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 세션 — 안 쓴 후속 토큰 되찾기 · 밀려난 세션 알리기 (2026-12-28)
+
+- `skeleton.auth-session.reuse-unused-successor`(기본 `false`). `true` 면 쓴 토큰을 다시 내밀어도 그 후속이 같은 세션에 있고 아직 안 쓰였으면 시간과 상관없이 같은 후속을 준다(갈래 없음). 후속이 쓰였으면 `reuse-grace` 안이어도 재사용 → 세션 종료. `reuse-memory` 를 정하면 기동이 거부된다. 켜 두면 stage · prod 의 `reuse-grace=0s` 경고가 나지 않는다.
+- 세션 상한(`max-sessions-per-account`)으로 닫힌 세션의 `/auth/refresh` 는 `401 AUTH.SESSION_EVICTED`(전에는 `AUTH.REFRESH_INVALID`). 만료보다 먼저 본다. 클라이언트는 로그아웃 처리 — 이유만 다르게 보여 줄 수 있다.
+
 ### 약관 — 새 판을 알리기만 하는 선택 (2026-12-28)
 
 - `skeleton.legal.reconsent.block-outdated`(기본 `true` = 지금 동작). `false` 면 옛 판에 동의한 채인(`OUTDATED`) 사람은 `missing` 에 들지 않아 막히지 않는다(상태는 `OUTDATED` 로 보이고 동의 기록은 만들지 않는다). 처음 · 철회는 그대로 막는다.
