@@ -140,7 +140,7 @@ class OrderConfirmTest {
     fun `a provider payment id that already belongs to another order is refused and the provider is not called`() {
         val kit = PaymentLedgerKit()
         val first = kit.createAuthenticated(key = "k1", paymentKey = "pay_1")
-        val second = kit.createAuthenticated(key = "k2", paymentKey = "pay_2")
+        val second = kit.createAuthenticated(itemRef = "cheer-5000", key = "k2", paymentKey = "pay_2")
         kit.orders.confirm("acc_1", first.id, "pay_1", first.amount)
 
         assertFailsWith<PaymentOrderNotPayableException> { kit.orders.confirm("acc_1", second.id, "pay_1", second.amount) }

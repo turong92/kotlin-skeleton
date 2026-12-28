@@ -78,6 +78,9 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
     override fun findOrderByDedupeKey(dedupeKey: String): PaymentOrder? =
         synchronized(commitMutex) { committed.values.firstOrNull { it.dedupeKey == dedupeKey } }
 
+    override fun findOpenOrderByItemKey(openItemKey: String): PaymentOrder? =
+        synchronized(commitMutex) { committed.values.firstOrNull { it.openItemKey == openItemKey } }
+
     override fun listEvents(orderId: String): List<PaymentEvent> =
         synchronized(commitMutex) { committedEvents.filter { it.orderId == orderId } }
 
@@ -303,9 +306,15 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
                 acquire(keyLocks.computeIfAbsent("dedupe|$key") { ReentrantLock() })
                 if (findOrderByDedupeKey(key) != null) return false
             }
+            val row = order.copy(openItemKey = order.storedOpenItemKey) // 닫힌 줄은 열린 품목 표시를 갖지 않는다(JDBC 와 같이)
+            row.openItemKey?.let { key ->
+                acquire(keyLocks.computeIfAbsent("open-item|$key") { ReentrantLock() })
+                val visible = pending.values.firstOrNull { it.openItemKey == key } ?: synchronized(commitMutex) { committed.values.firstOrNull { it.openItemKey == key && it.id !in pending } }
+                if (visible != null) return false
+            }
             acquire(rowLocks.computeIfAbsent(order.id) { ReentrantLock() })
             check(view(order.id) == null) { "duplicate order id" }
-            pending[order.id] = order
+            pending[order.id] = row
             ownedOrderIds += order.id
             return true
         }
@@ -317,7 +326,7 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
                 val owner = findOrderByProviderPayment(order.provider, paymentId)
                 if (owner != null && owner.id != order.id) throw PaymentLedgerConflictException("provider payment id is already attached to another order")
             }
-            pending[order.id] = order
+            pending[order.id] = order.copy(openItemKey = order.storedOpenItemKey)
         }
 
         override fun appendEvent(event: PaymentEvent) {

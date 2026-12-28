@@ -75,6 +75,9 @@ class JdbcPaymentLedgerStore(
         }
     }
 
+    /** 같은 품목의 열린 주문 표시가 있는 새 주문(결제창 주문 - 결제 키 없이 들어간다): PostgreSQL 은 대상 없는 `on conflict do nothing` 으로 dedupe_key · open_item_key 충돌을 함께 삼킨다. MySQL 은 [insertOrderSql] 과 같다. */
+    private val insertOpenOrderSql: String = insertOrderSql.takeUnless { dialect.vendor == "postgresql" } ?: insertOrderSql.replace("on conflict (dedupe_key) do nothing", "on conflict do nothing")
+
     private val insertSubscriptionSql: String = subscriptionRows.insertColumns.let { columns ->
         if (dialect.vendor == "postgresql") {
             "insert into payment_subscriptions (${columns.joinToString(", ")}) values (${columns.joinToString(", ") { ":$it" }}) on conflict do nothing"
@@ -123,6 +126,9 @@ class JdbcPaymentLedgerStore(
 
     override fun findOrderByDedupeKey(dedupeKey: String): PaymentOrder? =
         jdbc.query("${rows.orderSelect} where dedupe_key = :key", mapOf("key" to dedupeKey)) { rs, _ -> rows.order(rs) }.firstOrNull()
+
+    override fun findOpenOrderByItemKey(openItemKey: String): PaymentOrder? =
+        jdbc.query("${rows.orderSelect} where open_item_key = :key", mapOf("key" to openItemKey)) { rs, _ -> rows.order(rs) }.firstOrNull()
 
     override fun listEvents(orderId: String): List<PaymentEvent> =
         jdbc.query("${rows.eventSelect} where order_id = :order order by id", mapOf("order" to orderId)) { rs, _ -> rows.event(rs) }
@@ -414,7 +420,7 @@ class JdbcPaymentLedgerStore(
         override fun insertOrderIfAbsent(order: PaymentOrder): Boolean {
             check(ownedOrderId == null) { "one order per transaction: already holds $ownedOrderId" }
             try {
-                jdbc.update(insertOrderSql, rows.orderParams(order))
+                jdbc.update(if (order.storedOpenItemKey != null) insertOpenOrderSql else insertOrderSql, rows.orderParams(order))
             } catch (e: DuplicateKeyException) {
                 // 같은 결제 번호 `(provider, provider_payment_id)` 를 동시에 넣은 쪽에 졌다 - PostgreSQL 은 `on conflict (dedupe_key)` 가 이 유니크를 가려 주지 못한다. 트랜잭션이 못 쓰게 되니 호출자가 끝내고 다시 읽는다
                 throw PaymentProviderPaymentConflictException("the provider payment id is already attached to an order")

@@ -65,7 +65,7 @@ class PaymentWebhookWebTest {
     }
 
     private fun order(key: String = "k-${System.nanoTime()}"): PaymentOrder {
-        val created = orders.create(CreateOrderCommand("acc_web", "cheer", "cheer-3000", IdempotencyKey(key))).order
+        val created = orders.create(CreateOrderCommand("acc_web_$key", "cheer", "cheer-3000", IdempotencyKey(key))).order
         gateway.authenticate("pay_${created.id}", created.id, created.amount)
         return created
     }

@@ -74,6 +74,16 @@ enum class PaymentErrorCode(
         status = HttpStatus.CONFLICT,
         title = "Payment order cannot be paid",
     ),
+    OPEN_ORDER_EXISTS(
+        code = "PAYMENT.OPEN_ORDER_EXISTS",
+        status = HttpStatus.CONFLICT,
+        title = "An open order for this item already exists",
+    ),
+    ORDER_CONFIRMING(
+        code = "PAYMENT.ORDER_CONFIRMING",
+        status = HttpStatus.CONFLICT,
+        title = "A payment for this item is being confirmed",
+    ),
     MODE_MISMATCH(
         code = "PAYMENT.MODE_MISMATCH",
         status = HttpStatus.CONFLICT,

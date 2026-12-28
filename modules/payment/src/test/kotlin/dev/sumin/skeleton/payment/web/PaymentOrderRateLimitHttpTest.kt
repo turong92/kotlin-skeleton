@@ -25,8 +25,11 @@ import kotlin.test.Test
 class PaymentOrderRateLimitHttpTest {
     @Autowired lateinit var mvc: MockMvc
 
+    // 요청마다 다른 품목 - 같은 품목의 열린 주문은 하나라(open-order-guard) 같은 품목이면 두 번째가 새 주문이 아니다
+    private val items = listOf("cheer-1000", "cheer-3000", "cheer-5000")
+
     private fun create(account: String, n: Int) =
-        mvc.perform(post("/api/v1/payments/orders").asUser(account).header("Idempotency-Key", "rl-$account-$n").contentType(MediaType.APPLICATION_JSON).content("""{"itemType":"cheer","itemRef":"cheer-3000"}"""))
+        mvc.perform(post("/api/v1/payments/orders").asUser(account).header("Idempotency-Key", "rl-$account-$n").contentType(MediaType.APPLICATION_JSON).content("""{"itemType":"cheer","itemRef":"${items[n - 1]}"}"""))
 
     @Test
     fun `an account past its order limit gets 429 with Retry-After, and another account is not affected`() {

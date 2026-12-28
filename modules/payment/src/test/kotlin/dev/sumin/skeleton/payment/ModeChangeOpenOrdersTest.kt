@@ -61,8 +61,8 @@ class ModeChangeOpenOrdersTest {
         val closed = kit.create(key = "k0").order
         kit.advance(ttl)
         kit.runTasks(setOf(PaymentTaskTypes.ORDER_EXPIRE))
-        val pending = kit.create(key = "k1").order
-        val confirming = kit.createAuthenticated(key = "k2", paymentKey = "pay_c")
+        val pending = kit.create(itemRef = "cheer-1000", key = "k1").order
+        val confirming = kit.createAuthenticated(itemRef = "cheer-5000", key = "k2", paymentKey = "pay_c")
         kit.gateway.script(ConfirmScript.TimeoutApplied())
         kit.orders.confirm("acc_1", confirming.id, "pay_c", confirming.amount)
         val paid = kit.paid(key = "k3", paymentKey = "pay_2")

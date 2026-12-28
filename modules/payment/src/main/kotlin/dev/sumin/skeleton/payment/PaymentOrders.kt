@@ -135,7 +135,9 @@ class PaymentOrders(
         if (minimum != null && charged.amount < minimum) throw PaymentDiscountBelowMinimumException(minimum)
     }
 
-    fun create(command: CreateOrderCommand): CreatedOrder {
+    fun create(command: CreateOrderCommand): CreatedOrder = create(command, raceRetry = true)
+
+    private fun create(command: CreateOrderCommand, raceRetry: Boolean): CreatedOrder {
         val catalog = catalog ?: throw PaymentUnavailableException()
         validate(command)
         val dedupeKey = PaymentOrderIds.dedupeKey(command.accountId, command.idempotencyKey)
@@ -161,6 +163,10 @@ class PaymentOrders(
         val creator = checkout as? PaymentTransactionGateway
         // 결제사 쪽 가격 id 가 없는 품목은 줄을 넣기 전에 거절한다 - 거래를 만들 수 없는 PENDING 줄이 남지 않게
         if (checkout is PaymentPushGateway && checkout.priceIdOf(command.itemRef) == null) throw PaymentUnavailableException()
+        // 같은 품목의 열린 주문은 하나 - 키가 다른 연타 · 확인 중 재결제가 두 번째 청구가 되지 않게(`skeleton.payment.open-order-guard`)
+        val provider = checkout.providerId.trim().lowercase()
+        val openItemKey = PaymentOrderIds.openItemKey(command.accountId, command.itemType, command.itemRef, command.quantity).takeIf { properties.openOrderGuard.enabled }
+        if (openItemKey != null) openOrderAnswer(openItemKey, plan.charged, provider, command)?.let { return it }
 
         val now = writer.now()
         val order = PaymentOrder(
@@ -168,7 +174,7 @@ class PaymentOrders(
             accountId = command.accountId,
             kind = PaymentOrderKind.ONE_TIME,
             status = PaymentOrderStatus.PENDING,
-            provider = checkout.providerId.trim().lowercase(),
+            provider = provider,
             providerMode = checkout.mode,
             providerPaymentId = null,
             amount = plan.charged,
@@ -198,6 +204,7 @@ class PaymentOrders(
             country = command.country?.uppercase(),
             originalAmount = quote.amount.amount.takeIf { plan.discount.lines.isNotEmpty() },
             discountAmount = plan.discount.discountAmount,
+            openItemKey = openItemKey,
         )
         // 주문을 먼저 커밋한다(결제사 호출은 트랜잭션 밖) - 같은 요청 키로 동시에 들어온 쪽은 dedupe_key 유니크로 `false` 를 받아 그 주문을 돌려받는다.
         // 할인은 줄을 넣은 **뒤에** 쥔다 - 같은 키의 동시 요청이 쿠폰을 두고 다투지 않고 승자의 주문을 돌려받는다
@@ -211,8 +218,12 @@ class PaymentOrders(
         }
         if (!inserted) {
             // 동시에 같은 키로 들어온 다른 요청이 먼저 넣었다 — 그 줄이 곧 답이다
-            val winner = checkNotNull(store.findOrderByDedupeKey(dedupeKey)) { "the order for this idempotency key disappeared" }
-            return replay(winner, command)
+            store.findOrderByDedupeKey(dedupeKey)?.let { return replay(it, command) }
+            // 키가 다른 같은 품목 주문이 먼저 열렸다 — 그 주문으로 같은 판정을 한다. 그 사이 닫혔으면 한 번만 다시 만든다
+            val key = checkNotNull(openItemKey) { "the order for this idempotency key disappeared" }
+            openOrderAnswer(key, plan.charged, provider, command)?.let { return it }
+            check(raceRetry) { "the open order for this item disappeared twice" }
+            return create(command, raceRetry = false)
         }
         // 거래를 먼저 만드는 결제사(Paddle): 밖에서 서버가 정한 가격 · 수량 · 우리 줄 id 로 거래를 만들어 주문의 결제 키 자리에 박는다. 만들기가 실패하면 주문은 거래 id 없이 남는다
         // (만료 작업이 닫는다; 같은 키로 다시 열면 그때 만든다)
@@ -535,6 +546,25 @@ class PaymentOrders(
         } catch (recording: Exception) {
             log.warn("could not record the transaction failure on the order history exception={}", recording.javaClass.simpleName)
         }
+    }
+
+    /**
+     * 같은 품목의 열린 주문이 있을 때의 답 - 없으면(또는 마감이 지나 지금 닫았으면) null 이라 새 주문을 만든다.
+     * 확인 중이면 409 `ORDER_CONFIRMING`, 금액 · 결제사가 같은 `PENDING` 이면 그 주문을 돌려주고, 다르면 409 `OPEN_ORDER_EXISTS`.
+     * 마감이 지난 `PENDING` 은 만료 작업의 조회 없는 길([PaymentConvergence.expireUnpaid])로 닫는다 - 마감 뒤에는 서버가 승인하지 않는다([claim]).
+     */
+    private fun openOrderAnswer(openItemKey: String, amount: PaymentAmount, provider: String, command: CreateOrderCommand): CreatedOrder? {
+        val open = store.findOpenOrderByItemKey(openItemKey) ?: return null
+        if (open.status == PaymentOrderStatus.CONFIRMING) throw PaymentOrderConfirmingException(open.id)
+        if (!writer.now().isBefore(open.checkoutExpiresAt)) {
+            val after = store.inTransaction { tx ->
+                tx.lockOrder(open.id)?.let { convergence.expireUnpaid(tx, it, ConvergeContext(it.providerMode, ConvergeSource.EXPIRE)).order }
+            }
+            if (after?.storedOpenItemKey == null) return null
+            throw PaymentOpenOrderExistsException(open.id) // 결제사가 받았다고 답한 적 있는 줄 - 사람이 볼 때까지 닫지 않는다
+        }
+        if (open.amount.sameAs(amount) && open.provider == provider) return replay(open, command)
+        throw PaymentOpenOrderExistsException(open.id)
     }
 
     private fun replay(existing: PaymentOrder, command: CreateOrderCommand): CreatedOrder {

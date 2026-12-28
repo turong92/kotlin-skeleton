@@ -11,6 +11,8 @@ data class PaymentProperties(
     val routing: Routing = Routing(),
     /** (장부) 만든 주문으로 결제할 수 있는 시간. 지나면 만료 작업이 결제사에 묻고 닫는다. */
     val checkoutTtl: Duration = Duration.ofMinutes(30),
+    /** (장부) 같은 품목의 열린 주문은 하나 - 기본 켬. */
+    val openOrderGuard: OpenOrderGuard = OpenOrderGuard(),
     /** (장부) 조회 작업. */
     val reconcile: Reconcile = Reconcile(),
     /** (장부) 환불. */
@@ -29,6 +31,14 @@ data class PaymentProperties(
     init {
         require(checkoutTtl > Duration.ZERO) { "skeleton.payment.checkout-ttl must be positive" }
     }
+
+    /**
+     * 같은 계정 · 같은 품목(`itemType` · `itemRef` · 수량)으로 결제사 주문이 열려 있는(`PENDING` · `CONFIRMING`) 동안 새 주문을 만들지 않는다.
+     * 키가 다른 연타 · 확인 중 재결제가 두 번째 청구가 되는 것을 막는다. 같은 품목을 동시에 두 번 사는 일이 정상인 앱만 끈다.
+     */
+    data class OpenOrderGuard(
+        val enabled: Boolean = true,
+    )
 
     data class Provider(
         val enabled: Boolean = true,

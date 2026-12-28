@@ -34,6 +34,9 @@ interface PaymentLedgerStore {
 
     fun findOrderByDedupeKey(dedupeKey: String): PaymentOrder?
 
+    /** 같은 품목의 열린 주문(`PENDING` · `CONFIRMING`, [PaymentOrder.openItemKey] 유니크의 주인). 잠그지 않는다 - 판단은 잠근 줄로 다시 한다. */
+    fun findOpenOrderByItemKey(openItemKey: String): PaymentOrder?
+
     /** 주문의 이력, 오래된 것부터. */
     fun listEvents(orderId: String): List<PaymentEvent>
 
@@ -168,7 +171,7 @@ interface PaymentLedgerTx {
     fun findOrderByProviderPayment(provider: String, providerPaymentId: String): PaymentOrder?
 
     /**
-     * 새 줄을 넣는다. **`dedupeKey` 가 이미 있으면 넣지 않고 false** — 동시에 같은 키로 넣는 쪽은 앞선 트랜잭션이 끝날 때까지 기다렸다가 false 를 받는다.
+     * 새 줄을 넣는다. **`dedupeKey` 가 이미 있으면 넣지 않고 false**(**열린 줄의 `openItemKey` 가 이미 있어도 false**) — 동시에 같은 키로 넣는 쪽은 앞선 트랜잭션이 끝날 때까지 기다렸다가 false 를 받는다.
      * (PostgreSQL 에서 유니크 위반은 트랜잭션을 못 쓰게 만들므로 예외 대신 `on conflict do nothing` 형태로 알린다.) 넣은 줄은 이 트랜잭션이 잠근 것으로 본다.
      */
     fun insertOrderIfAbsent(order: PaymentOrder): Boolean

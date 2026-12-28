@@ -143,7 +143,7 @@ class OrderEntryStateMatrixTest {
     fun `two orders claiming one provider payment id at the same moment - the loser is refused at the claim and the provider is called once`() {
         val kit = PaymentLedgerKit()
         val a = kit.create(key = "a").order
-        val b = kit.create(key = "b").order
+        val b = kit.create(itemRef = "cheer-5000", key = "b").order
         kit.gateway.authenticate("pay_1", a.id, a.amount)
         val aHoldsTheKey = CountDownLatch(1)
         val releaseA = CountDownLatch(1)

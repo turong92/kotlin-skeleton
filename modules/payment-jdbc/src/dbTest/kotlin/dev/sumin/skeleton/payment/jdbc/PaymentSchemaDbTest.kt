@@ -92,6 +92,7 @@ class PaymentSchemaDbTest {
                 "idx_payment_orders_paid" to listOf("paid_at"),                                       // 대시보드: 기간 안 결제 (순매출 · 건수)
                 "uq_payment_orders_provider_payment" to listOf("provider", "provider_payment_id"),
                 "uq_payment_orders_dedupe" to listOf("dedupe_key"),
+                "uq_payment_orders_open_item" to listOf("open_item_key"),
             ),
             "payment_refunds" to mapOf(
                 "idx_payment_refunds_order" to listOf("order_id", "created_at"),
@@ -195,7 +196,7 @@ class PaymentSchemaDbTest {
         private fun cols(table: String, kind: ColumnClass, vararg names: String) = names.associate { "$table.$it" to kind }
 
         val COLUMN_CLASSES: Map<String, ColumnClass> = buildMap {
-            putAll(cols("payment_orders", ColumnClass.IDENTIFIER, "id", "account_id", "provider_payment_id", "item_ref", "origin_ref", "dedupe_key"))
+            putAll(cols("payment_orders", ColumnClass.IDENTIFIER, "id", "account_id", "provider_payment_id", "item_ref", "origin_ref", "dedupe_key", "open_item_key"))
             putAll(cols("payment_orders", ColumnClass.CODE, "kind", "status", "provider", "provider_mode", "currency", "item_type", "origin_type", "method", "failure_code", "review_reason", "quantity", "country", "easy_pay_brand"))
             putAll(cols("payment_orders", ColumnClass.LABEL, "order_name"))
             putAll(cols("payment_orders", ColumnClass.AMOUNT, "amount", "paid_amount", "tax_amount", "refunded_amount", "original_amount", "discount_amount"))

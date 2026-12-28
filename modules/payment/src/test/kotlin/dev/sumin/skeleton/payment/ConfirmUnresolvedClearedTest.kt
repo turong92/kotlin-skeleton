@@ -39,7 +39,7 @@ class ConfirmUnresolvedClearedTest {
     fun `an unpaid order the expiry job closes EXPIRED loses the mark as well, and a money reason stays`() {
         val kit = PaymentLedgerKit()
         val withMark = kit.create("acc_1", key = "k-a").order
-        val withMoneyReason = kit.create("acc_1", key = "k-b").order
+        val withMoneyReason = kit.create("acc_1", itemRef = "cheer-5000", key = "k-b").order
         kit.store.inTransaction { tx -> tx.updateOrder(tx.lockOrder(withMark.id)!!.copy(reviewReason = PaymentReviewReason.CONFIRM_UNRESOLVED)) }
         kit.store.inTransaction { tx -> tx.updateOrder(tx.lockOrder(withMoneyReason.id)!!.copy(reviewReason = PaymentReviewReason.AMOUNT_MISMATCH)) }
         kit.advance(Duration.ofHours(2))

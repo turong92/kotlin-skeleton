@@ -21,6 +21,10 @@ object PaymentOrderIds {
         return hex(MessageDigest.getInstance("SHA-256").digest("$accountId\n${key.value}".toByteArray(Charsets.UTF_8)))
     }
 
+    /** `sha256(계정 id + "\n" + itemType + "\n" + itemRef + "\n" + 수량)` - 같은 계정 · 같은 품목의 열린 주문을 하나로 묶는 유니크 열의 값. */
+    fun openItemKey(accountId: String, itemType: String, itemRef: String, quantity: Int): String =
+        hex(MessageDigest.getInstance("SHA-256").digest("$accountId\n$itemType\n$itemRef\n$quantity".toByteArray(Charsets.UTF_8)))
+
     /**
      * 구독의 **첫 주문 번호**(미리 정해진다) - `sub_<26자>` → `ord_<같은 26자>`. 결제사가 결제 준비 때 주문 번호를 먼저 받는 결제사(카카오페이 `ready` 의 `partner_order_id`)가
      * 구독을 만들 때 이 번호를 쓰고, `activate` 가 같은 번호로 첫 주문 줄을 넣는다. 구독마다 하나다.

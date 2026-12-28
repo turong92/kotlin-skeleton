@@ -28,7 +28,7 @@ class ExternalCallBoundaryTest {
     @Test
     fun `a whole life of an order - create, confirm that times out, reconcile, expire - never calls the provider inside a transaction`() {
         val kit = PaymentLedgerKit()
-        val unpaid = kit.create(key = "unpaid").order
+        val unpaid = kit.create(itemRef = "cheer-5000", key = "unpaid").order
         val order = kit.createAuthenticated(key = "paid", paymentKey = "pay_1")
         kit.gateway.script(ConfirmScript.TimeoutApplied())
         kit.orders.confirm("acc_1", order.id, "pay_1", order.amount)

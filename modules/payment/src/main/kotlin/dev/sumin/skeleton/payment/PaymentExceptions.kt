@@ -64,6 +64,20 @@ class PaymentIdempotencyConflictException : ApplicationException(
     errorCode = PaymentErrorCode.IDEMPOTENCY_CONFLICT,
 )
 
+/** 같은 품목의 열린 주문이 다른 금액 · 결제사로 있다 — 새 주문을 만들지 않았다. `data.orderId` 가 그 주문이다. */
+class PaymentOpenOrderExistsException(val orderId: String) : ApplicationException(
+    message = "An open order for this item already exists.",
+    errorCode = PaymentErrorCode.OPEN_ORDER_EXISTS,
+    data = mapOf("orderId" to orderId),
+)
+
+/** 같은 품목의 결제를 결제사가 아직 확인 중이다 — 끝날 때까지 새 주문을 만들지 않는다. `data.orderId` 가 그 주문이다. */
+class PaymentOrderConfirmingException(val orderId: String) : ApplicationException(
+    message = "A payment for this item is being confirmed.",
+    errorCode = PaymentErrorCode.ORDER_CONFIRMING,
+    data = mapOf("orderId" to orderId),
+)
+
 /** 요청의 금액이 주문의 금액과 다르다 — 결제사를 부르지 않았다. */
 class PaymentAmountMismatchException : ApplicationException(
     message = "The amount does not match the order.",
