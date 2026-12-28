@@ -73,7 +73,8 @@ class DeletionService(private val core: AccountCore) {
         val now = core.time.now()
         val purgeAfter = now.plus(core.props.deletion.grace)
         // 증명 쓰기 · 상태 바꾸기 · 세션 닫기는 한 트랜잭션 — 증명을 먼저 조건부로 쓰고(그 사이 만료 · 재발급이면 REAUTH_FAILED, 아무것도 안 바뀐다),
-        // 뒤 단계가 거절되면(마지막 관리자 · 세션 닫기 실패) 쓴 것도 되돌려져 증명이 살아난다. 메일 · 이벤트는 커밋 뒤에 낸다.
+        // 뒤 단계가 거절되면(마지막 관리자 · 세션 닫기 실패) 쓴 것도 되돌려져 증명이 살아난다. 메일 · 계정 이벤트는 커밋 뒤에 낸다
+        // (예외: 트랜잭션 안의 revokeAll 이 내는 세션 닫기 이벤트는 커밋 전에 나간다 — 받는 쪽은 되돌려질 수 있다고 보고 멱등하게 짠다).
         core.atomic.run {
             proof.commit()
             when (core.accounts.updateUnlessLast(accountId, AccountPatch(status = AccountStatus.DELETED, deletedAt = now, purgeAfter = purgeAfter), now, core.superRole)) {
