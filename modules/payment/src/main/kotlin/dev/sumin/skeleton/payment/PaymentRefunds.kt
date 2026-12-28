@@ -289,6 +289,15 @@ class PaymentRefunds(
         return store.inTransaction { tx ->
             val ctx = context(at)
             val found = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
+            // 창 마감 결제사의 `CONFIRM_UNRESOLVED`(묻지 못해 단 표시) - 유예 뒤 결제사가 돈을 잡지 않았다고 답하면(없음 · 진행 중 · 실패 · 만료, 만료 작업과 같은 판정) 푼다.
+            // 표시된 `PENDING` 은 만료처럼 닫는다(안 닫으면 그 품목을 다시 살 수 없다), 닫힌 줄은 표시만 푼다. 그 뒤 창이 끝나 돈이 잡히면 늦은 승인 · 웹훅이 다시 연다
+            val notTaken = snapshot == null || snapshot.status in CAPTURE_NOT_TAKEN
+            if (notTaken && properties.stuckCapture(found) && !convergence.before(properties.closableAt(found))) {
+                return@inTransaction convergence.expireUnpaid(tx, found, ctx.copy(source = ConvergeSource.EXPIRE)).order
+            }
+            if (notTaken && found.status.isClosed && found.reviewReason == PaymentReviewReason.CONFIRM_UNRESOLVED && properties.capturesAtWindow(found.provider)) {
+                return@inTransaction writer.touch(tx, found, PaymentEventType.CONVERGED, ctx.actor, ctx.actorId, "CONFIRM_UNRESOLVED_CLEARED") { it.copy(reviewReason = null) }
+            }
             // 결제사가 그 결제를 모르거나 아직 끝 상태를 말하지 못하면 모드 표시를 풀지 않는다 — 풀면 확정 중 · 결제 전 주문의 죽은 조회 · 만료 작업이 돌아오지 않은 채 목록에서 사라진다
             if (snapshot == null) throw PaymentProviderPaymentNotFoundException() // 결제사에 그 결제가 없다 — 맞출 것이 없고 장부는 그대로다(모드가 달랐다면 위에서 표시를 찍고 409 로 이미 끝났다 — 이 줄에 닿은 호출은 표시를 찍지 않았다)
             val locked = if (snapshot.status == ProviderPaymentStatus.IN_PROGRESS) found else releaseModeMismatch(tx, found, ctx)
@@ -649,6 +658,8 @@ class PaymentRefunds(
 
     private companion object {
         const val OPERATOR_CLOSED = "OPERATOR_CLOSED"
+        /** 창 마감 결제사가 이 답이면 돈을 잡지 않았다(유예 뒤 「진행 중」은 창만 열린 것 — [OrderExpireTaskHandler] 와 같은 판정). */
+        val CAPTURE_NOT_TAKEN = setOf(ProviderPaymentStatus.IN_PROGRESS, ProviderPaymentStatus.FAILED, ProviderPaymentStatus.EXPIRED)
         const val LANDED_MESSAGE = "An earlier refund of this order went through that the screen did not show. Sync with the provider, then decide again."
     }
 

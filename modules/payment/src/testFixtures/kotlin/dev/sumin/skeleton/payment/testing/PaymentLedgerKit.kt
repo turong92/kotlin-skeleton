@@ -201,7 +201,7 @@ class PaymentLedgerKit(
     val applier = PaymentRefundApplier(store, listener, fulfillment, writer, lifecycle)
     val refunds = PaymentRefunds(store, tasks, router, convergence, applier, writer, properties)
     val audit = RecordingOperatorAuditLog()
-    val manual = dev.sumin.skeleton.payment.PaymentManualResolutions(store, tasks, router, convergence, applier, writer, audit, properties.refund.settleDelay)
+    val manual = dev.sumin.skeleton.payment.PaymentManualResolutions(store, tasks, router, convergence, applier, writer, audit, properties.refund.settleDelay, properties)
     val refundReconcile = RefundReconcileTaskHandler(store, tasks, router, convergence, writer, properties)
     val refundApply = RefundApplyTaskHandler(applier, store, convergence)
     val refundRecheck = RefundRecheckTaskHandler(store, router, convergence, writer)

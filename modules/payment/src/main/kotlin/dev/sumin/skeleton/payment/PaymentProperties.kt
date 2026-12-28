@@ -53,6 +53,13 @@ data class PaymentProperties(
         if (capturesAtWindow(order.provider)) order.checkoutExpiresAt.plus(captureCloseGrace) else order.checkoutExpiresAt
 
     /**
+     * 창 마감 결제사의 `PENDING` + `CONFIRM_UNRESOLVED` — 만료 작업이 묻지 못해(결제사 빈 없음 · 모드가 다름 · 조회 능력 없음 · 작업이 죽음) 표시하고 멈춘 줄.
+     * 출구는 둘이다: 「결제사와 맞추기」가 결제 없음 · 실패 · 만료 답에 닫고, 물을 수 없으면 손 마감(`resolve-unpaid` · `resolve-paid`)이 받는다.
+     */
+    internal fun stuckCapture(order: PaymentOrder): Boolean =
+        order.status == PaymentOrderStatus.PENDING && order.reviewReason == PaymentReviewReason.CONFIRM_UNRESOLVED && capturesAtWindow(order.provider)
+
+    /**
      * 같은 계정 · 같은 품목(`itemType` · `itemRef` · 수량)으로 결제사 주문이 열려 있는(`PENDING` · `CONFIRMING`) 동안 새 주문을 만들지 않는다.
      * 키가 다른 연타 · 확인 중 재결제가 두 번째 청구가 되는 것을 막는다. 같은 품목을 동시에 두 번 사는 일이 정상인 앱만 끈다.
      */

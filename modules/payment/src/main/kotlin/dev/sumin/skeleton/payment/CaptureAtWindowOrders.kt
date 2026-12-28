@@ -24,24 +24,34 @@ internal class CaptureAtWindowOrders(
 
     /**
      * 닫힌 주문(`FAILED` · `EXPIRED` · `CANCELED`)의 늦은 승인 요청: 결제 키로 묻고 결제됐으면 다시 연 줄. 결제가 없거나 아직이면 [PaymentOrderNotPayableException](닫힌 주문의 원래 답).
-     * 묻지 못하면 돈이 잡혀 있을 수 있다 — 닫힌 줄에 `CONFIRM_UNRESOLVED` 를 표시하고(사람이 본다) 줄을 돌려준다. 요청 검증(금액 · 결제 키)은 일반 승인과 같다.
+     * 묻지 못하면 돈이 잡혀 있을 수 있다 — 닫힌 줄에 `CONFIRM_UNRESOLVED` 를 표시하고(사람이 본다) [PaymentUnavailableException](503, 「모름 — 다시 보내도 안전」).
+     * 요청 검증(금액 · 결제 키 모양 · 한 결제 키는 한 주문)은 일반 승인과 같다.
      */
     fun reopenIfPaid(order: PaymentOrder, providerPaymentId: String, amount: PaymentAmount): PaymentOrder {
         if (!amount.sameAs(order.amount)) throw PaymentAmountMismatchException()
         if (order.providerPaymentId != null && order.providerPaymentId != providerPaymentId) throw PaymentOrderNotPayableException()
+        // 모양이 틀린 키는 묻기 전에 거절한다(일반 승인의 선점 전 검사와 같다) - 결제사가 400 을 예외로 던지면 아래에서 닫힌 줄에 표시가 붙는다
+        if (confirmGateway(order)?.acceptsPaymentKey(providerPaymentId) == false) {
+            throw dev.sumin.skeleton.common.FieldValidationException("providerPaymentId", "Pattern", "providerPaymentId is not in a form the payment provider accepts")
+        }
+        // 다른 주문에 붙은 결제 키는 묻지도 않는다 - 한 결제 키가 두 주문에 붙지 못한다
+        if (store.findOrderByProviderPayment(order.provider, providerPaymentId)?.let { it.id != order.id } == true) throw PaymentOrderNotPayableException()
         val gateway = lookupGateway(order) ?: throw PaymentOrderNotPayableException()
         val snapshot = try {
             gateway.lookup(PaymentLookupQuery(providerPaymentId = providerPaymentId, orderId = order.id))
         } catch (e: Exception) {
             log.warn("provider lookup failed for a late confirm on closed order={} exception={}", order.id, e.javaClass.simpleName)
-            return store.inTransaction { tx ->
-                val locked = tx.lockOrder(order.id) ?: return@inTransaction order
-                if (!locked.status.isClosed) locked
-                else convergence.flagReview(tx, locked, PaymentReviewReason.CONFIRM_UNRESOLVED, ConvergeContext(gateway.mode, ConvergeSource.RECONCILE, PaymentActor.USER, order.accountId)).order
+            store.inTransaction { tx ->
+                val locked = tx.lockOrder(order.id) ?: return@inTransaction
+                if (locked.status.isClosed) {
+                    convergence.flagReview(tx, locked, PaymentReviewReason.CONFIRM_UNRESOLVED, ConvergeContext(gateway.mode, ConvergeSource.RECONCILE, PaymentActor.USER, order.accountId))
+                }
             }
+            throw PaymentUnavailableException()
         } ?: throw PaymentOrderNotPayableException()
         val after = convergeIfPaid(order, snapshot, gateway.mode)
-        if (!after.status.isPaidFamily) throw PaymentOrderNotPayableException()
+        // 경합으로 먼저 다시 열린 줄에 다른 결제 키가 왔으면 일반 승인처럼 409
+        if (!after.status.isPaidFamily || after.providerPaymentId != providerPaymentId) throw PaymentOrderNotPayableException()
         log.warn("a closed capture-at-window order was paid at the provider and reopened order={}", after.id)
         return after
     }
@@ -51,10 +61,23 @@ internal class CaptureAtWindowOrders(
         return store.inTransaction { tx ->
             val locked = tx.lockOrder(order.id) ?: return@inTransaction order
             // `PENDING` 이거나 닫힌 줄만 - 이미 `PAID` 계열 · `CONFIRMING` 은 그대로(지급은 한 번)
-            if (locked.status != PaymentOrderStatus.PENDING && !locked.status.isClosed) locked
-            else convergence.converge(tx, locked, snapshot, ConvergeContext(mode, ConvergeSource.RECONCILE, PaymentActor.USER, order.accountId)).order
+            if (locked.status != PaymentOrderStatus.PENDING && !locked.status.isClosed) return@inTransaction locked
+            // 결제사 답이 이 주문의 것인지 락 안에서 다시 본다 - 다른 주문이 가진 결제 키거나, 줄에 키가 없는데 답이 이 주문을 가리키지 않으면 맞추지 않는다
+            // (맞추면 유일 제약 위반 500 · 메모리 저장소는 두 번 지급, 아니면 닫힌 줄에 사용자가 원할 때마다 `ORDER_MISMATCH` 경보)
+            val owner = tx.findOrderByProviderPayment(order.provider, snapshot.providerPaymentId)
+            if (owner != null && owner.id != locked.id) return@inTransaction locked
+            if (locked.providerPaymentId == null && snapshot.orderId != locked.id) return@inTransaction locked
+            convergence.converge(tx, locked, snapshot, ConvergeContext(mode, ConvergeSource.RECONCILE, PaymentActor.USER, order.accountId)).order
         }
     }
+
+    /** 결제 키 모양 검사용 - 승인 능력이 없거나 결제사 빈이 없으면 null(검사 없이 조회 쪽 판단에 맡긴다). */
+    private fun confirmGateway(order: PaymentOrder): PaymentConfirmGateway? =
+        try {
+            router.gateway(order.provider, PaymentConfirmGateway::class)
+        } catch (_: Exception) {
+            null
+        }
 
     /** 결제사 빈이 없거나 조회 능력이 없거나 모드가 다르면 null — 다른 모드 키로는 물을 수 없다. */
     private fun lookupGateway(order: PaymentOrder): PaymentLookupGateway? {

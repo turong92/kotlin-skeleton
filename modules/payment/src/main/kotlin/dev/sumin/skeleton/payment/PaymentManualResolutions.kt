@@ -6,7 +6,7 @@ import dev.sumin.skeleton.common.authz.OperatorAuditLog
 
 /**
  * 운영자 손 마감 — **조회가 없는 결제사**에서 결제사가 끝내 답을 주지 못한 줄을, 운영자가 결제사 콘솔에서 본 결과로 장부에 적는다.
- * 결제사를 부르지 않는다(돈을 움직이지 않는다 — 이미 결제사에서 일어난 일을 기록만 한다). 조회되는 결제사는 「결제사와 맞추기」가 답이라 여기서 받지 않는다(409).
+ * 결제사를 부르지 않는다(돈을 움직이지 않는다 — 이미 결제사에서 일어난 일을 기록만 한다). 조회되는 결제사는 「결제사와 맞추기」가 답이라 여기서 받지 않는다(409) — 예외는 창 마감 결제사의 표시된 `PENDING`(`stuckCapture`).
  * 모든 길은 콘솔에서 확인했다는 표시(`confirmedAtProvider`)가 있어야 하고, 행동마다 [OperatorAuditLog] 한 줄을 쓰기 트랜잭션 안에서 남긴다.
  */
 class PaymentManualResolutions(
@@ -19,10 +19,12 @@ class PaymentManualResolutions(
     private val audit: OperatorAuditLog,
     /** 환불 정산 작업이 보는 때(`refund.settle-delay`) — 그 뒤의 `PENDING` 줄만 손으로 닫는다. */
     private val settleDelay: java.time.Duration,
+    /** 창 마감 결제사 목록([PaymentProperties.capturesAtWindowProviders]) — 그 결제사의 표시된 `PENDING` 도 손으로 닫는다. */
+    private val properties: PaymentProperties = PaymentProperties(),
 ) {
     private val lines = RefundLines(writer, tasks)
 
-    /** `CONFIRMING` + `CONFIRM_UNRESOLVED` 주문을 결제됨으로 닫는다. [paidAmount] 가 주문 금액과 다르면 `MANUAL_AMOUNT_MISMATCH`. 결제 키가 장부에 없으면 [providerPaymentId] 가 있어야 한다. */
+    /** `CONFIRMING` + `CONFIRM_UNRESOLVED` 주문(창 마감 결제사는 `PENDING` + 그 표시도 — [stuckCapture])을 결제됨으로 닫는다. [paidAmount] 가 주문 금액과 다르면 `MANUAL_AMOUNT_MISMATCH`. 결제 키가 장부에 없으면 [providerPaymentId] 가 있어야 한다. */
     fun resolvePaid(operatorId: String, orderId: String, paidAmount: Long, providerPaymentId: String?, confirmedAtProvider: Boolean): PaymentOrder =
         resolveOrder(operatorId, orderId, confirmedAtProvider, "payment.order.resolved-paid") { tx, order, ctx ->
             if (paidAmount != order.amount.amount) throw PaymentManualAmountMismatchException()
@@ -35,10 +37,18 @@ class PaymentManualResolutions(
             convergence.converge(tx, order, seen, ctx).order.also { check(it.status == PaymentOrderStatus.PAID) { "the manual resolution did not settle the order" } }
         }
 
-    /** `CONFIRMING` + `CONFIRM_UNRESOLVED` 주문을 결제되지 않음(`FAILED`, `OPERATOR_CLOSED`)으로 닫는다. */
+    /**
+     * `CONFIRMING` + `CONFIRM_UNRESOLVED` 주문을 결제되지 않음(`FAILED`, `OPERATOR_CLOSED`)으로 닫는다.
+     * 창 마감 결제사의 표시된 `PENDING`([stuckCapture])은 선점한 적이 없어 만료와 같이 `EXPIRED` 로 닫는다 — 같은 품목을 다시 살 수 있다.
+     */
     fun resolveUnpaid(operatorId: String, orderId: String, confirmedAtProvider: Boolean): PaymentOrder =
         resolveOrder(operatorId, orderId, confirmedAtProvider, "payment.order.resolved-unpaid") { tx, order, ctx ->
-            convergence.declined(tx, order, OPERATOR_CLOSED, ctx).order
+            if (order.status == PaymentOrderStatus.PENDING) {
+                convergence.expireUnpaid(tx, order, ctx.copy(source = ConvergeSource.EXPIRE)).order
+                    .also { if (it.status == PaymentOrderStatus.PENDING) throw PaymentOrderNotClosableException() }
+            } else {
+                convergence.declined(tx, order, OPERATOR_CLOSED, ctx).order
+            }
         }
 
     /**
@@ -158,14 +168,18 @@ class PaymentManualResolutions(
         store.requireNoOpenTransaction("PaymentManualResolutions.resolveOrder")
         if (!confirmedAtProvider) throw PaymentOrderCloseNeedsConfirmationException()
         val order0 = store.findOrder(orderId) ?: throw PaymentOrderNotFoundException()
-        if (syncIsTheAnswer(order0)) throw PaymentOrderNotClosableException()
+        if (!stuckCapture(order0) && syncIsTheAnswer(order0)) throw PaymentOrderNotClosableException()
         return store.inTransaction { tx ->
             val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
-            if (order.status != PaymentOrderStatus.CONFIRMING || order.reviewReason != PaymentReviewReason.CONFIRM_UNRESOLVED) throw PaymentOrderNotClosableException()
+            val unresolved = order.status == PaymentOrderStatus.CONFIRMING && order.reviewReason == PaymentReviewReason.CONFIRM_UNRESOLVED
+            if (!unresolved && !stuckCapture(order)) throw PaymentOrderNotClosableException()
             val ctx = ConvergeContext(order.providerMode, ConvergeSource.SYNC, PaymentActor.OPERATOR, operatorId, writer.now())
             close(tx, order, ctx).also { audit.record(OperatorAction(operatorId, action, "payment-order", orderId)) }
         }
     }
+
+    /** [PaymentProperties.stuckCapture] — 조회되는 결제사라도 받는다: 모드가 다르면 「결제사와 맞추기」도 물을 수 없고, 손이 아니면 그 품목을 영원히 다시 살 수 없다. */
+    private fun stuckCapture(order: PaymentOrder): Boolean = properties.stuckCapture(order)
 
     /** 사람이 닫은 뒤 열린 줄도, 못 본 성공 표시도 없으면 `REFUND_MISMATCH` 를 푼다 — 그 표시가 칸을 쥔 동안 찍지 못한 이유는 다시 세운다. 풀지 않았으면 null. */
     private fun clearIfSettled(tx: PaymentLedgerTx, order: PaymentOrder, ctx: ConvergeContext): PaymentOrder? {

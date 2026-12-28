@@ -139,6 +139,115 @@ class CaptureAtWindowOrderTest {
         assertEquals(PaymentOrderStatus.PAID, kit.orders.confirm("acc_1", order.id, "pay_1", order.amount).status)
     }
 
+    // --- 표시된 `PENDING` 의 출구(리뷰 1) ---
+
+    /** 모드를 바꾼 뒤 남은 창 마감 `PENDING` - 물을 수 없어 `CONFIRM_UNRESOLVED` 표시를 달고 굳는다. */
+    private fun stuckAfterModeChange(kit: PaymentLedgerKit): PaymentOrder {
+        val order = kit.createAuthenticated()
+        kit.gateway.mode = PaymentMode.LIVE
+        kit.advance(ttl.plus(grace))
+        kit.runTasks(expire)
+        check(kit.order(order.id).reviewReason == PaymentReviewReason.CONFIRM_UNRESOLVED)
+        return order
+    }
+
+    @Test
+    fun `a stuck capturing pending order closed by hand as unpaid frees the item to be bought again`() {
+        val kit = kit()
+        val order = stuckAfterModeChange(kit)
+
+        val closed = kit.manual.resolveUnpaid("op_1", order.id, confirmedAtProvider = true)
+
+        assertEquals(PaymentOrderStatus.EXPIRED, closed.status)
+        assertNull(closed.reviewReason)
+        assertEquals(PaymentOrderStatus.PENDING, kit.create(key = "k2").order.status, "the same item can be bought again")
+    }
+
+    @Test
+    fun `a stuck capturing pending order closed by hand as paid is paid and fulfilled`() {
+        val kit = kit()
+        val order = stuckAfterModeChange(kit)
+
+        assertEquals(PaymentOrderStatus.PAID, kit.manual.resolvePaid("op_1", order.id, 3000, "pay_1", confirmedAtProvider = true).status)
+        assertEquals(1, kit.tasks.pending(PaymentTaskTypes.ORDER_FULFIL).size)
+    }
+
+    @Test
+    fun `sync closes a marked capturing pending order when the provider has no payment`() {
+        val kit = kit()
+        val order = kit.create().order
+        kit.advance(ttl.plus(grace))
+        handler(kit).onDead(PaymentTaskRun(PaymentTaskTypes.ORDER_EXPIRE, order.id, 12, 12))
+
+        val synced = kit.refunds.sync("op_1", order.id)
+
+        assertEquals(PaymentOrderStatus.EXPIRED, synced.status)
+        assertNull(synced.reviewReason)
+    }
+
+    // --- 늦은 승인 재오픈의 막이(리뷰 2 · 3 · 7) ---
+
+    private fun expiredAuthenticated(kit: PaymentLedgerKit, paymentKey: String = "pay_1"): PaymentOrder {
+        val order = kit.createAuthenticated(paymentKey = paymentKey)
+        kit.advance(ttl.plus(grace))
+        kit.runTasks(expire)
+        check(kit.order(order.id).status == PaymentOrderStatus.EXPIRED)
+        return order
+    }
+
+    @Test
+    fun `a late confirm carrying another order's payment key is refused and leaves the closed order untouched`() {
+        val kit = kit()
+        val closed = expiredAuthenticated(kit, paymentKey = "pay_a")
+        val other = kit.paid(key = "k2", paymentKey = "pay_b")
+        check(other.status == PaymentOrderStatus.PAID)
+
+        assertFailsWith<PaymentOrderNotPayableException> { kit.orders.confirm("acc_1", closed.id, "pay_b", closed.amount) }
+        assertEquals(PaymentOrderStatus.EXPIRED, kit.order(closed.id).status)
+        assertNull(kit.order(closed.id).reviewReason, "no review mark or alert a user can raise at will")
+    }
+
+    @Test
+    fun `a late confirm with a payment key the provider cannot take is refused before asking`() {
+        val kit = kit()
+        val closed = expiredAuthenticated(kit)
+        kit.gateway.acceptsPaymentKey = { false }
+        val asked = kit.gateway.lookupCalls.size
+
+        assertFailsWith<dev.sumin.skeleton.common.FieldValidationException> { kit.orders.confirm("acc_1", closed.id, "pay_1", closed.amount) }
+        assertEquals(asked, kit.gateway.lookupCalls.size)
+        assertNull(kit.order(closed.id).reviewReason)
+    }
+
+    @Test
+    fun `a late confirm whose lookup fails marks the closed order and answers unavailable, not the closed order`() {
+        val kit = kit()
+        val closed = expiredAuthenticated(kit)
+        kit.gateway.failLookups(1)
+
+        assertFailsWith<PaymentUnavailableException> { kit.orders.confirm("acc_1", closed.id, "pay_1", closed.amount) }
+        assertEquals(PaymentReviewReason.CONFIRM_UNRESOLVED, kit.order(closed.id).reviewReason)
+
+        // 그 표시의 출구 - 결제사가 결제가 아직 없다고 답하면 맞추기가 표시를 푼다(닫힌 줄은 그대로)
+        val synced = kit.refunds.sync("op_1", closed.id)
+        assertEquals(PaymentOrderStatus.EXPIRED, synced.status)
+        assertNull(synced.reviewReason)
+    }
+
+    @Test
+    fun `a racing late confirm with a different payment key on an already reopened order is refused`() {
+        val kit = kit()
+        val stale = expiredAuthenticated(kit)
+        kit.gateway.settle("pay_1")
+        kit.orders.confirm("acc_1", stale.id, "pay_1", stale.amount) // 먼저 온 요청이 다시 열었다
+        kit.gateway.authenticate("pay_2", stale.id, stale.amount)
+        kit.gateway.settle("pay_2")
+
+        assertFailsWith<PaymentOrderNotPayableException> {
+            CaptureAtWindowOrders(kit.store, kit.router, kit.convergence).reopenIfPaid(stale, "pay_2", stale.amount)
+        }
+    }
+
     @Test
     fun `a new order for the same item does not silently close a capturing order past its deadline`() {
         val kit = kit()
