@@ -2,6 +2,7 @@ package dev.sumin.skeleton.payment.jdbc
 
 import dev.sumin.skeleton.payment.PaymentFeeLine
 import dev.sumin.skeleton.payment.PaymentFeeLineKind
+import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.BeforeTest
@@ -16,6 +17,19 @@ class FeeLinesDbTest {
 
     @BeforeTest
     fun clean(): Unit = PaymentDb.clean()
+
+    /** 적힌 줄을 표에서 바로 읽는다 — 저장소에는 읽는 길이 없다(계단 · 대사는 SQL 로 모은다). */
+    private fun find(provider: String, key: String): PaymentFeeLine? = PaymentDb.jdbc.query(
+        "select provider, line_key, order_id, refund_id, kind, currency, amount, fee, withheld_tax, payout, payout_date, recorded_at " +
+            "from payment_fee_lines where provider = :provider and line_key = :key",
+        mapOf("provider" to provider, "key" to key),
+    ) { rs, _ ->
+        PaymentFeeLine(
+            rs.getString("provider"), rs.getString("line_key"), rs.getString("order_id"), rs.getString("refund_id"),
+            PaymentFeeLineKind.valueOf(rs.getString("kind")), rs.getString("currency").trim(), rs.getLong("amount"), rs.getLong("fee"),
+            rs.getLong("withheld_tax"), rs.getLong("payout"), rs.getObject("payout_date", LocalDate::class.java), DbTestDatabase.dialect.readInstant(rs, "recorded_at")!!,
+        )
+    }.firstOrNull()
 
     private fun line(key: String, fee: Long = 99, payout: Long = 9_901, kind: PaymentFeeLineKind = PaymentFeeLineKind.PAYMENT) = PaymentFeeLine(
         provider = "toss",
@@ -38,7 +52,7 @@ class FeeLinesDbTest {
         val again = line("pay_A", fee = 120, payout = 9_880).copy(recordedAt = at.plusSeconds(86_400))
         store.inTransaction { tx -> tx.upsertFeeLine(again) }
 
-        assertEquals(again, store.findFeeLine("toss", "pay_A"))
+        assertEquals(again, find("toss", "pay_A"))
         assertEquals(1L, PaymentDb.count("select count(*) from payment_fee_lines"))
     }
 
@@ -47,7 +61,7 @@ class FeeLinesDbTest {
         val refund = line("tx_cancel_A", fee = -33, payout = -967, kind = PaymentFeeLineKind.REFUND).copy(payoutDate = null)
         store.inTransaction { tx -> tx.upsertFeeLine(refund) }
 
-        assertEquals(refund, store.findFeeLine("toss", "tx_cancel_A"))
+        assertEquals(refund, find("toss", "tx_cancel_A"))
     }
 
     @Test
@@ -57,9 +71,9 @@ class FeeLinesDbTest {
             tx.upsertFeeLine(line("pay_a", fee = 1))
         }
 
-        assertEquals(99L, store.findFeeLine("toss", "pay_A")?.fee)
-        assertEquals(1L, store.findFeeLine("toss", "pay_a")?.fee)
-        assertNull(store.findFeeLine("toss", "pay_none"))
-        assertNull(store.findFeeLine("kakaopay", "pay_A"))
+        assertEquals(99L, find("toss", "pay_A")?.fee)
+        assertEquals(1L, find("toss", "pay_a")?.fee)
+        assertNull(find("toss", "pay_none"))
+        assertNull(find("kakaopay", "pay_A"))
     }
 }

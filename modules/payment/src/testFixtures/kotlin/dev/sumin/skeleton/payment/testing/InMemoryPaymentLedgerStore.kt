@@ -198,7 +198,8 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
     /** 수수료 줄 — 정산 대사 자리처럼 트랜잭션을 흉내 내지 않는다(넣는 즉시 보인다). */
     private val feeLines = LinkedHashMap<Pair<String, String>, dev.sumin.skeleton.payment.PaymentFeeLine>()
 
-    override fun findFeeLine(provider: String, lineKey: String): dev.sumin.skeleton.payment.PaymentFeeLine? =
+    /** 시험용 — 수수료 줄 하나, 없으면 null. */
+    fun findFeeLine(provider: String, lineKey: String): dev.sumin.skeleton.payment.PaymentFeeLine? =
         synchronized(commitMutex) { feeLines[provider to lineKey] }
 
     /** 시험용 — 적힌 수수료 줄 전부(넣은 차례). */

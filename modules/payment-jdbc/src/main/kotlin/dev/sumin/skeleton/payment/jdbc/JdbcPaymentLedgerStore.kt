@@ -324,11 +324,6 @@ class JdbcPaymentLedgerStore(
         )
     }.firstOrNull()
 
-    override fun findFeeLine(provider: String, lineKey: String): PaymentFeeLine? = jdbc.query(
-        "${feeLineRows.select} where provider = :provider and line_key = :line_key",
-        mapOf("provider" to provider, "line_key" to lineKey),
-    ) { rs, _ -> feeLineRows.line(rs) }.firstOrNull()
-
     private fun orderCursor(before: OrderCursor?, params: MutableMap<String, Any?>): String {
         if (before == null) return ""
         params["at"] = dialect.instantParam(before.createdAt)

@@ -117,9 +117,6 @@ interface PaymentLedgerStore {
 
     fun findSettlementRun(provider: String, date: java.time.LocalDate): PaymentSettlementRun?
 
-    /** 수수료 줄 하나([PaymentFeeLine]) — 없으면 null. */
-    fun findFeeLine(provider: String, lineKey: String): PaymentFeeLine?
-
     // --- 구독 (스펙 `2026-10-09-subscription-design.md` §4). 모두 잠그지 않고 커밋된 줄을 읽는다 — 상태를 바꾸는 판단은 [PaymentLedgerTx.lockSubscription] 으로. ---
 
     fun findSubscription(id: String): PaymentSubscription?

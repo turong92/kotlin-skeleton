@@ -101,7 +101,7 @@ data class DashboardWaterfallCurrency(val currency: String, val steps: List<Dash
 
 /**
  * 계단 하나. [kind] — `START`: 바닥부터 · `DELTA`: 앞 막대 끝에서 [amount] 만큼(음수면 아래로) · `SUBTOTAL` · `TOTAL`: 바닥부터 [amount].
- * [parts] 는 합계 막대의 겹(예: 정산 확정 · 정산 전 · 수수료를 안 주는 결제사) — 있으면 합이 [amount] 다.
+ * [parts] 는 합계 막대의 겹(예: 정산 확정 · 수수료 아직 모름 · 수수료를 안 주는 결제사) — 있으면 합이 [amount] 다.
  */
 data class DashboardWaterfallStep(val key: String, val label: String, val amount: Long, val kind: Kind, val parts: List<DashboardWaterfallPart>? = null) {
     enum class Kind { START, DELTA, SUBTOTAL, TOTAL }
