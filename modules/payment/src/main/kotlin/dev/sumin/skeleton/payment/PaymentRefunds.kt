@@ -127,7 +127,9 @@ class PaymentRefunds(
         val claimed = store.inTransaction { tx ->
             val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
             tx.findRefundByDedupeKey(dedupe)?.let { return@inTransaction Claimed(order, replayed(it, orderId, reason, amount, origin, keepSubscription), true) }
-            val refunds = openable(order, tx.listRefunds(orderId))
+            val listed = tx.listRefunds(orderId)
+            requireNoneRevived(gateways, listed, retriedByJob = reason == PaymentRefundReason.SUBSCRIPTION_CANCEL)
+            val refunds = openable(order, listed)
             requireNoRefundMismatch(order)
             requireMode(gateways, order)
             val value = amountFor(order, refunds, amount, excluding = null)
@@ -164,10 +166,11 @@ class PaymentRefunds(
             val order = tx.lockOrder(order0.id) ?: throw PaymentRefundNotFoundException()
             val refund = tx.lockRefund(refundId) ?: throw PaymentRefundNotFoundException()
             if (refund.status != PaymentRefundStatus.REQUESTED) throw PaymentRefundNotAllowedException() // 동시에 결정됐다
+            val refunds = tx.listRefunds(order.id)
+            requireNoneRevived(gateways, refunds, retriedByJob = false)
             if (!(order.status == PaymentOrderStatus.PAID || order.status == PaymentOrderStatus.PARTIALLY_REFUNDED)) throw PaymentRefundNotAllowedException()
             requireNoRefundMismatch(order)
             requireMode(gateways, order)
-            val refunds = tx.listRefunds(order.id)
             val asked = refund.amount.amount
             val value = amountFor(order, refunds, amount ?: asked, excluding = refund.id)
             if (value > asked) throw PaymentRefundAmountExceededException() // 요청한 것보다 많이는 돌려주지 않는다
@@ -311,7 +314,8 @@ class PaymentRefunds(
 
     // --- 안쪽 ---
 
-    private class Gateways(val refund: PaymentRefundGateway, val lookup: PaymentLookupGateway)
+    /** [unsettled] 는 환불 전 확인이 결제사에 묻기 **전에** 결과를 모르던(`PENDING`) · 닫혀 있던(`FAILED`) 환불 줄 id — [requireNoneRevived] 가 본다. */
+    private class Gateways(val refund: PaymentRefundGateway, val lookup: PaymentLookupGateway, val unsettled: Set<String>)
 
     private class Claimed(val order: PaymentOrder, val refund: PaymentRefund, val replayed: Boolean)
 
@@ -325,7 +329,9 @@ class PaymentRefunds(
     private fun precheck(order: PaymentOrder, actorId: String): Gateways {
         if (!(order.status == PaymentOrderStatus.PAID || order.status == PaymentOrderStatus.PARTIALLY_REFUNDED) || order.providerPaymentId == null) throw PaymentRefundNotAllowedException()
         if (order.reviewReason == PaymentReviewReason.REFUND_MISMATCH) throw PaymentRefundNotAllowedException()
-        val gateways = notSent { Gateways(router.gateway(order.provider, PaymentRefundGateway::class), router.gateway(order.provider, PaymentLookupGateway::class)) }
+        // 묻기 전에 모아 둔다 — 이 확인(또는 그 사이 다른 길)의 맞추기가 이 줄들을 성공으로 되살리면 운영자가 본 장부에는 없던 돈이 이미 나간 것이다
+        val unsettled = store.listRefunds(order.id).filter { it.status == PaymentRefundStatus.PENDING || it.status == PaymentRefundStatus.FAILED }.mapTo(HashSet()) { it.id }
+        val gateways = notSent { Gateways(router.gateway(order.provider, PaymentRefundGateway::class), router.gateway(order.provider, PaymentLookupGateway::class), unsettled) }
         requireMode(gateways, order)
         val at = writer.now()
         val snapshot = try {
@@ -369,6 +375,18 @@ class PaymentRefunds(
             log.warn("refund not sent: {}", e.message)
             throw PaymentRefundUnsupportedException()
         }
+
+    /**
+     * 선점 락 안: 환불 전 확인을 시작할 때 결과를 모르던 · 닫혀 있던 줄이 지금 `SUCCEEDED` 면 **보내지 않는다** — 그 환불은 이미 나갔고, 이번 결정은 그것을 모르는 장부를 보고 내린 것이다(같은 돈이 두 번 나간다).
+     * 줄을 만들지 않으므로 같은 키로 다시 보내면 맞춘 장부 위의 새 결정으로 보고 보낸다. 구독 중도 해지의 환불만은 [PaymentRefundNotSentException] 이다 — 해지 작업이 맞춘 장부로 금액을 다시 셈해 보낸다.
+     * 주문이 이미 전액 환불이면 [openable] 이 먼저 막으므로 그보다 앞에서 부른다(같은 이유로 같은 예외를 받게).
+     */
+    private fun requireNoneRevived(gateways: Gateways, refunds: List<PaymentRefund>, retriedByJob: Boolean) {
+        if (refunds.none { it.id in gateways.unsettled && it.status == PaymentRefundStatus.SUCCEEDED }) return
+        log.warn("refund not sent: an earlier refund of the order turned out to have gone through order={}", refunds.first().orderId)
+        if (retriedByJob) throw PaymentRefundNotSentException()
+        throw PaymentRefundNotAllowedException()
+    }
 
     /** 선점 락 안: 확인과 선점 사이에 `REFUND_MISMATCH` 가 찍혔으면 보내지 않는다. */
     private fun requireNoRefundMismatch(order: PaymentOrder) {

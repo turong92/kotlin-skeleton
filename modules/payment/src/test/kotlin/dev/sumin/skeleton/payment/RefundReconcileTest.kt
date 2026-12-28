@@ -6,6 +6,7 @@ import dev.sumin.skeleton.payment.testing.ScriptedGateway.RefundScript
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
@@ -78,17 +79,64 @@ class RefundReconcileTest {
     }
 
     @Test
-    fun `a request that lands at the provider after the lookup is caught by the next refund's pre-check`() {
+    fun `a request that lands at the provider after the lookup is caught by the next refund's pre-check, and the new refund is not sent`() {
         val kit = PaymentLedgerKit()
         val line = timedOut(kit, RefundScript.TimeoutAppliedLater)
 
         kit.gateway.applyLate() // the provider finally processes it
-        val next = kit.refunds.refund(op, line.orderId, "OPERATOR", 500, IdempotencyKey("k-2"))
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, line.orderId, "OPERATOR", 500, IdempotencyKey("k-2")) }
 
         assertEquals(PaymentRefundStatus.SUCCEEDED, kit.store.findRefund(line.id)!!.status, "the pre-check settled the old line first")
-        assertEquals(PaymentRefundStatus.SUCCEEDED, next.refund.status)
-        assertEquals(1500, next.order.refundedAmount)
+        assertEquals(1, kit.gateway.refundCalls.size, "the operator decided on a ledger that did not know about the first refund - nothing more is sent")
+        assertEquals(1000, kit.order(line.orderId).refundedAmount)
+        assertEquals(1, kit.store.listRefunds(line.orderId).size, "the refused refund leaves no line")
+    }
+
+    @Test
+    fun `the refusal leaves no line behind - the same key sent again is a new decision on the settled ledger and is sent once`() {
+        val kit = PaymentLedgerKit()
+        val line = timedOut(kit, RefundScript.TimeoutAppliedLater)
+        kit.gateway.applyLate()
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, line.orderId, "OPERATOR", 500, IdempotencyKey("k-2")) }
+
+        val again = kit.refunds.refund(op, line.orderId, "OPERATOR", 500, IdempotencyKey("k-2"))
+
+        assertEquals(PaymentRefundStatus.SUCCEEDED, again.refund.status)
+        assertEquals(1500, again.order.refundedAmount)
+        assertEquals(2, kit.gateway.refundCalls.size)
         assertEquals(3000 - 1500, kit.gateway.payment("pay_1")!!.remaining.amount)
+    }
+
+    @Test
+    fun `a line that was closed as not applied and turns out to have landed blocks the refund being sent on top of it`() {
+        val kit = PaymentLedgerKit()
+        val line = timedOut(kit, RefundScript.TimeoutAppliedLater)
+        kit.advance(settleDelay)
+        runSettle(kit)
+        assertEquals(PaymentRefundStatus.FAILED, kit.store.findRefund(line.id)!!.status)
+
+        kit.gateway.applyLate()
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, line.orderId, "OPERATOR", 1000, IdempotencyKey("k-2")) }
+
+        assertEquals(PaymentRefundStatus.SUCCEEDED, kit.store.findRefund(line.id)!!.status)
+        assertEquals(1, kit.gateway.refundCalls.size)
+        assertEquals(1000, kit.order(line.orderId).refundedAmount)
+    }
+
+    @Test
+    fun `an approval decided before a closed line turned out to have landed is not sent and the request stays for the operator`() {
+        val kit = PaymentLedgerKit()
+        val line = timedOut(kit, RefundScript.TimeoutAppliedLater)
+        kit.advance(settleDelay)
+        runSettle(kit)
+        val request = kit.refunds.request("acc_1", line.orderId, "DUPLICATE", 1000, IdempotencyKey("req")).refund
+
+        kit.gateway.applyLate()
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.approve(op, request.id) }
+
+        assertEquals(1, kit.gateway.refundCalls.size)
+        assertEquals(PaymentRefundStatus.REQUESTED, kit.store.findRefund(request.id)!!.status, "the operator decides again on the settled ledger")
+        assertEquals(1000, kit.order(line.orderId).refundedAmount)
     }
 
     @Test

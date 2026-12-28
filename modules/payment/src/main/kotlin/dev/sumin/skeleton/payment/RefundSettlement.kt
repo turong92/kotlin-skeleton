@@ -9,7 +9,7 @@ package dev.sumin.skeleton.payment
  * - 결제사가 **접수했다고 답한 줄**([PROVIDER_PENDING], 응답이 "처리 중")은 자동으로 닫지 않는다 — 받았다고 말한 요청을 "안 나갔다"로 닫으면 늦은 적용이 정상 경로가 된다.
  *   결과는 [Result.PROVIDER_PENDING] 이고 정산 작업이 재시도하다 마지막 시도(와 죽은 작업)에 `REFUND_MISMATCH` 를 찍는다. **출구는 사람이 누른 「결제사와 맞추기」([ConvergeSource.SYNC])뿐이다:**
  *   보낸 지 `provider-pending-timeout` 이 지났고(역시 스냅샷 시각으로 잰다) 조회에 여전히 안 보이면 `NOT_APPLIED` 로 닫는다(이력의 이유 코드 [PROVIDER_PENDING_EXPIRED]).
- *   그 뒤 늦게 적용되면 다음 맞추기가 결제사 취소(`PROVIDER` 줄)로 잡는다(스펙 §15).
+ *   그 뒤 늦게 적용되면 다음 맞추기가 그 줄을 되살린다(번호 없이 닫힌 줄은 금액 · 시간 창으로 짝짓는다 — [LedgerRefundConvergence]). 창 밖이면 결제사 취소(`PROVIDER` 줄)로 잡는다(스펙 §15).
  * - 결제사가 **요청과 다른 금액**을 취소한 줄([RESULT_MISMATCH])은 사람이 누른 「결제사와 맞추기」([ConvergeSource.SYNC])만 닫는다 — 자동으로 닫으면 사람이 봐야 할 이상이 "콘솔 취소"로 남는다.
  * - 그 밖이면 `REFUND_MISMATCH` — 줄은 열린 채 남아 사람이 본다. **단 스냅샷이 낡았을 수 있으면**(스냅샷을 얻은 뒤에 바뀐 환불 줄이 있다) 숫자 대조를 건너뛰고 [Result.STALE_SNAPSHOT] — 다시 한다.
  * (결제사의 남은 금액 = `expected_remaining + amount` 와 같은 말이다. 사이에 결제사 관리 화면의 취소가 끼었어도 장부가 먼저 그것을 흡수해 비교가 어긋나지 않는다.)

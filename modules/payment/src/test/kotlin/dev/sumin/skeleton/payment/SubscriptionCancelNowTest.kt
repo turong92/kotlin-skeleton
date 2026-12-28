@@ -171,6 +171,30 @@ class SubscriptionCancelNowTest {
     }
 
     @Test
+    fun `an earlier refund that turns out to have gone through is not refunded again on top - the retry task works out the amount on the settled ledger`() {
+        val kit = newKit()
+        val active = kit.active()
+        val order = kit.store.listSubscriptionOrders(active.id, 5).single()
+        kit.gateway.scriptRefund(RefundScript.TimeoutAppliedLater)
+        assertEquals(PaymentRefundStatus.PENDING, kit.refunds.refund("op_1", order.id, "OPERATOR", 1_000, IdempotencyKey("op-k")).refund.status)
+        kit.gateway.applyLate() // 결과를 모르던 1,000 원은 실은 나갔다
+        kit.time.advance(Duration.ofDays(1))
+
+        val result = kit.cancellations.cancelNow("acc_1", active.id)
+
+        assertEquals(listOf(CancelRefundStatus.NOT_SENT), result.refunds.map { it.status })
+        assertEquals(1, kit.gateway.refundCalls.size, "the amount was worked out on a ledger that did not know about the 1,000")
+        assertEquals(1_000, kit.order(order.id).refundedAmount)
+
+        kit.time.advance(Duration.ofHours(1))
+        kit.runTasks(setOf(PaymentTaskTypes.SUBSCRIPTION_CANCEL_REFUND))
+
+        assertEquals(2, kit.gateway.refundCalls.size)
+        assertTrue(kit.gateway.refundCalls[1].amount.amount <= 3_900 - 1_000, "the second refund fits what is left")
+        assertEquals(kit.gateway.payment(kit.order(order.id).providerPaymentId!!)!!.remaining.amount, 3_900 - kit.order(order.id).refundedAmount)
+    }
+
+    @Test
     fun `a refund that can never go out is shown as failed at once, flagged for review, and not retried`() {
         val kit = newKit()
         val active = kit.active()

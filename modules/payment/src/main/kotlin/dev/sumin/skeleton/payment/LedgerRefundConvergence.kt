@@ -6,7 +6,8 @@ import org.slf4j.LoggerFactory
  * 스펙 §6.1 의 4 · 5 — 결제사의 취소 목록과 장부의 환불 줄을 맞춘다. [PaymentConvergence] 가 결제 쪽을 맞춘 뒤 부른다(주문 줄 락 안, 몇 번 불려도 결과가 같다).
  *
  * **결제를 받았다고 말하는 스냅샷만 읽는다**(`PAID` · `PARTIALLY_REFUNDED` · `REFUNDED`) — 실패 · 진행 중 스냅샷의 금액은 환불에 대해 아무것도 말하지 않는다.
- * 4. 장부에 없는 결제사 취소: 금액이 같은 `PENDING` 환불(결제사 번호가 아직 없는 것)이 있으면 그 줄을 `SUCCEEDED`, 없으면 `origin=PROVIDER` 줄을 새로.
+ * 4. 장부에 없는 결제사 취소: 금액이 같은 `PENDING` 환불(결제사 번호가 아직 없는 것)이 있으면 그 줄을 `SUCCEEDED`, 번호 없이 `NOT_APPLIED` 로 닫은 줄이 시간 창 안에 있으면([closedFor]) 그 줄을 되살리고,
+ *    없으면 `origin=PROVIDER` 줄을 새로.
  *    넘치게 되는 취소(합이 결제액 초과 · 통화가 다름)는 반영하지 않고 `REFUND_MISMATCH`.
  * 5. 끝으로 `결제액 - 성공한 환불의 합` 이 결제사의 남은 금액과 다르면 `REFUND_MISMATCH` — 단, 스냅샷을 얻은 **뒤에** 바뀐 환불 줄이 있으면 스냅샷이 낡았을 수 있어 건너뛴다.
  *    같으면 앞서 찍힌 `REFUND_MISMATCH` 는 풀리지만 **풀리지 않은 줄을 화면에서 지우지는 않는다**: 사람이 누른 「결제사와 맞추기」([ConvergeSource.SYNC])이거나,
@@ -37,6 +38,8 @@ class LedgerRefundConvergence(
         val numbered = existing.filter { it.status == PaymentRefundStatus.PENDING && it.providerRefundId != null }.associateBy { it.providerRefundId }
         // 우리가 `FAILED` 로 닫은 줄의 번호로 결제사가 이뤄진 취소를 말한다 - 결제사 말대로 줄을 되살린다
         val closed = existing.filter { it.status == PaymentRefundStatus.FAILED && it.providerRefundId != null }.associateBy { it.providerRefundId }
+        // 번호를 받지 못한 채 「적용 안 됨」으로 닫은 줄 - 결제사 취소를 시간 창으로 짝짓는다([closedFor])
+        val unnumberedClosed = existing.filter { it.status == PaymentRefundStatus.FAILED && it.providerRefundId == null && it.failureCode == RefundSettlement.NOT_APPLIED && it.sentAt != null }.toMutableList()
         for (cancel in usable(order.id, snapshot.refunds).filter { it.providerRefundId !in known || it.providerRefundId in numbered || it.providerRefundId in closed }.sortedBy { it.at }) {
             if (cancel.chargeback) {
                 // 앞선 걸음이 이 번호로 줄을 옮겼을 수 있다 - 새로 읽고, 같은 이의의 경고 · 차지백은 한 줄로 접는다
@@ -58,16 +61,33 @@ class LedgerRefundConvergence(
                 continue
             }
             val match = unmatchedPending?.takeIf { it.amount.sameAs(cancel.amount) }
-            current = if (match != null) {
-                unmatchedPending = null
-                lines.succeed(tx, current, match, cancel.providerRefundId, cancel.at, context.actor, context.actorId)
-            } else {
-                lines.addFromProvider(tx, current, cancel)
+            val late = if (match == null && !cancel.chargeback) closedFor(cancel, unnumberedClosed) else null
+            current = when {
+                match != null -> {
+                    unmatchedPending = null
+                    lines.succeed(tx, current, match, cancel.providerRefundId, cancel.at, context.actor, context.actorId)
+                }
+                late != null -> {
+                    unnumberedClosed -= late
+                    lines.revive(tx, current, late, cancel.at, context.actor, context.actorId, cancel.providerRefundId)
+                }
+                else -> lines.addFromProvider(tx, current, cancel)
             }
             known += cancel.providerRefundId
         }
         return checkRemaining(tx, current, snapshot, context, staleSnapshot, SupplyWork.unapplied(existing))
     }
+
+    /**
+     * 장부가 모르는 취소가 번호 없이 `NOT_APPLIED` 로 닫은 우리 줄의 늦은 적용인가 — 금액이 같고, 취소 시각이 [LATE_WINDOW_BEFORE_SEND] 보내기 전 ~ 닫은 뒤 [LATE_WINDOW_AFTER_CLOSE] 안이면 그 줄이다.
+     * 여럿이면 가장 늦게 보낸 줄(앞선 줄들은 다음 취소가 차례로 데려간다). 창 밖이면 null — 결제사 관리 화면의 취소(`PROVIDER` 줄)로 넣는다. 차지백은 부르지 않는다.
+     */
+    private fun closedFor(cancel: ProviderRefund, candidates: List<PaymentRefund>): PaymentRefund? =
+        candidates.filter { line ->
+            val sentAt = line.sentAt ?: return@filter false
+            val closedAt = line.completedAt ?: line.updatedAt
+            line.amount.sameAs(cancel.amount) && !cancel.at.isBefore(sentAt.minus(LATE_WINDOW_BEFORE_SEND)) && !cancel.at.isAfter(closedAt.plus(LATE_WINDOW_AFTER_CLOSE))
+        }.maxByOrNull { it.sentAt!! }
 
     private fun usable(orderId: String, cancels: List<ProviderRefund>): List<ProviderRefund> {
         val usable = cancels
@@ -98,5 +118,13 @@ class LedgerRefundConvergence(
         }
         if (staleSnapshot) return order
         return flags.flag(tx, order, PaymentReviewReason.REFUND_MISMATCH, context)
+    }
+
+    companion object {
+        /** 결제사와 우리 시계의 어긋남. */
+        val LATE_WINDOW_BEFORE_SEND: java.time.Duration = java.time.Duration.ofMinutes(1)
+
+        /** 닫은 뒤 늦게 적용된 환불을 우리 줄로 알아보는 기한 — 재조회 작업의 마지막(24시간)보다 넉넉하다. */
+        val LATE_WINDOW_AFTER_CLOSE: java.time.Duration = java.time.Duration.ofDays(2)
     }
 }

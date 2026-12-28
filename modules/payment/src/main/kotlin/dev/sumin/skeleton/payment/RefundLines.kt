@@ -27,9 +27,10 @@ internal class RefundLines(private val writer: PaymentLedgerWriter, private val 
     /**
      * `FAILED` 로 닫았던 줄을 결제사가 이뤄졌다고 알려 왔다 - 줄을 `SUCCEEDED` 로 되살리고 주문에 반영한다([landed] 와 같은 길: 환불된 금액 · 상태 · 회수 작업).
      * 호출하는 쪽이 번호 · 금액이 같고 [fits] 임을 확인한다. 줄의 닫힘 표시(`NOT_APPLIED` · `LATE_RESULT` 등)는 지운다. 이미 `SUCCEEDED` 인 줄에는 부르지 않는다(한 번만 센다).
+     * 번호 없이 닫힌 줄을 시간 창으로 짝지었으면 [providerRefundId] 로 그 취소의 번호를 박는다(같은 취소가 다음 맞추기에서 다시 짝지어지지 않게).
      */
-    fun revive(tx: PaymentLedgerTx, order: PaymentOrder, line: PaymentRefund, at: Instant, actor: PaymentActor, actorId: String?): PaymentOrder {
-        val done = writer.reviveRefund(tx, line, actor, actorId, RefundSettlement.LATE_RESULT_APPLIED) { it.copy(failureCode = null, completedAt = at) }
+    fun revive(tx: PaymentLedgerTx, order: PaymentOrder, line: PaymentRefund, at: Instant, actor: PaymentActor, actorId: String?, providerRefundId: String? = line.providerRefundId): PaymentOrder {
+        val done = writer.reviveRefund(tx, line, actor, actorId, RefundSettlement.LATE_RESULT_APPLIED) { it.copy(failureCode = null, completedAt = at, providerRefundId = providerRefundId) }
         return landed(tx, order, done, actor, actorId)
     }
 
