@@ -56,8 +56,11 @@ internal class FakeCloudflareApi : AutoCloseable {
             val aliases = Regex("(\\w+): rumPageloadEventsAdaptiveGroups").findAll(query).map { it.groupValues[1] }.toList()
             val filter = body["variables"]["filter"]
             requests += Req(ex.requestHeaders.getFirst("Authorization"), body["variables"]["accountTag"].asString(), filter["siteTag"].asString(), filter["datetime_geq"].asString(), filter["datetime_lt"].asString(), aliases)
+            val from = Instant.parse(filter["datetime_geq"].asString())
+            val to = Instant.parse(filter["datetime_lt"].asString())
             val account = aliases.associateWith { alias ->
-                rows[alias].orEmpty().map { row ->
+                // 시간 줄은 Cloudflare 처럼 질의 범위 안의 시만 답한다
+                rows[alias].orEmpty().filter { alias != "hour" || Instant.parse(it.dimension).let { at -> !at.isBefore(from) && at.isBefore(to) } }.map { row ->
                     buildMap<String, Any> {
                         put("count", row.count)
                         put("sum", mapOf("visits" to row.visits))
