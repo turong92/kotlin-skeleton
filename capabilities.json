@@ -3567,6 +3567,7 @@
             "payment-paddle",
             "payment-portone",
             "payment-portone-v1",
+            "payment-danal",
             "payment-appstore",
             "payment-googleplay"
           ]
@@ -3655,6 +3656,45 @@
           "receipt validation",
           "server notifications"
         ]
+      }
+    },
+    {
+      "id": "payment-danal",
+      "kind": "module",
+      "module": "payment-danal",
+      "path": "modules/payment-danal",
+      "status": "experimental",
+      "summary": "다날 ONE API 카드 결제사(기본 꺼짐), 조회 없는 판. 서버 승인형: 결제창(clientKey)이 인증하면 서버가 /payments/confirm 으로 승인한다(금액은 장부 값, 응답 transactionId 대조). 확정 거절은 LIMIT_ · INVALID_ · INACTIVE_ · UNREGISTERED_ 코드뿐, 나머지 · 5xx · 401 · 시간 초과는 모름. 취소는 늘 부분 취소(P) + 금액, 취소 오류는 모두 모름. 취소 응답에 금액이 없어 환불은 refundsWithoutLookup 길에서 운영자 확인으로 닫는다. 키 칸이 뒤바뀌면 기동 가드.",
+      "starter": false,
+      "newProjectFlag": "--modules payment-danal",
+      "autoIncludes": ["crypto", "payment"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.payment-danal"],
+        "snippet": "docs/config/modules/payment-danal.yml"
+      },
+      "basePaths": [],
+      "secrets": [
+        {
+          "env": ["<P>_PAYMENT_DANAL_ENABLED=true", "<P>_PAYMENT_DANAL_SECRET_KEY", "<P>_PAYMENT_DANAL_MERCHANT_ID"],
+          "whenMissing": "비밀 키나 가맹점 id 가 비면 이 제공자 빈만 없다 — 서버는 뜬다. 켰는데 비밀 키가 SK_ 로 시작하지 않거나 클라이언트 키 칸에 SK_ 키가 있으면 기동 실패"
+        }
+      ],
+      "docs": ["docs/modules/payment-danal.md"],
+      "frontend": null,
+      "notFor": [
+        "payment 없이는 쓰지 않는다(따라온다)",
+        "조회 · 결과 통보(NOTI) · 웹훅 · 가상계좌가 없다 — 응답을 잃은 승인 · 취소는 운영자가 다날 관리 화면에서 맞춘다",
+        "환불을 자동으로 닫지 못한다 — 취소 응답에 금액이 없어 모든 환불이 운영자 확인으로 간다",
+        "카드 말고 다른 결제수단(휴대폰 · 계좌이체 · 상품권)은 아직 없다"
+      ],
+      "keywords": {
+        "ko": ["다날", "다날 카드 결제", "서버 승인", "조회 없는 결제사", "운영자 확인 환불"],
+        "en": ["danal", "danal one api", "server confirm", "no lookup provider", "manual refund settlement"]
       }
     },
     {
@@ -5752,6 +5792,7 @@
         "notification-websocket",
         "payment",
         "payment-appstore",
+        "payment-danal",
         "payment-googleplay",
         "payment-iap",
         "payment-jdbc",

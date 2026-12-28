@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### payment-danal — 다날 카드 결제사, 조회 없음 (2026-12-28)
+
+- 새 모듈 `payment-danal`(`skeleton.payment-danal`, 기본 꺼짐): 다날 ONE API 카드 결제. 결제창 값(`clientKey`), 서버 승인(`/payments/confirm`, 금액은 장부 값, 응답 `transactionId` 대조), 취소(`/payments/cancel`, 늘 부분 취소 `P` + 금액). 조회 · 결과 통보 · 가상계좌 · 웹훅은 없다. 승인 확정 거절은 4xx(401 · 429 제외) 또는 200 본문에서 `LIMIT_` · `INVALID_` · `INACTIVE_` · `UNREGISTERED_` 코드일 때만이고, 나머지 · 5xx · 401 · 시간 초과 · 읽지 못한 응답은 모름. 취소 오류는 모두 모름. 취소 응답에 금액이 없어 환불은 `refundsWithoutLookup` 길에서 모두 운영자 확인으로 간다. 비밀 키가 `SK_` 가 아니거나 클라이언트 키 칸에 `SK_` 키가 있으면 기동 실패, 시험 모드가 아닌데 `SK_TEST_` 면 경고. 프로젝트 모드 키 `payment-danal.` 추가.
+
 ### payment-portone-v1 — 포트원 V1(아임포트) 결제사 (2026-12-28)
 
 - 새 모듈 `payment-portone-v1`(`skeleton.payment-portone-v1`, 기본 꺼짐): 결제창 값(`impCode` · `channelKey`, `merchant_uid` = 주문 id) · 접근 토큰 자동 발급 · 갱신 · imp_uid / 주문 번호 조회로 확정 · 취소(`checksum` 잔액 확인) · 서명 없는 웹훅(주소의 비밀 조각, 조회로만 확정). 승인 확인의 「없음 · 실패」는 확정 거절, 아임포트 모양이 아닌 404 는 모름. 가상계좌 발급은 진행 중으로 닫지 않는다(입금 기한이 지나면 만료, 발급 알림은 결제 사건이 아님). 시험 채널 결제를 응답으로 가르지 못해 실서버 상점에 테스트 채널을 두지 말라고 문서에 적었다. 켰는데 `captures-at-window-providers` 에 `portone-v1` 이 없거나 웹훅이 꺼져 있거나 `webhook.path-token` 이 비면 기동 실패. 프로젝트 모드 키 `payment-portone-v1.` 추가.

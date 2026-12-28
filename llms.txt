@@ -175,6 +175,7 @@
 - notification-websocket: 알림을 STOMP over… [웹소켓, 실시간 알림]
 - payment: 결제 계약 + 장부 HTTP — PaymentService ·… [결제, 결제 승인]
 - payment-appstore: App Store 앱 안 결제 — 앱이 보낸 거래 id 를 서버가… [앱스토어 결제, 애플 인앱결제]
+- payment-danal: 다날 ONE API 카드 결제사(기본 꺼짐), 조회 없는 판. [다날, 다날 카드 결제]
 - payment-googleplay: Google Play 앱 안 결제 [구글 플레이 결제, 플레이 스토어 인앱결제]
 - payment-iap: 앱 인앱결제의 서버 HTTP — 설정 응답(GET /config: 지역… [인앱결제, 앱 결제]
 - payment-jdbc: 결제 장부 저장소 — PostgreSQL · MySQL 로… [결제 장부, 주문 장부]

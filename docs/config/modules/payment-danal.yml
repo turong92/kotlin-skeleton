@@ -1,0 +1,16 @@
+# payment-danal — 다날 ONE API 카드 결제(서버 승인형, 조회 없음). 기본 꺼짐.
+skeleton:
+  payment-danal:
+    enabled: false                       # true + secret-key + merchant-id 가 있어야 제공자 빈이 생긴다 (하나라도 비면 이 결제사만 꺼진다)
+    provider-id: danal                   # 라우팅에서 쓰는 ID
+    client-name: payment-danal           # 외부 HTTP 클라이언트 이름
+    secret-key: ""                       # 비밀 키 SK_… (env 로 넘긴다) - Authorization: Basic base64(secret-key + ":")
+    client-key: ""                       # 클라이언트 키 CL_… (공개 값 - 결제창 DanalPayments(clientKey))
+    merchant-id: ""                      # 가맹점 id (CPID)
+    test-mode: false                     # 시험 키면 true - 장부의 「시험 결제」 표시, false 인데 SK_TEST_ 키면 경고
+    base-url: ""                         # 비우면 https://one-api.danalpay.com (시험의 가짜 서버는 여기에)
+    confirm-timeout: 10s                 # 승인 호출의 제한 시간 - 넘으면 결과를 모르는 것으로 읽는다
+    refund-timeout: 10s                  # 취소 호출의 제한 시간 - 넘으면 결과를 모르는 것으로 읽고 다시 보내지 않는다
+    supported-currencies: []             # 비우면 통화로 라우팅하지 않는다 (금액은 정수 - KRW 전용)
+    supported-countries: []              # 비우면 국가로 라우팅하지 않는다
+# 프로젝트 여럿(skeleton.projects)이면 skeleton.projects.<id>.config.payment-danal.* 로 프로젝트마다
