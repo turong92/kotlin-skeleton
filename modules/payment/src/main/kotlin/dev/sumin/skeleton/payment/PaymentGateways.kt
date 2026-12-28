@@ -74,6 +74,14 @@ interface PaymentRefundGateway : PaymentGateway {
      * `ALREADY_REFUNDED` · `AMOUNT_EXCEEDED` 는 보통 여기로 오지 않는다 — 그런 코드는 모름이고 조회 정산이 가린다.
      */
     fun refundDeclineCategory(providerCode: String?): RefundDeclineCategory = RefundDeclineCategory.OTHER
+
+    /**
+     * 조회 능력([PaymentLookupGateway])이 없어도 서버에서 환불을 보내도 되는가 - 기본 false(조회 없는 결제사는 환불을 막는다). 환불 응답이 결과를 분명히 말하는 결제사만 true 로 겹쳐 쓴다.
+     * true 면 환불 전 확인은 결제사에 묻지 않고 장부(상태 · 모드 · 표시 · 운영자가 본 남은 금액)만 본다. 깨끗한 답(환불됨 · 확정 거절)만 끝으로 치고,
+     * 모르는 답(시간 초과 · 애매한 응답)은 줄을 `PENDING` 으로 두어 정산 작업이 `REFUND_MISMATCH` 를 찍고 멈춘다 - 사람이 결제사 화면을 보고 손으로 마감한다. 조회 능력이 있는 결제사에는 쓰이지 않는다.
+     */
+    val refundsWithoutLookup: Boolean
+        get() = false
 }
 
 /** 결제사가 아는 지금 상태. 결제가 없으면 null. */

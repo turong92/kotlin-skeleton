@@ -172,14 +172,19 @@ class PaymentQueries(
     fun refundInfo(order: PaymentOrder): RefundOrderInfo = RefundOrderInfo(order.kind, refundBlockOf(order))
 
     /**
-     * 서버에서 환불을 보낼 수 없는 이유 - 환불 전 확인과 같은 판정을 **설정만 보고** 한다(외부 호출 없음). 환불·조회 능력이 둘 다 있어야 하고(없으면 [RefundBlock.UNSUPPORTED]),
+     * 서버에서 환불을 보낼 수 없는 이유 - 환불 전 확인과 같은 판정을 **설정만 보고** 한다(외부 호출 없음). 환불·조회 능력이 둘 다 있어야 하고(없으면 [RefundBlock.UNSUPPORTED] - 조회 없이 환불만 밝힌 결제사([PaymentRefundGateway.refundsWithoutLookup])는 환불 능력만),
      * 결제사 빈이 지금 있어야 하고([RefundBlock.PROVIDER_OFF]), 키 모드가 주문과 같아야 한다([RefundBlock.MODE_MISMATCH]).
      */
     fun refundBlockOf(order: PaymentOrder): RefundBlock? =
         if (order.settlement.isOffProvider) null else try {
             val refund = router.gateway(order.provider, PaymentRefundGateway::class)
-            val lookup = router.gateway(order.provider, PaymentLookupGateway::class)
-            if (refund.mode != order.providerMode || lookup.mode != order.providerMode) RefundBlock.MODE_MISMATCH else null
+            // 조회 없이 환불만 밝힌 결제사는 조회 능력이 없어도 막지 않는다(환불 전 확인과 같은 판정)
+            val lookup = try {
+                router.gateway(order.provider, PaymentLookupGateway::class)
+            } catch (e: PaymentCapabilityUnsupportedException) {
+                if (refund.refundsWithoutLookup) null else throw e
+            }
+            if (refund.mode != order.providerMode || (lookup != null && lookup.mode != order.providerMode)) RefundBlock.MODE_MISMATCH else null
         } catch (_: PaymentProviderNotFoundException) {
             RefundBlock.PROVIDER_OFF
         } catch (_: PaymentCapabilityUnsupportedException) {

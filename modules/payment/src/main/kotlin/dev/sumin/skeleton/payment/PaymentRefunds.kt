@@ -335,7 +335,7 @@ class PaymentRefunds(
     // --- 안쪽 ---
 
     /** [unsettled] 는 환불 전 확인이 결제사에 묻기 **전에** 결과를 모르던(`PENDING`) · 닫혀 있던(`FAILED`) 환불 줄 id — [precheck] 의 표시와 [requireNoneLanded] 가 본다. */
-    private class Gateways(val refund: PaymentRefundGateway, val lookup: PaymentLookupGateway, val unsettled: Set<String>)
+    private class Gateways(val refund: PaymentRefundGateway, val lookup: PaymentLookupGateway?, val unsettled: Set<String>)
 
     private class Claimed(val order: PaymentOrder, val refund: PaymentRefund, val replayed: Boolean)
 
@@ -356,16 +356,21 @@ class PaymentRefunds(
         if (order.reviewReason == PaymentReviewReason.REFUND_MISMATCH) refuseHeld(order.id, landed = false, retriedByJob)
         // 묻기 전에 모아 둔다 — 이 확인(또는 그 사이 다른 길)의 맞추기가 이 줄들을 성공으로 되살리면 운영자가 본 장부에는 없던 돈이 이미 나간 것이다
         val unsettled = listed.filter { it.status == PaymentRefundStatus.PENDING || it.status == PaymentRefundStatus.FAILED }.mapTo(HashSet()) { it.id }
-        val gateways = notSent { Gateways(router.gateway(order.provider, PaymentRefundGateway::class), router.gateway(order.provider, PaymentLookupGateway::class), unsettled) }
+        val gateways = notSent {
+            val refund = router.gateway(order.provider, PaymentRefundGateway::class)
+            Gateways(refund, if (refund.refundsWithoutLookup) lookupIfAny(order.provider) else router.gateway(order.provider, PaymentLookupGateway::class), unsettled)
+        }
         requireMode(gateways, order)
+        // 조회가 없고 환불만 밝힌 결제사 - 물을 수 없다. 장부(위의 상태 · 표시, 선점 락 안의 모드 · 운영자가 본 남은 금액)만 보고 보낸다
+        val lookup = gateways.lookup ?: return gateways
         val at = writer.now()
         val snapshot = try {
-            gateways.lookup.lookup(PaymentLookupQuery(order.providerPaymentId, null, recurring = order.originType == PaymentOriginType.SUBSCRIPTION))
+            lookup.lookup(PaymentLookupQuery(order.providerPaymentId, null, recurring = order.originType == PaymentOriginType.SUBSCRIPTION))
         } catch (e: Exception) {
             log.warn("refund pre-check lookup failed order={} exception={}; no refund was sent", order.id, e.javaClass.simpleName)
             throw PaymentRefundNotSentException()
         }
-        val context = ConvergeContext(gateways.lookup.mode, ConvergeSource.REFUND, PaymentActor.OPERATOR, actorId, at)
+        val context = ConvergeContext(lookup.mode, ConvergeSource.REFUND, PaymentActor.OPERATOR, actorId, at)
         val blocked = store.inTransaction { tx ->
             val locked = tx.lockOrder(order.id) ?: throw PaymentOrderNotFoundException()
             if (snapshot == null || !RefundLines.received(snapshot)) {
@@ -446,8 +451,16 @@ class PaymentRefunds(
     }
 
     private fun requireMode(gateways: Gateways, order: PaymentOrder) {
-        if (gateways.refund.mode != order.providerMode || gateways.lookup.mode != order.providerMode) throw PaymentModeMismatchException()
+        if (gateways.refund.mode != order.providerMode || (gateways.lookup != null && gateways.lookup.mode != order.providerMode)) throw PaymentModeMismatchException()
     }
+
+    /** 환불만 밝힌 결제사([PaymentRefundGateway.refundsWithoutLookup])의 조회 - 능력이 없으면 null(그래도 환불은 연다). */
+    private fun lookupIfAny(provider: String): PaymentLookupGateway? =
+        try {
+            router.gateway(provider, PaymentLookupGateway::class)
+        } catch (_: PaymentCapabilityUnsupportedException) {
+            null
+        }
 
     /** 결제사 없이 끝난 주문(쿠폰 0원 · 결제 면제)은 돌려줄 돈이 없다 - 다른 어떤 검사보다 먼저 이 이유로 거절한다. */
     private fun requireMoneyPaid(order: PaymentOrder) {
@@ -607,7 +620,7 @@ class PaymentRefunds(
 
     private fun lookupQuietly(order: PaymentOrder, gateways: Gateways): PaymentSnapshot? =
         try {
-            gateways.lookup.lookup(PaymentLookupQuery(order.providerPaymentId, null, recurring = order.originType == PaymentOriginType.SUBSCRIPTION))
+            gateways.lookup?.lookup(PaymentLookupQuery(order.providerPaymentId, null, recurring = order.originType == PaymentOriginType.SUBSCRIPTION))
         } catch (e: Exception) {
             log.warn("payment refund late-result lookup failed order={} exception={}", order.id, e.javaClass.simpleName)
             null
