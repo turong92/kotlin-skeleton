@@ -103,7 +103,7 @@ class LedgerRefundConvergence(
     ): PaymentOrder {
         if (RefundLines.remainingAgrees(order, snapshot)) {
             // 운영자가 못 본 환불 성공 · 두 번 나간 환불의 줄 표시는 표시된 뒤에 사람이 누른 맞추기만 지운다(검토 이유 칸과 상관없이) — 그 줄을 방금 되살린 맞추기는 사람이 아직 표시를 보지 못했다
-            if (context.source == ConvergeSource.SYNC) reviewLandings(tx, order, context)
+            if (context.source == ConvergeSource.SYNC) this.lines.reviewLandings(tx, order, context)
             val lines = tx.listRefunds(order.id)
             // 표시가 남은 줄이 있는데 칸에 REFUND_MISMATCH 가 없다 — 되살릴 때 칸을 쥐었던 이유가 그 뒤 풀렸다. 칸이 비었으면(또는 지급 쪽 이유면) 다시 세운다(다른 돈 쪽 이유가 쥐고 있으면 그대로 — 경보는 되살릴 때 나갔다)
             if (order.reviewReason != PaymentReviewReason.REFUND_MISMATCH) {
@@ -129,25 +129,8 @@ class LedgerRefundConvergence(
         return flags.flag(tx, order, PaymentReviewReason.REFUND_MISMATCH, context)
     }
 
-    /**
-     * 사람이 누른 맞추기: 스냅샷을 얻기 **전에** 찍힌 줄 표시([RefundSettlement.UNREVIEWED_LANDINGS])를 확인한 것으로 바꾼다 — `LANDED_UNSEEN` 은 지우고 `REFUNDED_TWICE` 는 [RefundSettlement.REFUNDED_TWICE_REVIEWED], `CHARGEBACK_WARNING_UNSEEN` 은 `CHARGEBACK_WARNING` 으로 남긴다.
-     * 줄마다 주문 이력 한 줄(`CONVERGED`, `REFUND_LANDING_REVIEWED`, 누른 사람 · 환불 줄 id). 지운 표시는 나중의 다른 `REFUND_MISMATCH` 의 자동 풀림을 막지 않는다.
-     */
-    private fun reviewLandings(tx: PaymentLedgerTx, order: PaymentOrder, context: ConvergeContext) {
-        val at = context.snapshotAt ?: return
-        tx.listRefunds(order.id).filter { it.failureCode in RefundSettlement.UNREVIEWED_LANDINGS && at.isAfter(it.updatedAt) }.forEach { line ->
-            val reviewed = when (line.failureCode) {
-                RefundSettlement.REFUNDED_TWICE -> RefundSettlement.REFUNDED_TWICE_REVIEWED
-                RefundLines.CHARGEBACK_WARNING_UNSEEN -> RefundLines.CHARGEBACK_WARNING
-                else -> null
-            }
-            tx.updateRefund(line.copy(failureCode = reviewed, updatedAt = writer.now()))
-            tx.appendEvent(writer.event(order.id, PaymentEventType.CONVERGED, context.actor, context.actorId, LANDING_REVIEWED, order.status, order.status, line.id))
-        }
-    }
-
     companion object {
-        /** 이력의 `provider_code`: 사람이 누른 맞추기가 환불 줄의 표시(못 본 성공 · 두 번 나감)를 확인했다. */
+        /** 이력의 `provider_code`: 사람(누른 맞추기 · 조회 없는 주문의 손 확인)이 환불 줄의 표시(못 본 성공 · 두 번 나감)를 확인했다([RefundLines.reviewLandings]). */
         const val LANDING_REVIEWED = "REFUND_LANDING_REVIEWED"
 
         /** 결제사와 우리 시계의 어긋남. */

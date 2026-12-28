@@ -64,6 +64,10 @@ class PaymentManualResolutions(
             if (refund.status != PaymentRefundStatus.PENDING || now.isBefore(sentAt.plus(settleDelay))) throw PaymentRefundNotAllowedException()
             val ctx = ConvergeContext(order.providerMode, ConvergeSource.SYNC, PaymentActor.OPERATOR, operatorId, now)
             val after = if (succeeded) {
+                // 결제사가 접수 때 준 번호가 줄에 있으면 그 번호여야 한다 — 덮어쓰면 그 번호의 승인 웹훅이 짝을 못 찾아 한 번 더 센다
+                if (refund.providerRefundId != null && refund.providerRefundId != cancelId) {
+                    throw PaymentRefundNotAllowedException("This refund already carries another provider refund number.")
+                }
                 if (tx.listRefunds(order.id).any { it.id != refund.id && it.providerRefundId == cancelId }) {
                     throw PaymentRefundNotAllowedException("This provider refund is already in the ledger.")
                 }
@@ -125,7 +129,8 @@ class PaymentManualResolutions(
 
     /**
      * 조회 없는 주문에 줄은 모두 닫혔는데 `REFUND_MISMATCH` 만 남은 경우(표시가 찍힌 뒤 웹훅 · 늦은 응답이 줄을 닫았다)를 푼다 — 남은 표시는 다음 환불을 모두 막는다.
-     * 열린 줄 · 못 본 성공 표시가 있거나 표시가 다른 이유면 `ORDER_NOT_CLOSABLE`. 칸이 막고 있던 이유는 다시 세운다.
+     * 줄의 못 본 성공 · 두 번 나감 표시는 운영자가 콘솔에서 본 것으로 확인한다(sync 와 같은 규칙 [RefundLines.reviewLandings] — 조회가 없어 sync 로는 못 지운다).
+     * 열린 줄이 있거나 표시가 다른 이유면 `ORDER_NOT_CLOSABLE`(아무것도 바꾸지 않는다). 칸이 막고 있던 이유는 다시 세운다.
      */
     fun clearRefundReview(operatorId: String, orderId: String, confirmedAtProvider: Boolean): PaymentOrder {
         store.requireNoOpenTransaction("PaymentManualResolutions.clearRefundReview")
@@ -135,6 +140,9 @@ class PaymentManualResolutions(
         return store.inTransaction { tx ->
             val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
             val ctx = ConvergeContext(order.providerMode, ConvergeSource.SYNC, PaymentActor.OPERATOR, operatorId, writer.now())
+            // 조회가 없어 sync 가 못 지우는 줄 표시(못 본 성공 · 두 번 나감)를 운영자가 콘솔에서 본 것으로 확인한다 — sync 와 같은 규칙.
+            // 열린 줄이 있으면 아래에서 409 로 끝나 이 확인도 되돌려진다
+            lines.reviewLandings(tx, order, ctx)
             val cleared = clearIfSettled(tx, order, ctx) ?: throw PaymentOrderNotClosableException()
             audit.record(OperatorAction(operatorId, "payment.order.refund-review-cleared", "payment-order", orderId))
             cleared

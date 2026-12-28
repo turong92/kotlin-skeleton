@@ -224,6 +224,65 @@ class ManualResolutionTest {
         assertFailsWith<PaymentOrderNotClosableException> { kit.manual.clearRefundReview(op, setup.order.id, confirmedAtProvider = true) }
     }
 
+    /** 결제사가 「접수」라고 답하고 접수 알림이 번호 `rf_n` 을 붙인 1,000원 줄 — `settle-delay` 가 지나 손으로 닫을 수 있다. */
+    private fun numberedPendingRefund(): Pair<NoLookupSetup, PaymentRefund> {
+        val setup = paidWithoutLookup()
+        setup.inner.scriptRefund(RefundScript.AnswerPending)
+        val line = setup.kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-1")).refund
+        push(setup, line, PushedRefundStatus.PENDING_APPROVAL)
+        setup.kit.advance(Duration.ofHours(1))
+        val numbered = setup.kit.store.findRefund(line.id)!!
+        check(numbered.status == PaymentRefundStatus.PENDING && numbered.providerRefundId == "rf_n") { "setup: ${numbered.status} ${numbered.providerRefundId}" }
+        return setup to numbered
+    }
+
+    private var pushSeq = 0
+
+    /** 결제사가 번호 `rf_n` 의 환불 소식을 웹훅으로 밀어 준다(웹훅 처리 작업이 부르는 것과 같은 길). */
+    private fun push(setup: NoLookupSetup, line: PaymentRefund, status: PushedRefundStatus) {
+        val gateway = dev.sumin.skeleton.payment.testing.FakePushGateway(providerId = "nolookup", mode = setup.inner.mode)
+        val event = PushedRefund("evt_${++pushSeq}", setup.kit.time.now(), PushedRefundKind.REFUND, "rf_n", "pay_n", status, line.amount)
+        setup.kit.store.inTransaction { tx -> setup.kit.pushed.apply(tx, gateway, event) }
+    }
+
+    @Test
+    fun `a line closed by hand as not applied that the provider then approves is reviewed by clearing the flag, and the next refund goes out`() {
+        val (setup, line) = numberedPendingRefund()
+        val kit = setup.kit
+        kit.manual.resolveRefund(op, line.id, succeeded = false, providerRefundId = null, confirmedAtProvider = true)
+        // 닫은 뒤 결제사가 접수한 환불을 마치고 승인을 알려 왔다 — 줄을 되살리고 못 본 성공 표시로 다음 환불을 막는다
+        setup.inner.applyLate()
+        push(setup, line, PushedRefundStatus.APPROVED)
+        assertEquals(RefundSettlement.LANDED_UNSEEN, kit.store.findRefund(line.id)!!.failureCode)
+        assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(setup.order.id).reviewReason)
+        kit.advance(Duration.ofMinutes(5))
+
+        // 조회가 없어 sync 로는 표시를 못 지운다 — 운영자가 콘솔에서 보고 푼다
+        kit.manual.clearRefundReview(op, setup.order.id, confirmedAtProvider = true)
+
+        assertNull(kit.store.findRefund(line.id)!!.failureCode)
+        assertNull(kit.order(setup.order.id).reviewReason)
+        assertTrue(kit.store.listEvents(setup.order.id).any { it.providerCode == LedgerRefundConvergence.LANDING_REVIEWED })
+        setup.inner.scriptRefund(RefundScript.Approve)
+        assertEquals(PaymentRefundStatus.SUCCEEDED, kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-2")).refund.status)
+        assertEquals(2000, kit.order(setup.order.id).refundedAmount)
+    }
+
+    @Test
+    fun `resolving a numbered line as succeeded keeps its number - another number is refused`() {
+        val (setup, line) = numberedPendingRefund()
+        val kit = setup.kit
+
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_console", confirmedAtProvider = true) }
+        assertEquals(PaymentRefundStatus.PENDING, kit.store.findRefund(line.id)!!.status)
+
+        kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_n", confirmedAtProvider = true)
+        // 같은 번호의 승인 웹훅이 와도 짝을 찾아 두 번 세지 않는다
+        push(setup, line, PushedRefundStatus.APPROVED)
+        assertEquals(1000, kit.order(setup.order.id).refundedAmount)
+        assertEquals(1, kit.store.listRefunds(setup.order.id).size)
+    }
+
     @Test
     fun `a refund line that is not waiting for a person is not resolved by hand`() {
         val setup = paidWithoutLookup()

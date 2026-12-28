@@ -121,6 +121,8 @@ class PaymentAdminController(
         val reason = PaymentRequests.text(body["reasonCode"], "reasonCode", 40)
         val amount = PaymentRequests.wholeNumber(body["amount"], "amount")
         val endSubscription = PaymentRequests.flag(body["endSubscription"], "endSubscription", default = true)
+        // 예전 이름으로 보낸 화면은 낡은 화면 검사 없이 나가지 않게 400 — 조용히 무시하면 검사를 건너뛴 환불이 나간다
+        if (body.has("expectedRemaining")) throw FieldValidationException("expectedRemaining", "Unsupported", "expectedRemaining was renamed to expectedRefundable")
         val expectedRefundable = PaymentRequests.wholeNumber(body["expectedRefundable"], "expectedRefundable")
         val customerId = body["customerId"]?.takeUnless { it.isNull || it.isMissingNode }?.let { PaymentRequests.text(it, "customerId", 64) }
         val idempotency = idempotencyKey(key)

@@ -153,6 +153,15 @@ class PaymentAdminHttpTest {
     }
 
     @Test
+    fun `a refund body with the old name expectedRemaining is 400 and nothing is sent - not a refund without the stale-view check`() {
+        val id = paid(account())
+        val calls = gateway.refundCalls.size
+        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"expectedRemaining":3000}""")
+            .andExpect(status().isBadRequest).andExpect(jsonPath("$.errors[0].field").value("expectedRemaining"))
+        assertEquals(calls, gateway.refundCalls.size)
+    }
+
+    @Test
     fun `the refund errors - too much 400, no key 400, a missing order 404, an open request 409, an unpaid order 409`() {
         val account = account()
         val id = paid(account)
