@@ -83,18 +83,18 @@ class JdbcCouponStore(
     }
 
     override fun findDefinition(id: String): CouponDefinition? =
-        jdbc.query("select * from coupon_definitions where id = :id", mapOf("id" to id)) { rs, _ -> rs.toDefinition() }.firstOrNull()
+        jdbc.query("select $DEFINITION_SELECT from coupon_definitions where id = :id", mapOf("id" to id)) { rs, _ -> rs.toDefinition() }.firstOrNull()
 
     override fun lockDefinition(id: String): CouponDefinition? =
-        jdbc.query("select * from coupon_definitions where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toDefinition() }.firstOrNull()
+        jdbc.query("select $DEFINITION_SELECT from coupon_definitions where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toDefinition() }.firstOrNull()
 
     override fun findDefinitions(ids: Collection<String>): Map<String, CouponDefinition> {
         if (ids.isEmpty()) return emptyMap()
-        return jdbc.query("select * from coupon_definitions where id in (:ids)", mapOf("ids" to ids.toList())) { rs, _ -> rs.toDefinition() }.associateBy { it.id }
+        return jdbc.query("select $DEFINITION_SELECT from coupon_definitions where id in (:ids)", mapOf("ids" to ids.toList())) { rs, _ -> rs.toDefinition() }.associateBy { it.id }
     }
 
     override fun listDefinitions(limit: Int): List<CouponDefinition> =
-        jdbc.query("select * from coupon_definitions order by id desc limit :limit", mapOf("limit" to limit)) { rs, _ -> rs.toDefinition() }
+        jdbc.query("select $DEFINITION_SELECT from coupon_definitions order by id desc limit :limit", mapOf("limit" to limit)) { rs, _ -> rs.toDefinition() }
 
     override fun updateDefinitionStatus(id: String, status: CouponDefinitionStatus, at: Instant): Boolean =
         jdbc.update("update coupon_definitions set status = :status, updated_at = :at where id = :id", mapOf("id" to id, "status" to status.name, "at" to instant(at))) == 1
@@ -136,7 +136,7 @@ class JdbcCouponStore(
             else -> " and status = '${status.name}'"
         }
         return jdbc.query(
-            "select * from coupons where definition_id = :d$effective and (:before is null or id < :before) order by id desc limit :limit",
+            "select $COUPON_SELECT from coupons where definition_id = :d$effective and (:before is null or id < :before) order by id desc limit :limit",
             MapSqlParameterSource().addValue("d", definitionId).addValue("now", instant(now)).addValue("before", before, Types.VARCHAR).addValue("limit", limit),
         ) { rs, _ -> rs.toCoupon() }
     }
@@ -163,25 +163,25 @@ class JdbcCouponStore(
     }
 
     override fun findCoupon(id: String): Coupon? =
-        jdbc.query("select * from coupons where id = :id", mapOf("id" to id)) { rs, _ -> rs.toCoupon() }.firstOrNull()
+        jdbc.query("select $COUPON_SELECT from coupons where id = :id", mapOf("id" to id)) { rs, _ -> rs.toCoupon() }.firstOrNull()
 
     override fun lockBySource(sourceType: CouponSource, sourceRef: String): Coupon? =
         jdbc.query(
-            "select * from coupons where source_type = :type and source_ref = :ref for update",
+            "select $COUPON_SELECT from coupons where source_type = :type and source_ref = :ref for update",
             mapOf("type" to sourceType.name, "ref" to sourceRef),
         ) { rs, _ -> rs.toCoupon() }.firstOrNull()
 
     override fun lockByAccountAndDefinition(accountId: String, definitionId: String): List<Coupon> =
         jdbc.query(
-            "select * from coupons where account_id = :a and definition_id = :d for update",
+            "select $COUPON_SELECT from coupons where account_id = :a and definition_id = :d for update",
             mapOf("a" to accountId, "d" to definitionId),
         ) { rs, _ -> rs.toCoupon() }
 
     override fun listByAccount(accountId: String, limit: Int): List<Coupon> =
-        jdbc.query("select * from coupons where account_id = :a order by id desc limit :limit", mapOf("a" to accountId, "limit" to limit)) { rs, _ -> rs.toCoupon() }
+        jdbc.query("select $COUPON_SELECT from coupons where account_id = :a order by id desc limit :limit", mapOf("a" to accountId, "limit" to limit)) { rs, _ -> rs.toCoupon() }
 
     override fun findByHolder(holderRef: String): Coupon? =
-        jdbc.query("select * from coupons where holder_ref = :h", mapOf("h" to holderRef)) { rs, _ -> rs.toCoupon() }.firstOrNull()
+        jdbc.query("select $COUPON_SELECT from coupons where holder_ref = :h", mapOf("h" to holderRef)) { rs, _ -> rs.toCoupon() }.firstOrNull()
 
     override fun reserve(id: String, accountId: String, holderRef: String, now: Instant): Boolean =
         jdbc.update(
@@ -230,10 +230,10 @@ class JdbcCouponStore(
     }
 
     override fun findCode(code: String): CouponCodeRecord? =
-        jdbc.query("select * from coupon_codes where code = :c", mapOf("c" to code)) { rs, _ -> rs.toCode() }.firstOrNull()
+        jdbc.query("select $CODE_SELECT from coupon_codes where code = :c", mapOf("c" to code)) { rs, _ -> rs.toCode() }.firstOrNull()
 
     override fun lockCode(code: String): CouponCodeRecord? =
-        jdbc.query("select * from coupon_codes where code = :c for update", mapOf("c" to code)) { rs, _ -> rs.toCode() }.firstOrNull()
+        jdbc.query("select $CODE_SELECT from coupon_codes where code = :c for update", mapOf("c" to code)) { rs, _ -> rs.toCode() }.firstOrNull()
 
     override fun hasRedeemed(code: String, accountId: String): Boolean =
         jdbc.queryForList("select code from coupon_code_redemptions where code = :c and account_id = :a for update", mapOf("c" to code, "a" to accountId), String::class.java).isNotEmpty()
@@ -318,5 +318,11 @@ class JdbcCouponStore(
 
     private companion object {
         val COUPON_COLUMNS = listOf("id", "definition_id", "account_id", "status", "holder_ref", "source_type", "source_ref", "expires_at", "used_at", "created_at", "updated_at")
+
+        // 행 매퍼가 읽는 칸 — 칸을 적어야 칸이 더해져도 준비 문장이 안 깨진다 (PgBouncer, NoSelectStarRulesTest)
+        val COUPON_SELECT = COUPON_COLUMNS.joinToString()
+        const val DEFINITION_SELECT = "id, name, status, stages_json, currency, min_amount, scope_json, first_purchase_only, valid_days, " +
+            "valid_until, issue_limit, issued_count, per_account_limit, created_at, updated_at, issue_starts_at, issue_ends_at, valid_from"
+        const val CODE_SELECT = "code, definition_id, max_redemptions, redeemed_count, expires_at, created_at"
     }
 }

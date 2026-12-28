@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- jdbc 모듈 저장소가 select * 대신 칸을 적는다 — PgBouncer 트랜잭션 풀링 뒤에서 칸을 더하는 마이그레이션이 남은 준비 문장 때문에 0A000(cached plan must not change result type) 간헐 500 을 냈다. NoSelectStarRulesTest 가 막는다(아직 옮기지 않은 파일은 허용 목록).
+- jdbc 모듈 저장소가 select * 대신 칸을 적는다 — PgBouncer 트랜잭션 풀링 뒤에서 칸을 더하는 마이그레이션이 남은 준비 문장 때문에 0A000(cached plan must not change result type) 간헐 500 을 냈다. NoSelectStarRulesTest 가 모든 모듈 main 을 막는다(허용 목록 없음).
 
 ### payment — 결제사 정산 내역 일괄 대사 (2026-12-28)
 

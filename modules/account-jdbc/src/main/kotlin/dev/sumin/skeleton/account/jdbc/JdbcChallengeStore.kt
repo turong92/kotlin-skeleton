@@ -8,6 +8,10 @@ import java.time.Instant
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
+/** row() 가 읽는 칸 — 칸을 적어야 PgBouncer 뒤 칸 추가 마이그레이션에 준비 문장이 깨지지 않는다 (NoSelectStarRulesTest) */
+private const val CHALLENGE_COLUMNS =
+    "id, purpose, subject, account_id, session_id, payload, secret, code_hash, attempts_left, resends, created_at, expires_at, last_sent_at, ip"
+
 /**
  * 코드 챌린지 저장소 — 시도 차감 · 소비 · 코드 교체는 **조건부 UPDATE/DELETE 한 문장**이라 두 DB 모두에서 동시 요청이 시도 수를 넘기지 못하고 소비는 하나만 이긴다.
  * (주인 열은 MySQL 에서 이진 정렬이라 악센트 · 대소문자만 다른 주소가 서로의 시도를 지우지 않는다)
@@ -27,11 +31,11 @@ class JdbcChallengeStore(private val jdbc: NamedParameterJdbcTemplate, private v
     }
 
     override fun find(id: String): ChallengeRow? =
-        jdbc.query("select * from account_challenges where id = :id", mapOf("id" to id)) { rs, _ -> rs.row() }.firstOrNull()
+        jdbc.query("select $CHALLENGE_COLUMNS from account_challenges where id = :id", mapOf("id" to id)) { rs, _ -> rs.row() }.firstOrNull()
 
     override fun findOpen(purpose: String, subject: String, now: Instant): ChallengeRow? =
         jdbc.query(
-            "select * from account_challenges where purpose = :p and subject = :s and expires_at > :now order by created_at desc limit 1",
+            "select $CHALLENGE_COLUMNS from account_challenges where purpose = :p and subject = :s and expires_at > :now order by created_at desc limit 1",
             MapSqlParameterSource().addValue("p", purpose).addValue("s", subject).addValue("now", dialect.instantParam(now)),
         ) { rs, _ -> rs.row() }.firstOrNull()
 

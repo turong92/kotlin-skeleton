@@ -26,7 +26,6 @@ class NoSelectStarRulesTest {
     fun `module main SQL names its columns instead of select star`() {
         val violations = moduleMainSqlSources().flatMap { file ->
             val relative = repoRoot.relativize(file).invariantSeparatorsPathString
-            if (relative in NOT_YET_CONVERTED) return@flatMap emptyList()
             file.readLines().mapIndexedNotNull { index, line ->
                 if (!line.isCommentLine() && SELECT_STAR.containsMatchIn(line)) "$relative:${index + 1} ${line.trim()}" else null
             }
@@ -56,26 +55,6 @@ class NoSelectStarRulesTest {
         }
 
     private companion object {
-        // 아직 칸을 적지 못한 파일 — 표가 여럿이거나 join · 별칭이 섞여 한 번에 옮기지 못했다.
-        // 남은 일: docs/handoff/2026-12-28-select-star-handoff.md (homeserver). 옮기면 여기서 뺀다 — 새 파일을 더하지 않는다.
-        val NOT_YET_CONVERTED = setOf(
-            "modules/account-jdbc/src/main/kotlin/dev/sumin/skeleton/account/jdbc/JdbcAccountBlockStore.kt",
-            "modules/account-jdbc/src/main/kotlin/dev/sumin/skeleton/account/jdbc/JdbcAccountRepository.kt",
-            "modules/account-jdbc/src/main/kotlin/dev/sumin/skeleton/account/jdbc/JdbcChallengeStore.kt",
-            "modules/account-jdbc/src/main/kotlin/dev/sumin/skeleton/account/jdbc/JdbcOneTimeTokenStore.kt",
-            "modules/badge-jdbc/src/main/kotlin/dev/sumin/skeleton/badge/jdbc/JdbcBadgeStore.kt",
-            "modules/board-jdbc/src/main/kotlin/dev/sumin/skeleton/board/jdbc/JdbcRepositories.kt",
-            "modules/board-jdbc/src/main/kotlin/dev/sumin/skeleton/board/jdbc/JdbcRevisionRepository.kt",
-            "modules/booking-jdbc/src/main/kotlin/dev/sumin/skeleton/booking/jdbc/JdbcBookingStore.kt",
-            "modules/campaign-jdbc/src/main/kotlin/dev/sumin/skeleton/campaign/jdbc/JdbcCampaignStore.kt",
-            "modules/catalog-jdbc/src/main/kotlin/dev/sumin/skeleton/catalog/jdbc/JdbcCatalogStore.kt",
-            "modules/coupon-jdbc/src/main/kotlin/dev/sumin/skeleton/coupon/jdbc/JdbcCouponStore.kt",
-            "modules/legal-jdbc/src/main/kotlin/dev/sumin/skeleton/legal/jdbc/JdbcLegal.kt",
-            "modules/notification-jdbc/src/main/kotlin/dev/sumin/skeleton/notification/jdbc/JdbcNotificationInboxRepository.kt",
-            "modules/review-jdbc/src/main/kotlin/dev/sumin/skeleton/review/jdbc/JdbcReviewStore.kt",
-            "modules/workspace-jdbc/src/main/kotlin/dev/sumin/skeleton/workspace/jdbc/JdbcWorkspaceStore.kt",
-        )
-
         // select * · select distinct * · select t.* (count(*) 는 맞지 않는다)
         val SELECT_STAR = Regex("""\bselect\s+(?:distinct\s+)?(?:\w+\.)?\*""", RegexOption.IGNORE_CASE)
     }

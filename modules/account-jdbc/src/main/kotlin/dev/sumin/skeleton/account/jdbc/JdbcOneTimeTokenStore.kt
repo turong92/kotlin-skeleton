@@ -10,6 +10,9 @@ import java.time.Instant
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
+/** row() 가 읽는 칸 — 칸을 적어야 PgBouncer 뒤 칸 추가 마이그레이션에 준비 문장이 깨지지 않는다 (NoSelectStarRulesTest) */
+private const val TOKEN_COLUMNS = "token_hash, purpose, subject, account_id, payload, created_at, expires_at, consumed_at"
+
 /** 한 번 쓰는 토큰 저장소 — 소비는 조건부 UPDATE 한 문장이라 두 DB 모두에서 정확히 한 요청만 이긴다 */
 class JdbcOneTimeTokenStore(private val jdbc: NamedParameterJdbcTemplate, private val dialect: SqlDialect) : OneTimeTokenStore {
     override fun insert(row: TokenRow) {
@@ -24,7 +27,7 @@ class JdbcOneTimeTokenStore(private val jdbc: NamedParameterJdbcTemplate, privat
     }
 
     override fun find(hash: String): TokenRow? =
-        jdbc.query("select * from account_tokens where token_hash = :h", mapOf("h" to hash)) { rs, _ -> rs.row() }.firstOrNull()
+        jdbc.query("select $TOKEN_COLUMNS from account_tokens where token_hash = :h", mapOf("h" to hash)) { rs, _ -> rs.row() }.firstOrNull()
 
     override fun consume(hash: String, purpose: String, now: Instant): TokenRow? {
         val won = jdbc.update(
@@ -36,7 +39,7 @@ class JdbcOneTimeTokenStore(private val jdbc: NamedParameterJdbcTemplate, privat
 
     override fun findOpen(purpose: String, subject: String, now: Instant): TokenRow? =
         jdbc.query(
-            "select * from account_tokens where purpose = :p and subject = :s and consumed_at is null and expires_at > :now order by created_at desc limit 1",
+            "select $TOKEN_COLUMNS from account_tokens where purpose = :p and subject = :s and consumed_at is null and expires_at > :now order by created_at desc limit 1",
             MapSqlParameterSource().addValue("p", purpose).addValue("s", subject).addValue("now", dialect.instantParam(now)),
         ) { rs, _ -> rs.row() }.firstOrNull()
 

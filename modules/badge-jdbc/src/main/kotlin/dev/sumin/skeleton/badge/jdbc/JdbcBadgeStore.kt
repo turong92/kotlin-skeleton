@@ -54,18 +54,18 @@ class JdbcBadgeStore(
     }
 
     override fun findDefinition(id: String): BadgeDefinition? =
-        jdbc.query("select * from badge_definitions where id = :id", mapOf("id" to id)) { rs, _ -> rs.toDefinition() }.firstOrNull()
+        jdbc.query("select $DEFINITION_SELECT from badge_definitions where id = :id", mapOf("id" to id)) { rs, _ -> rs.toDefinition() }.firstOrNull()
 
     override fun findDefinitionByCode(code: String): BadgeDefinition? =
-        jdbc.query("select * from badge_definitions where code = :code", mapOf("code" to code)) { rs, _ -> rs.toDefinition() }.firstOrNull()
+        jdbc.query("select $DEFINITION_SELECT from badge_definitions where code = :code", mapOf("code" to code)) { rs, _ -> rs.toDefinition() }.firstOrNull()
 
     override fun findDefinitions(ids: Collection<String>): Map<String, BadgeDefinition> {
         if (ids.isEmpty()) return emptyMap()
-        return jdbc.query("select * from badge_definitions where id in (:ids)", mapOf("ids" to ids.toList())) { rs, _ -> rs.toDefinition() }.associateBy { it.id }
+        return jdbc.query("select $DEFINITION_SELECT from badge_definitions where id in (:ids)", mapOf("ids" to ids.toList())) { rs, _ -> rs.toDefinition() }.associateBy { it.id }
     }
 
     override fun listDefinitions(): List<BadgeDefinition> =
-        jdbc.query("select * from badge_definitions order by sort_order, id") { rs, _ -> rs.toDefinition() }
+        jdbc.query("select $DEFINITION_SELECT from badge_definitions order by sort_order, id") { rs, _ -> rs.toDefinition() }
 
     override fun holderCounts(): Map<String, Int> {
         val counts = LinkedHashMap<String, Int>()
@@ -92,10 +92,10 @@ class JdbcBadgeStore(
     // 보유
 
     override fun lockAward(badgeId: String, accountId: String): BadgeAward? =
-        jdbc.query("select * from badge_awards where badge_id = :b and account_id = :a for update", mapOf("b" to badgeId, "a" to accountId)) { rs, _ -> rs.toAward() }.firstOrNull()
+        jdbc.query("select $AWARD_SELECT from badge_awards where badge_id = :b and account_id = :a for update", mapOf("b" to badgeId, "a" to accountId)) { rs, _ -> rs.toAward() }.firstOrNull()
 
     override fun lockAwardById(id: String): BadgeAward? =
-        jdbc.query("select * from badge_awards where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toAward() }.firstOrNull()
+        jdbc.query("select $AWARD_SELECT from badge_awards where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toAward() }.firstOrNull()
 
     override fun insertAwardIfAbsent(award: BadgeAward): Boolean {
         jdbc.update(
@@ -123,7 +123,7 @@ class JdbcBadgeStore(
 
     override fun activeAwardsOf(accountId: String): List<BadgeAward> =
         jdbc.query(
-            "select a.* from badge_awards a join badge_definitions d on d.id = a.badge_id where a.account_id = :a and a.status = 'ACTIVE' order by d.sort_order, d.id",
+            "select $AWARD_SELECT_A from badge_awards a join badge_definitions d on d.id = a.badge_id where a.account_id = :a and a.status = 'ACTIVE' order by d.sort_order, d.id",
             mapOf("a" to accountId),
         ) { rs, _ -> rs.toAward() }
 
@@ -170,7 +170,7 @@ class JdbcBadgeStore(
 
     override fun pageEvents(badgeId: String?, accountId: String?, before: String?, limit: Int): List<BadgeAwardEvent> =
         jdbc.query(
-            "select * from badge_award_events where (:badge is null or badge_id = :badge) and (:account is null or account_id = :account) and (:before is null or id < :before) order by id desc limit :limit",
+            "select $EVENT_SELECT from badge_award_events where (:badge is null or badge_id = :badge) and (:account is null or account_id = :account) and (:before is null or id < :before) order by id desc limit :limit",
             MapSqlParameterSource().addValue("badge", badgeId, Types.VARCHAR).addValue("account", accountId, Types.VARCHAR).addValue("before", before, Types.VARCHAR).addValue("limit", limit),
         ) { rs, _ -> rs.toEvent() }
 
@@ -226,5 +226,11 @@ class JdbcBadgeStore(
         val DEFINITION_COLUMNS = listOf("id", "code", "name", "description", "image_url", "hidden", "sort_order", "status", "created_at", "updated_at")
         val AWARD_COLUMNS = listOf("id", "badge_id", "account_id", "status", "visible", "awarded_at", "revoked_at")
         val EVENT_COLUMNS = listOf("id", "award_id", "badge_id", "account_id", "action", "source_type", "source_ref", "actor_id", "reason", "created_at")
+
+        // 행 매퍼가 읽는 칸 — 칸을 적어야 칸이 더해져도 준비 문장이 안 깨진다 (PgBouncer, NoSelectStarRulesTest)
+        val DEFINITION_SELECT = DEFINITION_COLUMNS.joinToString()
+        val AWARD_SELECT = AWARD_COLUMNS.joinToString()
+        val AWARD_SELECT_A = AWARD_COLUMNS.joinToString { "a.$it" }
+        val EVENT_SELECT = EVENT_COLUMNS.joinToString()
     }
 }

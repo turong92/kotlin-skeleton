@@ -39,6 +39,15 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.support.GeneratedKeyHolder
 import org.springframework.transaction.support.TransactionTemplate
 
+/** post() 가 읽는 칸 — 칸을 적어야 PgBouncer 뒤 칸 추가 마이그레이션에 준비 문장이 깨지지 않는다 (NoSelectStarRulesTest) */
+private const val POST_COLUMNS =
+    "id, board_code, author_id, author_ref, guest_name, comment_approval, moderated_by, title, body, status, pinned, " +
+        "view_count, comment_count, reaction_count, created_at, updated_at"
+
+/** comment() 가 읽는 칸 */
+private const val COMMENT_COLUMNS =
+    "id, post_id, parent_id, root_id, depth, author_id, author_ref, guest_name, moderated_by, published_at, body, status, reaction_count, created_at, updated_at"
+
 /*
  * 동시성 규칙 (docs/modules/board.md "카운터와 반응 규칙"):
  *  - 카운터(comment_count · reaction_count · view_count)는 항상 `set x = x + :delta` 원자적 UPDATE 이고, 바꾸는 행과 같은 트랜잭션이다.
@@ -146,7 +155,7 @@ class JdbcPostRepository(
 
     override fun find(id: Long): Post? {
         val post = jdbc.query(
-            "select * from board_posts where id = :id", mapOf("id" to id),
+            "select $POST_COLUMNS from board_posts where id = :id", mapOf("id" to id),
         ) { rs, _ -> rs.post(emptyList()) }.firstOrNull() ?: return null
         val keys = jdbc.queryForList(
             "select storage_key from board_post_attachments where post_id = :id order by sort_order", mapOf("id" to id), String::class.java,
@@ -369,7 +378,7 @@ class JdbcCommentRepository(
     }
 
     override fun find(id: Long): Comment? =
-        jdbc.query("select * from board_comments where id = :id", mapOf("id" to id)) { rs, _ -> rs.comment() }.firstOrNull()
+        jdbc.query("select $COMMENT_COLUMNS from board_comments where id = :id", mapOf("id" to id)) { rs, _ -> rs.comment() }.firstOrNull()
 
     override fun guestSecretHash(id: Long): String? =
         jdbc.queryForList("select guest_secret_hash from board_comments where id = :id", mapOf("id" to id), String::class.java).firstOrNull()
@@ -435,7 +444,7 @@ class JdbcCommentRepository(
             CommentSort.REACTIONS -> "reaction_count desc, created_at, id"
         }
         val rows = jdbc.query(
-            "select * from board_comments where post_id = :post and parent_id is null$visible order by $order limit :limit offset :offset",
+            "select $COMMENT_COLUMNS from board_comments where post_id = :post and parent_id is null$visible order by $order limit :limit offset :offset",
             params,
         ) { rs, _ -> rs.comment() }
         return PageResult(rows, total)
@@ -445,7 +454,7 @@ class JdbcCommentRepository(
         val params = mapOf("post" to postId, "limit" to size, "offset" to page * size)
         val total = jdbc.queryForObject("select count(*) from board_comments where post_id = :post and status = 'PENDING'", params, Long::class.java) ?: 0L
         val rows = jdbc.query(
-            "select * from board_comments where post_id = :post and status = 'PENDING' order by created_at, id limit :limit offset :offset", params,
+            "select $COMMENT_COLUMNS from board_comments where post_id = :post and status = 'PENDING' order by created_at, id limit :limit offset :offset", params,
         ) { rs, _ -> rs.comment() }
         return PageResult(rows, total)
     }
@@ -454,7 +463,7 @@ class JdbcCommentRepository(
     override fun descendants(rootIds: Collection<Long>): List<Comment> =
         if (rootIds.isEmpty()) emptyList()
         else jdbc.query(
-            "select * from board_comments where root_id in (:roots) order by created_at, id", mapOf("roots" to rootIds),
+            "select $COMMENT_COLUMNS from board_comments where root_id in (:roots) order by created_at, id", mapOf("roots" to rootIds),
         ) { rs, _ -> rs.comment() }
 
     private fun ResultSet.comment(): Comment {

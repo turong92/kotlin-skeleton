@@ -17,6 +17,11 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
+// 행 매퍼가 읽는 칸 — 칸을 적어야 칸이 더해져도 준비 문장이 안 깨진다 (PgBouncer, NoSelectStarRulesTest)
+private const val PRODUCT_COLUMNS = "id, code, kind, level, highlighted, selling, sort_order, created_at, updated_at"
+private const val PRICE_COLUMNS = "id, product_id, code, period, amount, currency, compare_at_amount, sale_starts_at, sale_ends_at, " +
+    "selling, stopped_at, created_at, updated_at"
+
 /**
  * 카탈로그 표 넷(`catalog_products` · `catalog_product_texts` · `catalog_prices` · `catalog_price_provider_refs`). 같은 상품에 가격을 만드는 쓰기는 호출자가 [lockProduct] 로 상품 줄을 먼저 잠근다
  * (`for update` 는 두 DB 모두 현재 값을 읽는다). 코드 · 등급 · 결제사 가격 id 의 「하나뿐」은 유니크 제약이 마지막으로 지키고, 걸리면 [CatalogException] 으로 옮긴다 -
@@ -34,18 +39,18 @@ class JdbcCatalogStore(
     // 상품
 
     override fun listProducts(): List<CatalogProduct> {
-        val rows = jdbc.query("select * from catalog_products order by sort_order, id", emptyMap<String, Any>()) { rs, _ -> rs.toProduct() }
+        val rows = jdbc.query("select $PRODUCT_COLUMNS from catalog_products order by sort_order, id", emptyMap<String, Any>()) { rs, _ -> rs.toProduct() }
         return withTexts(rows)
     }
 
     override fun findProduct(code: String): CatalogProduct? =
-        jdbc.query("select * from catalog_products where code = :code", mapOf("code" to code)) { rs, _ -> rs.toProduct() }.firstOrNull()?.let { withTexts(listOf(it)).single() }
+        jdbc.query("select $PRODUCT_COLUMNS from catalog_products where code = :code", mapOf("code" to code)) { rs, _ -> rs.toProduct() }.firstOrNull()?.let { withTexts(listOf(it)).single() }
 
     override fun findProductById(id: String): CatalogProduct? =
-        jdbc.query("select * from catalog_products where id = :id", mapOf("id" to id)) { rs, _ -> rs.toProduct() }.firstOrNull()?.let { withTexts(listOf(it)).single() }
+        jdbc.query("select $PRODUCT_COLUMNS from catalog_products where id = :id", mapOf("id" to id)) { rs, _ -> rs.toProduct() }.firstOrNull()?.let { withTexts(listOf(it)).single() }
 
     override fun lockProduct(code: String): CatalogProduct? =
-        jdbc.query("select * from catalog_products where code = :code for update", mapOf("code" to code)) { rs, _ -> rs.toProduct() }.firstOrNull()?.let { withTexts(listOf(it)).single() }
+        jdbc.query("select $PRODUCT_COLUMNS from catalog_products where code = :code for update", mapOf("code" to code)) { rs, _ -> rs.toProduct() }.firstOrNull()?.let { withTexts(listOf(it)).single() }
 
     override fun productCodeOfLevel(level: Int): String? =
         jdbc.query("select code from catalog_products where level = :level", mapOf("level" to level)) { rs, _ -> rs.getString("code") }.firstOrNull()
@@ -105,7 +110,7 @@ class JdbcCatalogStore(
 
     private fun withTexts(products: List<CatalogProduct>): List<CatalogProduct> {
         if (products.isEmpty()) return products
-        val texts = jdbc.query("select * from catalog_product_texts where product_id in (:ids) order by locale", mapOf("ids" to products.map { it.id })) { rs, _ ->
+        val texts = jdbc.query("select product_id, locale, name, description from catalog_product_texts where product_id in (:ids) order by locale", mapOf("ids" to products.map { it.id })) { rs, _ ->
             rs.getString("product_id") to CatalogProductText(rs.getString("locale"), rs.getString("name"), rs.getString("description"))
         }.groupBy({ it.first }, { it.second })
         return products.map { it.copy(texts = texts[it.id].orEmpty()) }
@@ -114,13 +119,13 @@ class JdbcCatalogStore(
     // 가격
 
     override fun listPrices(): List<CatalogPrice> =
-        withRefs(jdbc.query("select * from catalog_prices order by created_at, code", emptyMap<String, Any>()) { rs, _ -> rs.toPrice() })
+        withRefs(jdbc.query("select $PRICE_COLUMNS from catalog_prices order by created_at, code", emptyMap<String, Any>()) { rs, _ -> rs.toPrice() })
 
     override fun listPricesOf(productId: String): List<CatalogPrice> =
-        withRefs(jdbc.query("select * from catalog_prices where product_id = :id order by created_at, code", mapOf("id" to productId)) { rs, _ -> rs.toPrice() })
+        withRefs(jdbc.query("select $PRICE_COLUMNS from catalog_prices where product_id = :id order by created_at, code", mapOf("id" to productId)) { rs, _ -> rs.toPrice() })
 
     override fun findPrice(code: String): CatalogPrice? =
-        jdbc.query("select * from catalog_prices where code = :code", mapOf("code" to code)) { rs, _ -> rs.toPrice() }.firstOrNull()?.let { withRefs(listOf(it)).single() }
+        jdbc.query("select $PRICE_COLUMNS from catalog_prices where code = :code", mapOf("code" to code)) { rs, _ -> rs.toPrice() }.firstOrNull()?.let { withRefs(listOf(it)).single() }
 
     override fun insertPrice(price: CatalogPrice) {
         try {

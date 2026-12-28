@@ -15,6 +15,9 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
 
+/** revision() 이 읽는 칸 — 칸을 적어야 PgBouncer 뒤 칸 추가 마이그레이션에 준비 문장이 깨지지 않는다 (NoSelectStarRulesTest) */
+private const val REVISION_COLUMNS = "target_id, board_code, post_id, title, body, created_at, updated_at"
+
 /**
  * 고친 판. 잠금 순서는 글 → 댓글이다 (판 만들기 · 승인 모두 같은 순서 — 교착 없음). 판을 덮어쓰는 것과 승인이 동시에 와도 대상 행 잠금이 줄을 세워
  * 어느 한쪽이 먼저 끝난 상태만 보인다: 승인이 먼저면 새 판이 새로 생기고, 덮어쓰기가 먼저면 승인이 덮어쓴 판을 옮긴다.
@@ -59,7 +62,7 @@ class JdbcBoardRevisionRepository(
     override fun find(target: RevisionTarget, ids: Collection<Long>): Map<Long, Revision> {
         if (ids.isEmpty()) return emptyMap()
         val rows = jdbc.query(
-            "select * from board_revisions where target_type = :t and target_id in (:ids)", mapOf("t" to target.name, "ids" to ids),
+            "select $REVISION_COLUMNS from board_revisions where target_type = :t and target_id in (:ids)", mapOf("t" to target.name, "ids" to ids),
         ) { rs, _ -> rs.revision(target) }
         return withAttachments(target, rows).associateBy { it.targetId }
     }
@@ -123,7 +126,7 @@ class JdbcBoardRevisionRepository(
         val total = jdbc.queryForObject("select count(*) from board_revisions where target_type = :t and $where", params, Long::class.java) ?: 0L
         params.addValue("limit", size).addValue("offset", page * size)
         val rows = jdbc.query(
-            "select * from board_revisions where target_type = :t and $where order by updated_at, target_id limit :limit offset :offset", params,
+            "select $REVISION_COLUMNS from board_revisions where target_type = :t and $where order by updated_at, target_id limit :limit offset :offset", params,
         ) { rs, _ -> rs.revision(target) }
         return PageResult(withAttachments(target, rows), total)
     }

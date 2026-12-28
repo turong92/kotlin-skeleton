@@ -53,13 +53,13 @@ class JdbcWorkspaceStore(
         return count("select count(*) from workspaces where id = :id", "id" to workspace.id) == 1L
     }
 
-    override fun findWorkspace(id: String): Workspace? = jdbc.query("select * from workspaces where id = :id", mapOf("id" to id)) { rs, _ -> rs.toWorkspace() }.firstOrNull()
+    override fun findWorkspace(id: String): Workspace? = jdbc.query("select $WORKSPACE_SELECT from workspaces where id = :id", mapOf("id" to id)) { rs, _ -> rs.toWorkspace() }.firstOrNull()
 
     override fun lockWorkspace(id: String): Workspace? =
-        jdbc.query("select * from workspaces where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toWorkspace() }.firstOrNull()
+        jdbc.query("select $WORKSPACE_SELECT from workspaces where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toWorkspace() }.firstOrNull()
 
     override fun findWorkspaceBySlug(slug: String): Workspace? =
-        jdbc.query("select * from workspaces where slug = :slug", mapOf("slug" to slug)) { rs, _ -> rs.toWorkspace() }.firstOrNull()
+        jdbc.query("select $WORKSPACE_SELECT from workspaces where slug = :slug", mapOf("slug" to slug)) { rs, _ -> rs.toWorkspace() }.firstOrNull()
 
     override fun slugRetiredTo(slug: String): String? =
         jdbc.query("select workspace_id from workspace_slug_history where slug = :slug", mapOf("slug" to slug)) { rs, _ -> rs.getString("workspace_id") }.firstOrNull()
@@ -102,15 +102,15 @@ class JdbcWorkspaceStore(
     }
 
     override fun findMember(workspaceId: String, accountId: String): WorkspaceMember? =
-        jdbc.query("select * from workspace_members where workspace_id = :w and account_id = :a", mapOf("w" to workspaceId, "a" to accountId)) { rs, _ -> rs.toMember() }.firstOrNull()
+        jdbc.query("select $MEMBER_SELECT from workspace_members where workspace_id = :w and account_id = :a", mapOf("w" to workspaceId, "a" to accountId)) { rs, _ -> rs.toMember() }.firstOrNull()
 
     override fun activeMembership(workspaceId: String, accountId: String): WorkspaceMember? = jdbc.query(
-        "select m.* from workspace_members m join workspaces w on w.id = m.workspace_id where m.workspace_id = :w and m.account_id = :a and w.status = 'ACTIVE'",
+        "select $MEMBER_SELECT_M from workspace_members m join workspaces w on w.id = m.workspace_id where m.workspace_id = :w and m.account_id = :a and w.status = 'ACTIVE'",
         mapOf("w" to workspaceId, "a" to accountId),
     ) { rs, _ -> rs.toMember() }.firstOrNull()
 
     override fun listMembers(workspaceId: String): List<WorkspaceMember> =
-        jdbc.query("select * from workspace_members where workspace_id = :w order by joined_at, account_id", mapOf("w" to workspaceId)) { rs, _ -> rs.toMember() }
+        jdbc.query("select $MEMBER_SELECT from workspace_members where workspace_id = :w order by joined_at, account_id", mapOf("w" to workspaceId)) { rs, _ -> rs.toMember() }
 
     override fun countMembers(workspaceId: String): Int = count("select count(*) from workspace_members where workspace_id = :w", "w" to workspaceId).toInt()
 
@@ -145,17 +145,17 @@ class JdbcWorkspaceStore(
     }
 
     override fun findInvitation(id: String): WorkspaceInvitation? =
-        jdbc.query("select * from workspace_invitations where id = :id", mapOf("id" to id)) { rs, _ -> rs.toInvitation() }.firstOrNull()
+        jdbc.query("select $INVITATION_SELECT from workspace_invitations where id = :id", mapOf("id" to id)) { rs, _ -> rs.toInvitation() }.firstOrNull()
 
     override fun findInvitationByTokenHash(tokenHash: String): WorkspaceInvitation? =
-        jdbc.query("select * from workspace_invitations where token_hash = :h", mapOf("h" to tokenHash)) { rs, _ -> rs.toInvitation() }.firstOrNull()
+        jdbc.query("select $INVITATION_SELECT from workspace_invitations where token_hash = :h", mapOf("h" to tokenHash)) { rs, _ -> rs.toInvitation() }.firstOrNull()
 
     override fun findPendingInvitation(workspaceId: String, email: String): WorkspaceInvitation? = jdbc.query(
-        "select * from workspace_invitations where workspace_id = :w and email = :e and status = 'PENDING'", mapOf("w" to workspaceId, "e" to email),
+        "select $INVITATION_SELECT from workspace_invitations where workspace_id = :w and email = :e and status = 'PENDING'", mapOf("w" to workspaceId, "e" to email),
     ) { rs, _ -> rs.toInvitation() }.firstOrNull()
 
     override fun listPendingInvitations(workspaceId: String): List<WorkspaceInvitation> = jdbc.query(
-        "select * from workspace_invitations where workspace_id = :w and status = 'PENDING' order by created_at, id", mapOf("w" to workspaceId),
+        "select $INVITATION_SELECT from workspace_invitations where workspace_id = :w and status = 'PENDING' order by created_at, id", mapOf("w" to workspaceId),
     ) { rs, _ -> rs.toInvitation() }
 
     override fun countPendingInvitations(workspaceId: String): Int =
@@ -184,7 +184,7 @@ class JdbcWorkspaceStore(
             where += "w.id < :before"
             params.addValue("before", before)
         }
-        val sql = "select w.*, (select count(*) from workspace_members m where m.workspace_id = w.id) as member_count, " +
+        val sql = "select $WORKSPACE_SELECT_W, (select count(*) from workspace_members m where m.workspace_id = w.id) as member_count, " +
             "(select min(o.account_id) from workspace_members o where o.workspace_id = w.id and o.role = 'OWNER') as owner_id " +
             "from workspaces w" + (if (where.isEmpty()) "" else " where " + where.joinToString(" and ")) + " order by w.id desc limit :limit"
         return jdbc.query(sql, params) { rs, _ -> WorkspaceListRow(rs.toWorkspace(), rs.getString("owner_id"), rs.getInt("member_count")) }
@@ -199,7 +199,7 @@ class JdbcWorkspaceStore(
         jdbc.update("delete from workspace_members where workspace_id = :w and account_id = :a", mapOf("w" to workspaceId, "a" to accountId)) == 1
 
     override fun workspacesOf(accountId: String): List<MyWorkspace> = jdbc.query(
-        "select w.*, m.role as member_role from workspace_members m join workspaces w on w.id = m.workspace_id where m.account_id = :a and w.status = 'ACTIVE' order by m.joined_at, w.id",
+        "select $WORKSPACE_SELECT_W, m.role as member_role from workspace_members m join workspaces w on w.id = m.workspace_id where m.account_id = :a and w.status = 'ACTIVE' order by m.joined_at, w.id",
         mapOf("a" to accountId),
     ) { rs, _ -> MyWorkspace(rs.toWorkspace(), WorkspaceRole.valueOf(rs.getString("member_role"))) }
 
@@ -209,7 +209,7 @@ class JdbcWorkspaceStore(
     ) { rs, _ -> rs.getString("workspace_id") }
 
     override fun successorCandidate(workspaceId: String, excluding: String): WorkspaceMember? = jdbc.query(
-        "select * from workspace_members where workspace_id = :w and account_id <> :ex and role in ('ADMIN', 'MEMBER') " +
+        "select $MEMBER_SELECT from workspace_members where workspace_id = :w and account_id <> :ex and role in ('ADMIN', 'MEMBER') " +
             "order by case role when 'ADMIN' then 0 else 1 end, joined_at, account_id limit 1",
         mapOf("w" to workspaceId, "ex" to excluding),
     ) { rs, _ -> rs.toMember() }.firstOrNull()
@@ -271,5 +271,14 @@ class JdbcWorkspaceStore(
 
     private companion object {
         val WORKSPACE_COLUMNS = listOf("id", "name", "slug", "status", "created_by", "created_at", "updated_at", "closed_at")
+
+        // 행 매퍼가 읽는 칸 — 칸을 적어야 칸이 더해져도 준비 문장이 안 깨진다 (PgBouncer, NoSelectStarRulesTest)
+        val WORKSPACE_SELECT = WORKSPACE_COLUMNS.joinToString()
+        val WORKSPACE_SELECT_W = WORKSPACE_COLUMNS.joinToString { "w.$it" }
+        val MEMBER_COLUMNS = listOf("workspace_id", "account_id", "role", "joined_at", "invited_by")
+        val MEMBER_SELECT = MEMBER_COLUMNS.joinToString()
+        val MEMBER_SELECT_M = MEMBER_COLUMNS.joinToString { "m.$it" }
+        const val INVITATION_SELECT = "id, workspace_id, email, role, token_hash, status, invited_by, expires_at, sent_count, last_sent_at, " +
+            "accepted_by, accepted_at, created_at, updated_at"
     }
 }

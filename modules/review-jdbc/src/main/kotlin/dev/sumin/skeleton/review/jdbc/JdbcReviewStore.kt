@@ -40,16 +40,16 @@ class JdbcReviewStore(
     // 리뷰 줄
 
     override fun find(id: String): Review? =
-        jdbc.query("select * from reviews where id = :id", mapOf("id" to id)) { rs, _ -> rs.toReview() }.firstOrNull()
+        jdbc.query("select $REVIEW_SELECT from reviews where id = :id", mapOf("id" to id)) { rs, _ -> rs.toReview() }.firstOrNull()
 
     override fun findByTarget(target: ReviewTarget, accountId: String): Review? =
-        jdbc.query("select * from reviews where target_type = :t and target_id = :i and account_id = :a", target.params(accountId)) { rs, _ -> rs.toReview() }.firstOrNull()
+        jdbc.query("select $REVIEW_SELECT from reviews where target_type = :t and target_id = :i and account_id = :a", target.params(accountId)) { rs, _ -> rs.toReview() }.firstOrNull()
 
     override fun lock(id: String): Review? =
-        jdbc.query("select * from reviews where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toReview() }.firstOrNull()
+        jdbc.query("select $REVIEW_SELECT from reviews where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toReview() }.firstOrNull()
 
     override fun lockByTarget(target: ReviewTarget, accountId: String): Review? =
-        jdbc.query("select * from reviews where target_type = :t and target_id = :i and account_id = :a for update", target.params(accountId)) { rs, _ -> rs.toReview() }.firstOrNull()
+        jdbc.query("select $REVIEW_SELECT from reviews where target_type = :t and target_id = :i and account_id = :a for update", target.params(accountId)) { rs, _ -> rs.toReview() }.firstOrNull()
 
     override fun insertIfAbsent(review: Review): Boolean {
         jdbc.update(
@@ -118,14 +118,14 @@ class JdbcReviewStore(
             ReviewSort.RATING_LOW -> "rating asc, published_at desc, id desc"
         }
         val total = jdbc.queryForObject("select count(*) from reviews where $where", params, Long::class.java) ?: 0L
-        val rows = jdbc.query("select * from reviews where $where order by $order limit :limit offset :offset", params.addValue("limit", limit).addValue("offset", offset)) { rs, _ -> rs.toReview() }
+        val rows = jdbc.query("select $REVIEW_SELECT from reviews where $where order by $order limit :limit offset :offset", params.addValue("limit", limit).addValue("offset", offset)) { rs, _ -> rs.toReview() }
         return ReviewRows(rows, total)
     }
 
     override fun pageMine(accountId: String, before: String?, limit: Int): List<Review> {
         val params = MapSqlParameterSource().addValue("a", accountId).addValue("limit", limit)
         val cursor = if (before != null) " and id < :before".also { params.addValue("before", before) } else ""
-        return jdbc.query("select * from reviews where account_id = :a and status <> 'DELETED'$cursor order by id desc limit :limit", params) { rs, _ -> rs.toReview() }
+        return jdbc.query("select $REVIEW_SELECT from reviews where account_id = :a and status <> 'DELETED'$cursor order by id desc limit :limit", params) { rs, _ -> rs.toReview() }
     }
 
     // 신고 · 운영
@@ -178,7 +178,7 @@ class JdbcReviewStore(
         )
         targetType?.let { where.append(" and target_type = :type"); params.addValue("type", it) }
         before?.let { where.append(" and id < :before"); params.addValue("before", it) }
-        return jdbc.query("select * from reviews where $where order by id desc limit :limit", params) { rs, _ -> rs.toReview() }
+        return jdbc.query("select $REVIEW_SELECT from reviews where $where order by id desc limit :limit", params) { rs, _ -> rs.toReview() }
     }
 
     override fun reportReasonCounts(reviewIds: Collection<String>): Map<String, Map<String, Int>> {
@@ -194,7 +194,7 @@ class JdbcReviewStore(
 
     override fun repliesOf(reviewIds: Collection<String>): Map<String, ReviewReply> {
         if (reviewIds.isEmpty()) return emptyMap()
-        return jdbc.query("select * from review_replies where review_id in (:ids)", mapOf("ids" to reviewIds.toList())) { rs, _ ->
+        return jdbc.query("select review_id, body, actor_id, created_at, updated_at from review_replies where review_id in (:ids)", mapOf("ids" to reviewIds.toList())) { rs, _ ->
             rs.getString("review_id") to ReviewReply(rs.getString("body"), rs.getString("actor_id"), dialect.readInstant(rs, "created_at")!!, dialect.readInstant(rs, "updated_at")!!)
         }.toMap()
     }
@@ -250,7 +250,7 @@ class JdbcReviewStore(
                 params.addValue("t$n", t.type).addValue("i$n", t.id)
                 "(target_type = :t$n and target_id = :i$n)"
             }.joinToString(" or ")
-            jdbc.query("select * from review_target_stats where $clause", params) { rs ->
+            jdbc.query("select ${STATS_COLUMNS.joinToString()} from review_target_stats where $clause", params) { rs ->
                 found[ReviewTarget(rs.getString("target_type"), rs.getString("target_id"))] =
                     TargetStats(rs.getInt("review_count"), rs.getInt("rating_sum"), (1..5).associateWith { rs.getInt("r$it") })
             }
@@ -306,7 +306,7 @@ class JdbcReviewStore(
         )!! > 0
 
     override fun lockPurchase(ref: String): ReviewPurchase? =
-        jdbc.query("select * from review_purchases where ref = :ref for update", mapOf("ref" to ref)) { rs, _ ->
+        jdbc.query("select id, account_id, target_type, target_id, ref, created_at, revoked_at from review_purchases where ref = :ref for update", mapOf("ref" to ref)) { rs, _ ->
             ReviewPurchase(rs.getString("id"), rs.getString("account_id"), rs.getString("target_type"), rs.getString("target_id"), rs.getString("ref"), dialect.readInstant(rs, "created_at")!!, dialect.readInstant(rs, "revoked_at"))
         }.firstOrNull()
 
@@ -372,6 +372,8 @@ class JdbcReviewStore(
             "id", "target_type", "target_id", "account_id", "rating", "body", "status", "verified", "helpful_count", "report_count", "reported_at",
             "reports_reviewed_at", "moderated_by", "moderation_reason", "photo_count", "created_at", "updated_at", "published_at",
         )
+        /** [toReview] 가 읽는 칸 — 칸을 적어야 칸이 더해져도 준비 문장이 안 깨진다 (PgBouncer, NoSelectStarRulesTest) */
+        val REVIEW_SELECT = REVIEW_COLUMNS.joinToString()
         val STATS_COLUMNS = listOf("target_type", "target_id", "review_count", "rating_sum", "r1", "r2", "r3", "r4", "r5", "updated_at")
     }
 }

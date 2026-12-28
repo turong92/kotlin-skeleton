@@ -48,9 +48,9 @@ class JdbcCampaignStore(
     override fun setEnabled(id: String, enabled: Boolean, at: Instant): Boolean =
         jdbc.update("update campaigns set enabled = :enabled, updated_at = :at where id = :id", mapOf("id" to id, "enabled" to enabled, "at" to dialect.instantParam(at))) == 1
 
-    override fun find(id: String): Campaign? = jdbc.query("select * from campaigns where id = :id", mapOf("id" to id)) { rs, _ -> rs.toCampaign() }.firstOrNull()
+    override fun find(id: String): Campaign? = jdbc.query("select $CAMPAIGN_COLUMNS from campaigns where id = :id", mapOf("id" to id)) { rs, _ -> rs.toCampaign() }.firstOrNull()
 
-    override fun list(): List<Campaign> = jdbc.query("select * from campaigns order by id desc") { rs, _ -> rs.toCampaign() }
+    override fun list(): List<Campaign> = jdbc.query("select $CAMPAIGN_COLUMNS from campaigns order by id desc") { rs, _ -> rs.toCampaign() }
 
     override fun insertAttendance(campaignId: String, accountId: String, day: LocalDate, at: Instant): Boolean =
         jdbc.update(
@@ -118,7 +118,7 @@ class JdbcCampaignStore(
         ) == 1
 
     override fun referralOfInvitee(inviteeId: String, lock: Boolean): Referral? =
-        jdbc.query("select * from campaign_referrals where invitee_id = :i" + if (lock) " for update" else "", mapOf("i" to inviteeId)) { rs, _ -> rs.toReferral() }.firstOrNull()
+        jdbc.query("select $REFERRAL_COLUMNS from campaign_referrals where invitee_id = :i" + if (lock) " for update" else "", mapOf("i" to inviteeId)) { rs, _ -> rs.toReferral() }.firstOrNull()
 
     override fun listReferrals(filter: ReferralFilter, after: ReferralPosition?, limit: Int): List<Referral> {
         val where = mutableListOf<String>()
@@ -134,7 +134,7 @@ class JdbcCampaignStore(
             params.addValue("afterAt", dialect.instantParam(after.claimedAt)).addValue("afterId", after.inviteeId)
         }
         val clause = if (where.isEmpty()) "" else "where ${where.joinToString(" and ")}"
-        return jdbc.query("select * from campaign_referrals $clause order by claimed_at desc, invitee_id desc limit :limit", params) { rs, _ -> rs.toReferral() }
+        return jdbc.query("select $REFERRAL_COLUMNS from campaign_referrals $clause order by claimed_at desc, invitee_id desc limit :limit", params) { rs, _ -> rs.toReferral() }
     }
 
     private fun ResultSet.toReferral() = Referral(
@@ -252,5 +252,10 @@ class JdbcCampaignStore(
 
     private companion object {
         const val MAX_CODE_TRIES = 5
+
+        // 행 매퍼가 읽는 칸 — 칸을 적어야 칸이 더해져도 준비 문장이 안 깨진다 (PgBouncer, NoSelectStarRulesTest)
+        const val CAMPAIGN_COLUMNS = "id, kind, name, enabled, starts_at, ends_at, config_json, created_at, updated_at"
+        const val REFERRAL_COLUMNS = "invitee_id, inviter_id, campaign_id, status, claimed_at, qualified_at, qualify_event, release_at, " +
+            "settled_at, settled_by, cancel_reason, flags, claim_network"
     }
 }

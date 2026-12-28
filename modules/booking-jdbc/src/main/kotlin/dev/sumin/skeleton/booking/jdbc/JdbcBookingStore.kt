@@ -40,6 +40,18 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
 
+/** toPool() 이 읽는 칸 — 칸을 적어야 PgBouncer 뒤 칸 추가 마이그레이션에 준비 문장이 깨지지 않는다 (NoSelectStarRulesTest) */
+private const val POOL_COLUMNS = "id, name, opens_at, closes_at, max_per_hold, per_account_limit, currency, hold_minutes, waiting_room_id, status, created_at"
+
+/** toSeat() 이 읽는 칸 */
+private const val SEAT_COLUMNS = "id, pool_id, section, row_label, number, grade, price_amount, status, hold_id, held_until, version"
+
+/** 별칭 `s` 를 붙인 [SEAT_COLUMNS] — 다른 표와 묶는 질의용 */
+private val SEAT_COLUMNS_S = SEAT_COLUMNS.split(", ").joinToString(", ") { "s.$it" }
+
+/** toHold() 가 읽는 칸 (toOwned() 는 그 일부만 읽는다) */
+private const val HOLD_COLUMNS = "id, pool_id, account_id, status, seat_count, amount, expires_at, checkout_started_at, confirmed_order_id, created_at"
+
 /**
  * 예약 저장소 — 두 방언이 같은 SQL 이다. **이중 판매 0 의 정본은 자리 줄 조건부 갱신**(`update booking_seats … where id = ? and status = 'AVAILABLE'`, 바뀐 줄이 1일 때만 내 것)이고
  * 여러 자리는 한 트랜잭션에서 전부 아니면 전무(하나라도 못 잡으면 예외로 통째 롤백)다.
@@ -79,10 +91,10 @@ class JdbcBookingStore(
     }
 
     override fun findPool(id: String): BookingPool? =
-        jdbc.query("select * from booking_pools where id = :id", mapOf("id" to id)) { rs, _ -> rs.toPool() }.firstOrNull()
+        jdbc.query("select $POOL_COLUMNS from booking_pools where id = :id", mapOf("id" to id)) { rs, _ -> rs.toPool() }.firstOrNull()
 
     override fun listPools(): List<BookingPool> =
-        jdbc.query("select * from booking_pools order by created_at desc, id desc limit 200", emptyMap<String, Any>()) { rs, _ -> rs.toPool() }
+        jdbc.query("select $POOL_COLUMNS from booking_pools order by created_at desc, id desc limit 200", emptyMap<String, Any>()) { rs, _ -> rs.toPool() }
 
     override fun updatePool(poolId: String, name: String?, closesAt: Instant?, status: PoolStatus?): BookingPool {
         val current = findPool(poolId) ?: throw PoolNotFoundException()
@@ -141,7 +153,7 @@ class JdbcBookingStore(
     }
 
     override fun seats(poolId: String): List<BookingSeat> =
-        jdbc.query("select * from booking_seats where pool_id = :p order by section, row_label, number", mapOf("p" to poolId)) { rs, _ -> rs.toSeat() }
+        jdbc.query("select $SEAT_COLUMNS from booking_seats where pool_id = :p order by section, row_label, number", mapOf("p" to poolId)) { rs, _ -> rs.toSeat() }
 
     override fun counts(poolId: String): SeatCounts =
         jdbc.queryForObject(
@@ -335,7 +347,7 @@ class JdbcBookingStore(
     }
 
     override fun cancelRefunded(orderId: String, now: Instant): HoldOutcome? {
-        val owned = jdbc.query("select * from booking_holds where confirmed_order_id = :o", mapOf("o" to orderId)) { rs, _ -> rs.toOwned() }.firstOrNull() ?: return null
+        val owned = jdbc.query("select $HOLD_COLUMNS from booking_holds where confirmed_order_id = :o", mapOf("o" to orderId)) { rs, _ -> rs.toOwned() }.firstOrNull() ?: return null
         return inAccountTx(owned.poolId, owned.accountId) {
             closeLocked(owned, HoldStatus.CONFIRMED, HoldStatus.CANCELED, SeatStatus.SOLD, null)
         }
@@ -383,7 +395,7 @@ class JdbcBookingStore(
         jdbc.query("select outcome from booking_orders where order_id = :o", mapOf("o" to orderId)) { rs, _ -> OrderOutcome.valueOf(rs.getString("outcome")) }.firstOrNull()
 
     override fun expire(holdId: String, now: Instant): HoldOutcome? {
-        val owned = jdbc.query("select * from booking_holds where id = :id", mapOf("id" to holdId)) { rs, _ -> rs.toOwned() }.firstOrNull() ?: return null
+        val owned = jdbc.query("select $HOLD_COLUMNS from booking_holds where id = :id", mapOf("id" to holdId)) { rs, _ -> rs.toOwned() }.firstOrNull() ?: return null
         if (owned.status != HoldStatus.HELD || owned.expiresAt.isAfter(now)) return null
         return inAccountTx(owned.poolId, owned.accountId) {
             closeLocked(owned, HoldStatus.HELD, HoldStatus.EXPIRED, SeatStatus.HELD, now)
@@ -468,11 +480,11 @@ class JdbcBookingStore(
 
     /** 이 계정의 이 풀 열린 보류. 사용량 줄을 잠근 안에서 읽는다 */
     private fun openHold(poolId: String, accountId: String): OwnedHold? =
-        jdbc.query("select * from booking_holds where pool_id = :p and account_id = :a and active_slot = 1", mapOf("p" to poolId, "a" to accountId)) { rs, _ -> rs.toOwned() }.firstOrNull()
+        jdbc.query("select $HOLD_COLUMNS from booking_holds where pool_id = :p and account_id = :a and active_slot = 1", mapOf("p" to poolId, "a" to accountId)) { rs, _ -> rs.toOwned() }.firstOrNull()
 
     /** 트랜잭션 밖에서 읽는다 - 남의 보류 · 없는 보류는 같은 null */
     private fun findOwned(accountId: String, holdId: String): OwnedHold? =
-        jdbc.query("select * from booking_holds where id = :id and account_id = :a", mapOf("id" to holdId, "a" to accountId)) { rs, _ -> rs.toOwned() }.firstOrNull()
+        jdbc.query("select $HOLD_COLUMNS from booking_holds where id = :id and account_id = :a", mapOf("id" to holdId, "a" to accountId)) { rs, _ -> rs.toOwned() }.firstOrNull()
 
     private fun heldSeatIds(holdId: String): Set<String> =
         jdbc.query("select seat_id from booking_hold_seats where hold_id = :h", mapOf("h" to holdId)) { rs, _ -> rs.getString("seat_id") }.toSet()
@@ -482,10 +494,10 @@ class JdbcBookingStore(
 
     private fun loadHold(id: String, locking: Boolean = false): BookingHold {
         val seats = jdbc.query(
-            "select s.* from booking_hold_seats hs join booking_seats s on s.id = hs.seat_id where hs.hold_id = :h order by s.section, s.row_label, s.number",
+            "select $SEAT_COLUMNS_S from booking_hold_seats hs join booking_seats s on s.id = hs.seat_id where hs.hold_id = :h order by s.section, s.row_label, s.number",
             mapOf("h" to id),
         ) { rs, _ -> rs.toSeat() }
-        return jdbc.query("select * from booking_holds where id = :id" + if (locking) " for update" else "", mapOf("id" to id)) { rs, _ -> rs.toHold(seats) }.first()
+        return jdbc.query("select $HOLD_COLUMNS from booking_holds where id = :id" + if (locking) " for update" else "", mapOf("id" to id)) { rs, _ -> rs.toHold(seats) }.first()
     }
 
     /** 자리 줄 조건부 갱신 - `AVAILABLE` 일 때만 이 보류의 것이 된다. 1줄이면 내 것 */
@@ -504,7 +516,7 @@ class JdbcBookingStore(
 
     /** 현재 상태를 잠금 읽기로 본다(MySQL 반복 읽기에서도 최신) - 이 자리 차례에만 부른다 */
     private fun lockedSeat(id: String): BookingSeat? =
-        jdbc.query("select * from booking_seats where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toSeat() }.firstOrNull()
+        jdbc.query("select $SEAT_COLUMNS from booking_seats where id = :id for update", mapOf("id" to id)) { rs, _ -> rs.toSeat() }.firstOrNull()
 
     private fun lockedStatus(id: String, poolId: String): SeatStatus? =
         jdbc.query("select status from booking_seats where id = :id and pool_id = :p for update", mapOf("id" to id, "p" to poolId)) { rs, _ -> SeatStatus.valueOf(rs.getString("status")) }.firstOrNull()
@@ -512,7 +524,7 @@ class JdbcBookingStore(
     /** 방금 바꾼(잠근) 자리의 지금 상태 → 사건 */
     private fun changesOf(seatIds: List<String>): List<SeatChange> =
         if (seatIds.isEmpty()) emptyList()
-        else jdbc.query("select * from booking_seats where id in (:ids) order by id", mapOf("ids" to seatIds)) { rs, _ -> rs.toSeat().toChange() }
+        else jdbc.query("select $SEAT_COLUMNS from booking_seats where id in (:ids) order by id", mapOf("ids" to seatIds)) { rs, _ -> rs.toSeat().toChange() }
 
     private fun ts(value: Instant?): Any? = dialect.instantParam(value)
 

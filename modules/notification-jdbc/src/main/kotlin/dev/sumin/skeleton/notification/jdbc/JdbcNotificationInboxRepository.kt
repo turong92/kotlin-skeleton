@@ -54,7 +54,7 @@ class JdbcNotificationInboxRepository(
             }
             jdbc.jdbcOperations.update(dialect.insertIgnoreRows(TABLE, INSERT_COLUMNS, emptyList(), recipients.size), *values.toTypedArray())
             jdbc.query(
-                "select * from notification_inbox where recipient_id in (:recipientIds) and event_id = :eventId",
+                "select $RECORD_COLUMNS from notification_inbox where recipient_id in (:recipientIds) and event_id = :eventId",
                 MapSqlParameterSource().addValue("recipientIds", recipients).addValue("eventId", event.id),
             ) { rs, _ -> rs.toRecord() }
                 .forEach { stored[it.recipientId] = it }
@@ -89,7 +89,7 @@ class JdbcNotificationInboxRepository(
         forShare: Boolean = false,
     ): NotificationInboxRecord? =
         jdbc.query(
-            "select * from notification_inbox where recipient_id = :recipientId and (event_id = :eventId or last_event_id = :eventId)" +
+            "select $RECORD_COLUMNS from notification_inbox where recipient_id = :recipientId and (event_id = :eventId or last_event_id = :eventId)" +
                 if (forShare) " for share" else "",
             MapSqlParameterSource().addValue("recipientId", recipientId).addValue("eventId", eventId),
         ) { rs, _ -> rs.toRecord() }
@@ -143,7 +143,7 @@ class JdbcNotificationInboxRepository(
         collapseKey: String,
     ): NotificationInboxRecord? =
         jdbc.query(
-            "select * from notification_inbox where recipient_id = :recipientId and unread_collapse_key = :collapseKey",
+            "select $RECORD_COLUMNS from notification_inbox where recipient_id = :recipientId and unread_collapse_key = :collapseKey",
             MapSqlParameterSource().addValue("recipientId", recipientId).addValue("collapseKey", collapseKey),
         ) { rs, _ -> rs.toRecord() }
             .firstOrNull()
@@ -166,7 +166,7 @@ class JdbcNotificationInboxRepository(
         ) ?: 0L
         val values = jdbc.query(
             """
-            select *
+            select $RECORD_COLUMNS
             from notification_inbox
             $where
             order by event_created_at desc, event_id desc
@@ -304,7 +304,7 @@ class JdbcNotificationInboxRepository(
     ): NotificationInboxRecord? =
         jdbc.query(
             """
-            select *
+            select $RECORD_COLUMNS
             from notification_inbox
             where recipient_id = :recipientId
               and event_id = :eventId
@@ -369,6 +369,11 @@ class JdbcNotificationInboxRepository(
             "payload_json", "recipient_ids_json", "event_created_at", "link", "collapse_key", "unread_collapse_key",
             "collapsed_count", "last_event_id", "created_at", "updated_at",
         )
+
+        /** toRecord() 가 읽는 칸 — 칸을 적어야 PgBouncer 뒤 칸 추가 마이그레이션에 준비 문장이 깨지지 않는다 (NoSelectStarRulesTest) */
+        const val RECORD_COLUMNS =
+            "event_id, topic, type, recipient_ids_json, severity, title, message, payload_json, event_created_at, link, collapse_key, " +
+                "recipient_id, read_at, collapsed_count"
 
         /** 넣기와 접기 사이에 그 줄이 읽혀 열쇠가 풀리는 경우만 다시 돈다 - 보통 한 번이면 끝난다 */
         const val MAX_COLLAPSE_ATTEMPTS = 3

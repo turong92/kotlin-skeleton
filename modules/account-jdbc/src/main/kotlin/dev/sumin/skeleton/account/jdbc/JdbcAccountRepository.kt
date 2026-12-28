@@ -25,6 +25,17 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
 
+/** account() 가 읽는 칸 — 칸을 적어야 PgBouncer 뒤 칸 추가 마이그레이션에 준비 문장이 깨지지 않는다 (NoSelectStarRulesTest) */
+private const val ACCOUNT_COLUMNS =
+    "id, email, email_verified, status, display_name, display_name_key, display_tag, locale, time_zone, created_at, updated_at, last_login_at, " +
+        "suspended_reason, deleted_at, purge_after, erased_at, contact_email, login_id, avatar_key"
+
+/** 별칭 `a` 를 붙인 [ACCOUNT_COLUMNS] — 다른 표와 묶는 질의용 */
+private val ACCOUNT_COLUMNS_A = ACCOUNT_COLUMNS.split(", ").joinToString(", ") { "a.$it" }
+
+/** identity() 가 읽는 칸 */
+private const val IDENTITY_COLUMNS = "id, account_id, method, subject, verified, secret, metadata, created_at, last_used_at"
+
 /**
  * [AccountRepository] 를 PostgreSQL · MySQL 로 구현한다. 규칙:
  *  - 유일성(이메일 · (method, subject))은 **일반 insert 의 유니크 위반**으로 판정한다 — 먼저 조회해 보고 넣는 방식도, `insertIgnore` 의 갱신 행 수도 믿지 않는다
@@ -65,16 +76,16 @@ class JdbcAccountRepository(
             false
         }
 
-    override fun findById(id: String): Account? = one("select * from accounts where id = :v", id)
+    override fun findById(id: String): Account? = one("select $ACCOUNT_COLUMNS from accounts where id = :v", id)
 
     override fun findByIds(ids: Collection<String>): List<Account> =
         ids.toSet().chunked(NAMES_PER_STATEMENT).flatMap { chunk ->
-            withRoles(jdbc.query("select * from accounts where id in (:ids)", mapOf("ids" to chunk)) { rs, _ -> rs.account(emptySet()) })
+            withRoles(jdbc.query("select $ACCOUNT_COLUMNS from accounts where id in (:ids)", mapOf("ids" to chunk)) { rs, _ -> rs.account(emptySet()) })
         }
 
-    override fun findByEmail(email: String): Account? = one("select * from accounts where email = :v", email)
+    override fun findByEmail(email: String): Account? = one("select $ACCOUNT_COLUMNS from accounts where email = :v", email)
 
-    override fun findByLoginId(loginId: String): Account? = one("select * from accounts where login_id = :v", loginId)
+    override fun findByLoginId(loginId: String): Account? = one("select $ACCOUNT_COLUMNS from accounts where login_id = :v", loginId)
 
     override fun loginIdUsed(hash: String): Boolean =
         (jdbc.queryForObject("select count(*) from account_used_login_ids where hash = :h", mapOf("h" to hash), Int::class.java) ?: 0) > 0
@@ -109,7 +120,7 @@ class JdbcAccountRepository(
 
     override fun findByIdentity(method: String, subject: String): Account? =
         jdbc.query(
-            "select a.* from accounts a join account_identities i on i.account_id = a.id where i.method = :m and i.subject = :s",
+            "select $ACCOUNT_COLUMNS_A from accounts a join account_identities i on i.account_id = a.id where i.method = :m and i.subject = :s",
             mapOf("m" to method, "s" to subject),
         ) { rs, _ -> rs.account(emptySet()) }.firstOrNull()?.let { withRoles(listOf(it)).single() }
 
@@ -272,14 +283,14 @@ class JdbcAccountRepository(
         if (status == null) where += "status <> 'ERASED'" else { where += "status = :status"; p.addValue("status", status.name) }
         val clause = if (where.isEmpty()) "" else " where " + where.joinToString(" and ")
         val total = jdbc.queryForObject("select count(*) from accounts$clause", p, Long::class.java) ?: 0
-        val items = jdbc.query("select * from accounts$clause order by created_at desc, id limit :limit offset :offset", p) { rs, _ -> rs.account(emptySet()) }
+        val items = jdbc.query("select $ACCOUNT_COLUMNS from accounts$clause order by created_at desc, id limit :limit offset :offset", p) { rs, _ -> rs.account(emptySet()) }
         return AccountPage(withRoles(items), total)
     }
 
     override fun dueForPurge(now: Instant, limit: Int): List<Account> =
         withRoles(
             jdbc.query(
-                "select * from accounts where status = 'DELETED' and purge_after is not null and purge_after <= :now order by purge_after limit :limit",
+                "select $ACCOUNT_COLUMNS from accounts where status = 'DELETED' and purge_after is not null and purge_after <= :now order by purge_after limit :limit",
                 MapSqlParameterSource().addValue("now", dialect.instantParam(now)).addValue("limit", limit),
             ) { rs, _ -> rs.account(emptySet()) },
         )
@@ -412,13 +423,13 @@ class JdbcAccountRepository(
     }
 
     override fun findIdentity(method: String, subject: String): Identity? =
-        jdbc.query("select * from account_identities where method = :m and subject = :s", mapOf("m" to method, "s" to subject)) { rs, _ -> rs.identity() }.firstOrNull()
+        jdbc.query("select $IDENTITY_COLUMNS from account_identities where method = :m and subject = :s", mapOf("m" to method, "s" to subject)) { rs, _ -> rs.identity() }.firstOrNull()
 
     override fun findIdentityById(id: String): Identity? =
-        jdbc.query("select * from account_identities where id = :id", mapOf("id" to id)) { rs, _ -> rs.identity() }.firstOrNull()
+        jdbc.query("select $IDENTITY_COLUMNS from account_identities where id = :id", mapOf("id" to id)) { rs, _ -> rs.identity() }.firstOrNull()
 
     override fun identitiesOf(accountId: String): List<Identity> =
-        jdbc.query("select * from account_identities where account_id = :a order by created_at, id", mapOf("a" to accountId)) { rs, _ -> rs.identity() }
+        jdbc.query("select $IDENTITY_COLUMNS from account_identities where account_id = :a order by created_at, id", mapOf("a" to accountId)) { rs, _ -> rs.identity() }
 
     override fun removeIdentity(accountId: String, identityId: String): Boolean =
         jdbc.update("delete from account_identities where id = :id and account_id = :a", mapOf("id" to identityId, "a" to accountId)) == 1

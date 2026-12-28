@@ -17,6 +17,15 @@ import java.time.Instant
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 
+// 행 매퍼가 읽는 칸 — 칸을 적어야 칸이 더해져도 준비 문장이 안 깨진다 (PgBouncer, NoSelectStarRulesTest)
+private val CONSENT_COLUMNS = listOf(
+    "id", "subject_type", "subject_id", "document_type", "version", "content_sha256", "locale", "action", "source", "reference_id", "seq",
+    "ip", "user_agent", "created_at",
+)
+private val CONSENT_SELECT = CONSENT_COLUMNS.joinToString()
+private val CONSENT_SELECT_C = CONSENT_COLUMNS.joinToString { "c.$it" }
+private const val LEDGER_SELECT = "document_type, version, locale, status, content_sha256, effective_from, recorded_at"
+
 /**
  * `legal_consents` — 더하기만 하는 동의 사건. 이 클래스에 고치는 문장은 익명화 · 개인정보 비우기뿐이고, DB 트리거가 그 밖의 고치기 · 지우기를 막는다.
  * 순번(`seq`)이 유니크 키의 일부라 같은 순번을 동시에 넣으려는 쪽은 [append] 에서 false 를 받는다.
@@ -26,7 +35,7 @@ class JdbcConsentStore(private val jdbc: JdbcClient, private val dialect: SqlDia
     override fun latest(subject: Subject, types: Collection<String>, referenceId: String?): Map<String, ConsentEvent> {
         if (types.isEmpty()) return emptyMap()
         return jdbc.sql(
-            """select c.* from legal_consents c
+            """select $CONSENT_SELECT_C from legal_consents c
                join (select document_type, max(seq) as m from legal_consents
                      where subject_type = :st and subject_id = :si and reference_id = :ref and document_type in (:types)
                      group by document_type) x on c.document_type = x.document_type and c.seq = x.m
@@ -49,7 +58,7 @@ class JdbcConsentStore(private val jdbc: JdbcClient, private val dialect: SqlDia
 
     override fun latestAgreementsBefore(type: String, before: Instant, afterSubjectId: String?, limit: Int): List<ConsentEvent> =
         jdbc.sql(
-            """select c.* from legal_consents c
+            """select $CONSENT_SELECT_C from legal_consents c
                join (select subject_id, max(seq) as m from legal_consents
                      where subject_type = 'account' and document_type = :dt and reference_id = '' and subject_id not like 'deleted:%'
                        and subject_id > :after
@@ -75,7 +84,7 @@ class JdbcConsentStore(private val jdbc: JdbcClient, private val dialect: SqlDia
             search.action?.let { param("a", it.name) }
         }
         val total = jdbc.sql("select count(*) from legal_consents$where").bind().query(Long::class.java).single()
-        val items = jdbc.sql("select * from legal_consents$where order by id desc limit :limit offset :offset").bind()
+        val items = jdbc.sql("select $CONSENT_SELECT from legal_consents$where order by id desc limit :limit offset :offset").bind()
             .param("limit", size).param("offset", page * size).query(::map).list()
         return ConsentPage(items, total)
     }
@@ -96,7 +105,7 @@ class JdbcConsentStore(private val jdbc: JdbcClient, private val dialect: SqlDia
             .param("before", dialect.instantParam(before)).update()
 
     override fun export(subject: Subject): List<ConsentEvent> =
-        jdbc.sql("select * from legal_consents where subject_type = :st and subject_id = :si order by id").param("st", subject.type).param("si", subject.id).query(::map).list()
+        jdbc.sql("select $CONSENT_SELECT from legal_consents where subject_type = :st and subject_id = :si order by id").param("st", subject.type).param("si", subject.id).query(::map).list()
 
     private fun map(rs: ResultSet, @Suppress("UNUSED_PARAMETER") row: Int) = ConsentEvent(
         id = rs.getLong("id"),
@@ -118,10 +127,10 @@ class JdbcConsentStore(private val jdbc: JdbcClient, private val dialect: SqlDia
 /** `legal_document_versions` — 판 장부. 줄을 더하기만 한다 (트리거가 그 밖을 막는다) */
 class JdbcLegalLedger(private val jdbc: JdbcClient, private val dialect: SqlDialect) : LegalLedger {
     override fun find(type: String, version: String, locale: String): LedgerEntry? =
-        jdbc.sql("select * from legal_document_versions where document_type = :t and version = :v and locale = :l")
+        jdbc.sql("select $LEDGER_SELECT from legal_document_versions where document_type = :t and version = :v and locale = :l")
             .param("t", type).param("v", version).param("l", locale).query(::map).optional().orElse(null)
 
-    override fun all(): List<LedgerEntry> = jdbc.sql("select * from legal_document_versions order by id").query(::map).list()
+    override fun all(): List<LedgerEntry> = jdbc.sql("select $LEDGER_SELECT from legal_document_versions order by id").query(::map).list()
 
     override fun append(entry: LedgerEntry): Boolean = try {
         jdbc.sql(

@@ -10,6 +10,9 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
+/** block() 이 읽는 칸 — 칸을 적어야 PgBouncer 뒤 칸 추가 마이그레이션에 준비 문장이 깨지지 않는다 (NoSelectStarRulesTest) */
+private const val BLOCK_COLUMNS = "id, kind, hash, reason, created_at, expires_at, created_by, account_id"
+
 /** 재가입 차단 표 `account_blocks` — 해시만 담는다. 같은 해시를 다시 넣으면 유니크 위반을 삼켜 한 줄로 둔다 (멱등) */
 class JdbcAccountBlockStore(private val jdbc: NamedParameterJdbcTemplate, private val dialect: SqlDialect) : AccountBlockStore {
     override fun add(kind: String, hash: String, reason: String?, now: Instant, expiresAt: Instant?, createdBy: String?, accountId: String?) {
@@ -33,7 +36,7 @@ class JdbcAccountBlockStore(private val jdbc: NamedParameterJdbcTemplate, privat
     override fun list(page: Int, size: Int): AccountBlockPage {
         val total = jdbc.queryForObject("select count(*) from account_blocks", emptyMap<String, Any>(), Long::class.java) ?: 0
         val items = jdbc.query(
-            "select * from account_blocks order by id desc limit :limit offset :offset",
+            "select $BLOCK_COLUMNS from account_blocks order by id desc limit :limit offset :offset",
             MapSqlParameterSource().addValue("limit", size).addValue("offset", page.toLong() * size),
         ) { rs, _ -> rs.block() }
         return AccountBlockPage(items, total)
