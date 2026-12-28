@@ -14,6 +14,8 @@ data class ConvergeContext(
     val actorId: String? = null,
     /** 스냅샷을 얻으려고 결제사에 묻기 **시작한** 시각 — 그 뒤에 바뀐 환불 줄이 있으면 스냅샷이 낡았을 수 있어 환불 남은 금액 대조를 건너뛴다. */
     val snapshotAt: java.time.Instant? = null,
+    /** 환불 응답을 맞추는 중이면 그 요청의 환불 줄 id — 그 줄을 되살려도 운영자가 방금 낸 요청의 결과라 「못 본 성공」 표시를 달지 않는다([RefundLines.revive]). */
+    val answeringRefundId: String? = null,
 )
 
 data class ConvergeResult(val order: PaymentOrder, val changed: Boolean)
@@ -120,9 +122,9 @@ class PaymentConvergence(
         if (order.originType == PaymentOriginType.SUBSCRIPTION) subscriptions?.onOrderClosed(tx, order)
     }
 
-    /** 사람이 봐야 한다고 줄에 표시한다. 이미 표시가 있으면 그대로(먼저 찍힌 이유가 남는다). 경보는 처음 찍힐 때 한 번. */
-    fun flagReview(tx: PaymentLedgerTx, order: PaymentOrder, reason: PaymentReviewReason, context: ConvergeContext): ConvergeResult =
-        result(order, flag(tx, order, reason, context))
+    /** 사람이 봐야 한다고 줄에 표시한다. 이미 표시가 있으면 그대로(먼저 찍힌 이유가 남는다). 경보는 처음 찍힐 때 한 번 — [alertWhenHeld] 는 [PaymentReviewFlags.flag]. */
+    fun flagReview(tx: PaymentLedgerTx, order: PaymentOrder, reason: PaymentReviewReason, context: ConvergeContext, alertWhenHeld: Boolean = false): ConvergeResult =
+        result(order, flags.flag(tx, order, reason, context, alertWhenHeld))
 
     private fun applyReceived(tx: PaymentLedgerTx, order: PaymentOrder, snapshot: PaymentSnapshot, context: ConvergeContext): PaymentOrder {
         if (order.status.isPaidFamily) return order
@@ -206,9 +208,16 @@ internal val PROVIDER_RECEIVED_MARKS: Set<PaymentReviewReason> = setOf(PaymentRe
 internal class PaymentReviewFlags(private val writer: PaymentLedgerWriter, private val review: PaymentReviewNotifier) {
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
-    fun flag(tx: PaymentLedgerTx, order: PaymentOrder, reason: PaymentReviewReason, context: ConvergeContext): PaymentOrder {
+    /** [alertWhenHeld] 면 칸을 앞선 이유가 쥐고 있어 찍지 못해도 경보는 낸다(같은 이유가 이미 찍혀 있으면 내지 않는다) — 줄의 표시가 대신 막는 이상(두 번 나간 환불 · 운영자가 못 본 환불 성공)에 쓴다. */
+    fun flag(tx: PaymentLedgerTx, order: PaymentOrder, reason: PaymentReviewReason, context: ConvergeContext, alertWhenHeld: Boolean = false): PaymentOrder {
         val existing = order.reviewReason
-        if (existing != null && !reason.overrides(existing)) return order
+        if (existing != null && !reason.overrides(existing)) {
+            if (alertWhenHeld && existing != reason) {
+                log.warn("payment order needs review order={} reason={} held={}", order.id, reason, existing)
+                review.flagged(order.id, reason)
+            }
+            return order
+        }
         val flagged = writer.touch(tx, order, PaymentEventType.REVIEW_FLAGGED, context.actor, context.actorId, reason.name) {
             it.copy(reviewReason = reason)
         }

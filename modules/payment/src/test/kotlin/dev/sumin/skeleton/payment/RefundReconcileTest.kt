@@ -93,12 +93,19 @@ class RefundReconcileTest {
     }
 
     @Test
-    fun `the refusal leaves no line behind - the same key sent again is a new decision on the settled ledger and is sent once`() {
+    fun `the refusal holds until a sync - a second click on the same screen is refused too, and the same key after the sync is sent once`() {
         val kit = PaymentLedgerKit()
         val line = timedOut(kit, RefundScript.TimeoutAppliedLater)
         kit.gateway.applyLate()
         assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, line.orderId, "OPERATOR", 500, IdempotencyKey("k-2")) }
+        assertEquals(RefundSettlement.LANDED_UNSEEN, kit.store.findRefund(line.id)!!.failureCode)
 
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, line.orderId, "OPERATOR", 500, IdempotencyKey("k-2")) }
+        assertEquals(1, kit.gateway.refundCalls.size, "the old screen clicked twice still sends nothing")
+        assertEquals(1, kit.store.listRefunds(line.orderId).size, "the refused refund leaves no line")
+
+        kit.advance(Duration.ofMinutes(1))
+        kit.refunds.sync(op, line.orderId)
         val again = kit.refunds.refund(op, line.orderId, "OPERATOR", 500, IdempotencyKey("k-2"))
 
         assertEquals(PaymentRefundStatus.SUCCEEDED, again.refund.status)

@@ -171,7 +171,7 @@ class SubscriptionCancelNowTest {
     }
 
     @Test
-    fun `an earlier refund that turns out to have gone through is not refunded again on top - the retry task works out the amount on the settled ledger`() {
+    fun `an earlier refund that turns out to have gone through is not refunded again on top - the cancel ends without its refund and a person is told`() {
         val kit = newKit()
         val active = kit.active()
         val order = kit.store.listSubscriptionOrders(active.id, 5).single()
@@ -182,15 +182,18 @@ class SubscriptionCancelNowTest {
 
         val result = kit.cancellations.cancelNow("acc_1", active.id)
 
-        assertEquals(listOf(CancelRefundStatus.NOT_SENT), result.refunds.map { it.status })
-        assertEquals(1, kit.gateway.refundCalls.size, "the amount was worked out on a ledger that did not know about the 1,000")
+        // 해지 금액은 1,000 원을 모르는 장부로 셈했다 — 보내지 않고, 운영자가 맞춘 뒤 손으로 환불하는 길(구독 해지 환불을 못 보낸 주문과 같다)로 넘긴다
+        assertEquals(listOf(CancelRefundStatus.FAILED), result.refunds.map { it.status })
+        assertEquals(SubscriptionStatus.ENDED, kit.sub(active.id).status)
+        assertEquals(1, kit.gateway.refundCalls.size)
         assertEquals(1_000, kit.order(order.id).refundedAmount)
+        assertEquals(RefundSettlement.LANDED_UNSEEN, kit.store.listRefunds(order.id).single().failureCode)
+        assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(order.id).reviewReason)
 
         kit.time.advance(Duration.ofHours(1))
         kit.runTasks(setOf(PaymentTaskTypes.SUBSCRIPTION_CANCEL_REFUND))
 
-        assertEquals(2, kit.gateway.refundCalls.size)
-        assertTrue(kit.gateway.refundCalls[1].amount.amount <= 3_900 - 1_000, "the second refund fits what is left")
+        assertEquals(1, kit.gateway.refundCalls.size, "the cancel task does not retry a refund a person has to decide")
         assertEquals(kit.gateway.payment(kit.order(order.id).providerPaymentId!!)!!.remaining.amount, 3_900 - kit.order(order.id).refundedAmount)
     }
 

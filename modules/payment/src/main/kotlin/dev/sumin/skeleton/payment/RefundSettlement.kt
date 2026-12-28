@@ -105,5 +105,17 @@ internal class RefundSettlement(
          * 자동 맞추기는 풀지 못하고, 되살린 **뒤에** 사람이 누른 맞추기([ConvergeSource.SYNC])만 푼다.
          */
         const val REFUNDED_TWICE = "REFUNDED_TWICE"
+
+        /** [REFUNDED_TWICE] 를 표시된 뒤에 사람이 누른 맞추기가 확인했다 — 기록으로 남고 더는 아무것도 막지 않는다. */
+        const val REFUNDED_TWICE_REVIEWED = "REFUNDED_TWICE_REVIEWED"
+
+        /**
+         * **`SUCCEEDED` 줄의 `failure_code`**: 운영자가 본 장부에 없던 환불 성공 — 닫혀 있던(`FAILED`) 줄이 되살아났거나, 결과를 모르던(`PENDING`) 줄이 환불 전 확인 도중 이뤄졌다.
+         * 그 장부를 보고 내린 결정(옛 화면의 환불 · 승인)이 같은 돈을 또 보내지 않게, 표시된 **뒤에** 사람이 누른 맞추기([ConvergeSource.SYNC])가 지울 때까지 이 주문의 새 환불을 막는다(검토 이유 칸과 상관없이).
+         */
+        const val LANDED_UNSEEN = "LANDED_UNSEEN"
+
+        /** 사람이 누른 맞추기만 지우는 줄 표시 — 남아 있으면 새 환불을 보내지 않고 `REFUND_MISMATCH` 를 풀지 않는다. */
+        val UNREVIEWED_LANDINGS: Set<String> = setOf(REFUNDED_TWICE, LANDED_UNSEEN)
     }
 }

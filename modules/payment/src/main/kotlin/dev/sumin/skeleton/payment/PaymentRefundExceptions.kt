@@ -8,9 +8,9 @@ class PaymentRefundNotFoundException : ApplicationException(
     errorCode = PaymentErrorCode.REFUND_NOT_FOUND,
 )
 
-/** 지금 상태에서는 할 수 없는 환불 일(결제된 주문이 아니다 · 이미 결정된 요청이다 · 본인 요청이 꺼져 있다). */
-class PaymentRefundNotAllowedException : ApplicationException(
-    message = "The refund is not allowed in the current state.",
+/** 지금 상태에서는 할 수 없는 환불 일(결제된 주문이 아니다 · 이미 결정된 요청이다 · 본인 요청이 꺼져 있다 · 운영자가 못 본 환불 성공이 있다). [message] 는 이유가 헷갈리는 자리만 바꾼다(코드는 같다). */
+class PaymentRefundNotAllowedException(message: String = "The refund is not allowed in the current state.") : ApplicationException(
+    message = message,
     errorCode = PaymentErrorCode.REFUND_NOT_ALLOWED,
 )
 

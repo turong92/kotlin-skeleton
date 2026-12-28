@@ -57,7 +57,7 @@ class RefundTwiceTest {
     }
 
     @Test
-    fun `two partial refunds of the same amount sent on purpose are not marked`() {
+    fun `two partial refunds of the same amount sent on purpose are not marked as twice`() {
         val kit = PaymentLedgerKit()
         val order = kit.paid()
         kit.gateway.scriptRefund(RefundScript.Approve)
@@ -71,8 +71,7 @@ class RefundTwiceTest {
 
         val revived = kit.store.findRefund(closed.id)!!
         assertEquals(PaymentRefundStatus.SUCCEEDED, revived.status)
-        assertNull(revived.failureCode)
-        assertNull(kit.order(order.id).reviewReason)
+        assertEquals(RefundSettlement.LANDED_UNSEEN, revived.failureCode, "revived, but not counted as twice")
         assertEquals(2000, kit.order(order.id).refundedAmount)
     }
 

@@ -28,22 +28,32 @@ internal class RefundLines(private val writer: PaymentLedgerWriter, private val 
      * `FAILED` 로 닫았던 줄을 결제사가 이뤄졌다고 알려 왔다 - 줄을 `SUCCEEDED` 로 되살리고 주문에 반영한다([landed] 와 같은 길: 환불된 금액 · 상태 · 회수 작업).
      * 호출하는 쪽이 번호 · 금액이 같고 [fits] 임을 확인한다. 줄의 닫힘 표시(`NOT_APPLIED` · `LATE_RESULT` 등)는 지운다. 이미 `SUCCEEDED` 인 줄에는 부르지 않는다(한 번만 센다).
      * 번호 없이 닫힌 줄을 시간 창으로 짝지었으면 [providerRefundId] 로 그 취소의 번호를 박는다(같은 취소가 다음 맞추기에서 다시 짝지어지지 않게).
-     * 이 줄이 닫혀 있는 동안 같은 금액이 또 나갔으면([sentAgain]) 줄에 [RefundSettlement.REFUNDED_TWICE] 를 달고 주문에 `REFUND_MISMATCH` 를 찍는다 — 되살리는 길(맞추기 · 웹훅)이 모두 이 판정을 지난다.
+     * 되살린 줄에는 표시를 남기고 주문에 `REFUND_MISMATCH` 를 찍는다(칸을 다른 이유가 쥐고 있어도 경보는 낸다): 이 줄이 닫혀 있는 동안 같은 금액이 또 나갔으면([sentAgain]) [RefundSettlement.REFUNDED_TWICE],
+     * 아니면 [RefundSettlement.LANDED_UNSEEN] — 닫힌 줄을 보고 내린 결정(옛 화면)이 돈을 또 보내지 않게, 사람이 누른 맞추기가 표시를 지울 때까지 새 환불을 막는다. 되살리는 길(맞추기 · 재조회 · 웹훅)이 모두 이 판정을 지난다.
+     * 단 그 줄을 보낸 요청의 응답이 되살리면([ConvergeContext.answeringRefundId]) 운영자가 방금 낸 요청의 결과라 `LANDED_UNSEEN` 은 달지 않는다(두 번이면 그래도 `REFUNDED_TWICE`).
+     * `completed_at` 은 결제사가 적은 취소 시각이 아니라 **장부가 이뤄졌다고 안 때**(지금)다 — 다른 줄의 [sentAgain] 판정이 이 시각을 본다.
      */
     fun revive(
-        tx: PaymentLedgerTx, order: PaymentOrder, line: PaymentRefund, at: Instant, flags: PaymentReviewFlags, context: ConvergeContext, providerRefundId: String? = line.providerRefundId,
+        tx: PaymentLedgerTx, order: PaymentOrder, line: PaymentRefund, flags: PaymentReviewFlags, context: ConvergeContext, providerRefundId: String? = line.providerRefundId,
     ): PaymentOrder {
         val twice = sentAgain(line, tx.listRefunds(order.id))
+        val answered = context.answeringRefundId == line.id
+        val mark = when {
+            twice -> RefundSettlement.REFUNDED_TWICE
+            answered -> null
+            else -> RefundSettlement.LANDED_UNSEEN
+        }
         val done = writer.reviveRefund(tx, line, context.actor, context.actorId, RefundSettlement.LATE_RESULT_APPLIED) {
-            it.copy(failureCode = RefundSettlement.REFUNDED_TWICE.takeIf { twice }, completedAt = at, providerRefundId = providerRefundId)
+            it.copy(failureCode = mark, completedAt = writer.now(), providerRefundId = providerRefundId)
         }
         val landed = landed(tx, order, done, context.actor, context.actorId)
-        return if (twice) flags.flag(tx, landed, PaymentReviewReason.REFUND_MISMATCH, context) else landed
+        return if (mark == null) landed else flags.flag(tx, landed, PaymentReviewReason.REFUND_MISMATCH, context, alertWhenHeld = true)
     }
 
     /**
      * 닫힌 [line] 을 보고 같은 금액을 다시 보냈는가 — 같은 금액의 다른 `SUCCEEDED` · `PENDING` 줄(차지백 제외)이 [line] 보다 늦게 보냈거나,
      * 먼저 보냈어도 이뤄졌다고 안 때(`completed_at`, 모르면 아직)가 [line] 을 보낸 뒤다. 그 전에 끝난 같은 금액의 부분 환불은 일부러 두 번 나눈 것이라 세지 않는다.
+     * 되살린 줄의 `completed_at` 은 되살린 때라([revive]) 둘 다 닫혔다가 늦게 이뤄진 두 줄도 뒤의 것이 두 번으로 잡힌다.
      */
     private fun sentAgain(line: PaymentRefund, all: List<PaymentRefund>): Boolean {
         val sentAt = line.sentAt ?: return false

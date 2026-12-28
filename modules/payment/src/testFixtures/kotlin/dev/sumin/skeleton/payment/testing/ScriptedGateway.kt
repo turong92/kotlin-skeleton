@@ -326,8 +326,8 @@ class ScriptedGateway(
     /** 다음 환불 호출들의 대본(차례로 소비한다). 대본이 없으면 환불된다. */
     fun scriptRefund(vararg next: RefundScript) = synchronized(lock) { refundScripts.addAll(next) }
 
-    /** 결제사 관리 화면에서 취소했다 — 장부는 모른다. 결제사 쪽에 새 취소(거래 키 포함)가 생긴다. */
-    fun consoleCancel(paymentKey: String, amount: Long): ProviderRefund = synchronized(lock) { cancel(paymentKey, amount) }
+    /** 결제사 관리 화면에서 취소했다 — 장부는 모른다. 결제사 쪽에 새 취소(거래 키 포함)가 생긴다. [at] 은 결제사가 적는 취소 시각(생략하면 지금, 늦게 보이는 취소는 지난 시각). */
+    fun consoleCancel(paymentKey: String, amount: Long, at: Instant? = null): ProviderRefund = synchronized(lock) { cancel(paymentKey, amount, at = at) }
 
     /** "한참 뒤에 적용되는" 환불([RefundScript.TimeoutAppliedLater] · [RefundScript.AnswerPending])이 이제 적용된다. */
     fun applyLate() = synchronized(lock) {
@@ -340,9 +340,9 @@ class ScriptedGateway(
     /** 결제사 쪽의 취소 거래 키가 [n] 번째일 때의 값. */
     fun transactionKey(n: Int): String = "txn_$n"
 
-    private fun cancel(paymentKey: String, amount: Long, key: IdempotencyKey? = null): ProviderRefund {
+    private fun cancel(paymentKey: String, amount: Long, key: IdempotencyKey? = null, at: Instant? = null): ProviderRefund {
         val current = checkNotNull(payments[paymentKey]) { "no such provider payment in the script" }
-        val cancelled = ProviderRefund("txn_${++transactionSequence}", PaymentAmount(amount, current.total.currency), now())
+        val cancelled = ProviderRefund("txn_${++transactionSequence}", PaymentAmount(amount, current.total.currency), at ?: now())
         payments[paymentKey] = current.copy(refunds = current.refunds + cancelled)
         key?.let { refundsByKey[it.value] = cancelled }
         return cancelled

@@ -123,12 +123,13 @@ class PaymentRefunds(
         store.findRefundByDedupeKey(dedupe)?.let { return outcomeOf(replayed(it, orderId, reason, amount, origin, keepSubscription), replayed = true) }
         val order0 = store.findOrder(orderId) ?: throw PaymentOrderNotFoundException()
         requireMoneyPaid(order0)
+        val retriedByJob = reason == PaymentRefundReason.SUBSCRIPTION_CANCEL
         val gateways = precheck(order0, operatorId)
         val claimed = store.inTransaction { tx ->
             val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
             tx.findRefundByDedupeKey(dedupe)?.let { return@inTransaction Claimed(order, replayed(it, orderId, reason, amount, origin, keepSubscription), true) }
             val listed = tx.listRefunds(orderId)
-            requireNoneRevived(gateways, listed, retriedByJob = reason == PaymentRefundReason.SUBSCRIPTION_CANCEL)
+            requireNoneLanded(gateways, listed, retriedByJob)
             val refunds = openable(order, listed)
             requireNoRefundMismatch(order)
             requireMode(gateways, order)
@@ -167,7 +168,7 @@ class PaymentRefunds(
             val refund = tx.lockRefund(refundId) ?: throw PaymentRefundNotFoundException()
             if (refund.status != PaymentRefundStatus.REQUESTED) throw PaymentRefundNotAllowedException() // 동시에 결정됐다
             val refunds = tx.listRefunds(order.id)
-            requireNoneRevived(gateways, refunds, retriedByJob = false)
+            requireNoneLanded(gateways, refunds, retriedByJob = false)
             if (!(order.status == PaymentOrderStatus.PAID || order.status == PaymentOrderStatus.PARTIALLY_REFUNDED)) throw PaymentRefundNotAllowedException()
             requireNoRefundMismatch(order)
             requireMode(gateways, order)
@@ -314,7 +315,7 @@ class PaymentRefunds(
 
     // --- 안쪽 ---
 
-    /** [unsettled] 는 환불 전 확인이 결제사에 묻기 **전에** 결과를 모르던(`PENDING`) · 닫혀 있던(`FAILED`) 환불 줄 id — [requireNoneRevived] 가 본다. */
+    /** [unsettled] 는 환불 전 확인이 결제사에 묻기 **전에** 결과를 모르던(`PENDING`) · 닫혀 있던(`FAILED`) 환불 줄 id — [precheck] 의 표시와 [requireNoneLanded] 가 본다. */
     private class Gateways(val refund: PaymentRefundGateway, val lookup: PaymentLookupGateway, val unsettled: Set<String>)
 
     private class Claimed(val order: PaymentOrder, val refund: PaymentRefund, val replayed: Boolean)
@@ -325,12 +326,16 @@ class PaymentRefunds(
      * **`REFUND_MISMATCH` 표시가 이미 있거나, 결제사에 그 결제가 없거나 「받지 않았다」(진행 중 · 실패 · 만료)고 하거나, 맞춘 뒤에도 결제사의 남은 금액이 장부와 다르면 보내지 않는다**([PaymentRefundNotAllowedException]) — 숫자가 어긋난 채 돈을 더 보내지 않는다. 먼저 「결제사와 맞추기」.
      * 판정은 검토 이유 칸에 기대지 않고 **맞춘 뒤의 숫자**로 한다(다른 이유가 칸을 차지한 주문에서도 같다). 이미 있는 표시는 묻기 전에 막고(이 확인의 맞추기가 표시를 풀고 곧바로 보내는 길이 되지 않게),
      * 선점 락 안에서 한 번 더 본다([requireNoRefundMismatch]).
+     * **운영자가 못 본 환불 성공**([RefundSettlement.UNREVIEWED_LANDINGS] 표시 줄)이 있으면 칸과 상관없이 보내지 않는다 — 이 확인이 결과를 모르던 줄을 성공으로 맞추면 그 줄에도 표시를 남긴다(되살린 줄은 [RefundLines.revive] 가 남긴다).
+     * 표시는 표시된 뒤에 사람이 누른 맞추기만 지우므로 옛 화면의 두 번째 클릭 · 같은 키 다시 보내기 · 승인도 막힌다. 구독 중도 해지의 환불도 같은 예외다 — 해지 작업은 다시 보내지 않고 사람에게 넘긴다.
      */
     private fun precheck(order: PaymentOrder, actorId: String): Gateways {
         if (!(order.status == PaymentOrderStatus.PAID || order.status == PaymentOrderStatus.PARTIALLY_REFUNDED) || order.providerPaymentId == null) throw PaymentRefundNotAllowedException()
+        val listed = store.listRefunds(order.id)
+        if (listed.any { it.failureCode in RefundSettlement.UNREVIEWED_LANDINGS }) refuseLanded(order.id)
         if (order.reviewReason == PaymentReviewReason.REFUND_MISMATCH) throw PaymentRefundNotAllowedException()
         // 묻기 전에 모아 둔다 — 이 확인(또는 그 사이 다른 길)의 맞추기가 이 줄들을 성공으로 되살리면 운영자가 본 장부에는 없던 돈이 이미 나간 것이다
-        val unsettled = store.listRefunds(order.id).filter { it.status == PaymentRefundStatus.PENDING || it.status == PaymentRefundStatus.FAILED }.mapTo(HashSet()) { it.id }
+        val unsettled = listed.filter { it.status == PaymentRefundStatus.PENDING || it.status == PaymentRefundStatus.FAILED }.mapTo(HashSet()) { it.id }
         val gateways = notSent { Gateways(router.gateway(order.provider, PaymentRefundGateway::class), router.gateway(order.provider, PaymentLookupGateway::class), unsettled) }
         requireMode(gateways, order)
         val at = writer.now()
@@ -348,11 +353,13 @@ class PaymentRefunds(
                 convergence.flagReview(tx, locked, PaymentReviewReason.REFUND_MISMATCH, context)
                 return@inTransaction true
             }
-            val converged = convergence.converge(tx, locked, snapshot, context).order
+            val converged = markLanded(tx, convergence.converge(tx, locked, snapshot, context).order, unsettled, context)
+            if (tx.listRefunds(order.id).any { it.failureCode in RefundSettlement.UNREVIEWED_LANDINGS }) return@inTransaction null // 표시는 남기고(커밋) 밖에서 막는다
             // 판정은 검토 이유 칸이 아니라 맞춘 뒤의 숫자로 한다 — 칸을 다른 이유가 차지하고 있으면 표시가 찍히지 않는다
             converged.reviewReason == PaymentReviewReason.REFUND_MISMATCH || !RefundLines.remainingAgrees(converged, snapshot)
         }
-        if (blocked) throw PaymentRefundNotAllowedException()
+        if (blocked == null) refuseLanded(order.id)
+        if (blocked == true) throw PaymentRefundNotAllowedException()
         // 결제사가 검토 중으로 쥔 환불이 있는 거래에는 새 환불을 만들 수 없다(Paddle) - 보내지 않는다
         if (snapshot?.pendingRefunds?.isNotEmpty() == true) throw PaymentRefundInProgressException()
         return gateways
@@ -377,15 +384,37 @@ class PaymentRefunds(
         }
 
     /**
-     * 선점 락 안: 환불 전 확인을 시작할 때 결과를 모르던 · 닫혀 있던 줄이 지금 `SUCCEEDED` 면 **보내지 않는다** — 그 환불은 이미 나갔고, 이번 결정은 그것을 모르는 장부를 보고 내린 것이다(같은 돈이 두 번 나간다).
-     * 줄을 만들지 않으므로 같은 키로 다시 보내면 맞춘 장부 위의 새 결정으로 보고 보낸다. 구독 중도 해지의 환불만은 [PaymentRefundNotSentException] 이다 — 해지 작업이 맞춘 장부로 금액을 다시 셈해 보낸다.
+     * 환불 전 확인의 맞추기가 결과를 모르던(`PENDING`) 줄을 성공으로 맞췄으면 그 줄에 [RefundSettlement.LANDED_UNSEEN] 을 달고 주문에 `REFUND_MISMATCH` 를 찍는다(칸을 다른 이유가 쥐고 있어도 경보).
+     * 운영자가 본 장부에는 그 돈이 없었다 — 그 장부를 보고 내린 결정이 같은 돈을 또 보내지 않게 한다. 되살린 줄(`FAILED` 였던)은 이미 표시가 있다.
+     */
+    private fun markLanded(tx: PaymentLedgerTx, order: PaymentOrder, unsettled: Set<String>, context: ConvergeContext): PaymentOrder {
+        val landed = tx.listRefunds(order.id).filter { it.id in unsettled && it.status == PaymentRefundStatus.SUCCEEDED && it.failureCode == null }
+        if (landed.isEmpty()) return order
+        landed.forEach { tx.updateRefund(it.copy(failureCode = RefundSettlement.LANDED_UNSEEN, updatedAt = writer.now())) }
+        return convergence.flagReview(tx, order, PaymentReviewReason.REFUND_MISMATCH, context, alertWhenHeld = true).order
+    }
+
+    /**
+     * 선점 락 안: 운영자가 못 본 환불 성공 표시가 있거나, 환불 전 확인을 시작할 때 결과를 모르던 · 닫혀 있던 줄이 그 뒤(확인과 선점 사이) `SUCCEEDED` 가 됐으면 **보내지 않는다** —
+     * 그 환불은 이미 나갔고, 이번 결정은 그것을 모르는 장부를 보고 내린 것이다(같은 돈이 두 번 나간다). 다른 운영자의 환불이 그 사이 정상으로 이뤄진 경우도 같다 — 맞춘 장부를 보고 다시 결정한다.
+     * 확인과 선점 사이의 경합은 롤백되어 표시를 남기지 못하므로 한 번만 막는다 — 그 경합의 구독 중도 해지 환불만은 [PaymentRefundNotSentException] 이다(해지 작업이 맞춘 장부로 금액을 다시 셈해 보낸다).
+     * 표시가 있으면 해지 환불도 [PaymentRefundNotAllowedException] — 해지 작업은 다시 보내지 않고 사람에게 넘긴다([SubscriptionCancellations]).
      * 주문이 이미 전액 환불이면 [openable] 이 먼저 막으므로 그보다 앞에서 부른다(같은 이유로 같은 예외를 받게).
      */
-    private fun requireNoneRevived(gateways: Gateways, refunds: List<PaymentRefund>, retriedByJob: Boolean) {
+    private fun requireNoneLanded(gateways: Gateways, refunds: List<PaymentRefund>, retriedByJob: Boolean) {
+        if (refunds.any { it.failureCode in RefundSettlement.UNREVIEWED_LANDINGS }) refuseLanded(refunds.first().orderId)
         if (refunds.none { it.id in gateways.unsettled && it.status == PaymentRefundStatus.SUCCEEDED }) return
-        log.warn("refund not sent: an earlier refund of the order turned out to have gone through order={}", refunds.first().orderId)
-        if (retriedByJob) throw PaymentRefundNotSentException()
-        throw PaymentRefundNotAllowedException()
+        if (retriedByJob) {
+            log.warn("refund not sent: an earlier refund of the order settled while the refund was being decided; the cancel task works the amount out again order={}", refunds.first().orderId)
+            throw PaymentRefundNotSentException()
+        }
+        refuseLanded(refunds.first().orderId)
+    }
+
+    /** 운영자가 못 본 환불 성공이 있다 — 보내지 않는다(구독 중도 해지의 환불도). 사람이 맞춘 장부를 보고 다시 결정한다. */
+    private fun refuseLanded(orderId: String): Nothing {
+        log.warn("refund not sent: an earlier refund of the order settled that the deciding ledger did not show; sync with the provider and decide again order={}", orderId)
+        throw PaymentRefundNotAllowedException(LANDED_MESSAGE)
     }
 
     /** 선점 락 안: 확인과 선점 사이에 `REFUND_MISMATCH` 가 찍혔으면 보내지 않는다. */
@@ -494,7 +523,7 @@ class PaymentRefunds(
             val locked = tx.lockOrder(order.id) ?: return@inTransaction
             val current = tx.lockRefund(refund.id) ?: return@inTransaction
             if (current.status != PaymentRefundStatus.PENDING) {
-                if (refunded && samePayment) lateResult(tx, locked, current, transaction, lateSnapshot, context.copy(snapshotAt = at), operatorId)
+                if (refunded && samePayment) lateResult(tx, locked, current, transaction, lateSnapshot, context.copy(snapshotAt = at, answeringRefundId = current.id), operatorId)
                 return@inTransaction
             }
             val fits = lines.fits(locked, current.amount)
@@ -582,6 +611,7 @@ class PaymentRefunds(
 
     private companion object {
         const val OPERATOR_CLOSED = "OPERATOR_CLOSED"
+        const val LANDED_MESSAGE = "An earlier refund of this order went through that the screen did not show. Sync with the provider, then decide again."
     }
 
     private fun requirePositive(amount: Long?) {

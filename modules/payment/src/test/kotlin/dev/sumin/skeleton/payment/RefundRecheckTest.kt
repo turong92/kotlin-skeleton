@@ -35,7 +35,8 @@ class RefundRecheckTest {
         assertEquals(PaymentRefundStatus.SUCCEEDED, kit.store.findRefund(line.id)!!.status)
         assertEquals(1000, kit.order(order.id).refundedAmount)
         assertEquals(1, kit.store.listRefunds(order.id).size)
-        assertNull(kit.order(order.id).reviewReason)
+        assertEquals(RefundSettlement.LANDED_UNSEEN, kit.store.findRefund(line.id)!!.failureCode)
+        assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(order.id).reviewReason, "a revived line waits for a person's sync")
     }
 
     @Test

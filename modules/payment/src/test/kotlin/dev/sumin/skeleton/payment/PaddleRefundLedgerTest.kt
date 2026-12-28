@@ -98,7 +98,8 @@ class PaddleRefundLedgerTest {
 
         val line = lines(order).single()
         assertEquals(PaymentRefundStatus.SUCCEEDED, line.status)
-        assertNull(line.failureCode)
+        assertEquals(RefundSettlement.LANDED_UNSEEN, line.failureCode, "the operator saw it rejected - marked until a person syncs")
+        assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(order.id).reviewReason)
         assertEquals(499, kit.order(order.id).refundedAmount)
         assertEquals(PaymentOrderStatus.REFUNDED, kit.order(order.id).status)
         assertEquals(1, kit.listener.refunded.size, "the app took the refund back once")
@@ -130,9 +131,12 @@ class PaddleRefundLedgerTest {
         push.decide(checkNotNull(order.providerPaymentId), "adj_s1", "approved")
 
         kit.refunds.sync("op_1", order.id)
-        kit.refunds.sync("op_1", order.id)
+        assertEquals(RefundSettlement.LANDED_UNSEEN, lines(order).single().failureCode, "the sync that revived the line has not been seen yet")
+        kit.advance(Duration.ofMinutes(1))
+        kit.refunds.sync("op_1", order.id) // 표시를 본 사람이 누른 맞추기가 푼다
 
         val line = lines(order).single()
+        assertNull(line.failureCode)
         assertEquals(PaymentRefundStatus.SUCCEEDED, line.status)
         assertEquals(100, kit.order(order.id).refundedAmount)
         assertEquals(PaymentOrderStatus.PARTIALLY_REFUNDED, kit.order(order.id).status)

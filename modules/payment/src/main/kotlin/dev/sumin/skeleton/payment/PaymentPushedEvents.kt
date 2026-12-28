@@ -278,7 +278,7 @@ class PaymentPushedEvents(
             PushedRefundStatus.APPROVED -> {
                 if (line != null && line.status == PaymentRefundStatus.FAILED && line.providerRefundId == number && line.amount.sameAs(event.amount) && refundLines.fits(order, line.amount)) {
                     // 우리가 「적용 안 됨」으로 닫은 뒤에 결제사의 승인이 왔다 - 돈이 나갔다. 결제사 말대로 줄을 되살려 주문에 반영한다(같은 번호 · 같은 금액 · 합계가 넘치지 않을 때만)
-                    refundLines.revive(tx, order, line, event.occurredAt, flags, context)
+                    refundLines.revive(tx, order, line, flags, context)
                     return null
                 }
                 if (line != null && line.status == PaymentRefundStatus.FAILED) {
