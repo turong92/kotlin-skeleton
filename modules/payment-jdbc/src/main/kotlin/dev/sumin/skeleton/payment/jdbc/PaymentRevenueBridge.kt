@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
  * 수수료 · 세금은 `payment_fee_lines` 의 결제사가 말한 값 그대로 — 결제 줄은 그 주문의 `paid_at` 기간, 환불 줄은 **이뤄진(`SUCCEEDED`)** 그 환불의 `completed_at` 기간에 든다.
  * 합계 막대는 겹으로 가른다: `settled`(수수료를 아는 몫 − 수수료 − 세금, 장부 금액 기준이라 결제사 금액이 달라도 다리가 닫힌다) · `pending`(수수료를 알려 주는 결제사([feeSources])인데 아직 줄이 없다) ·
  * `unreported.<결제사>`(수수료를 알려 주지 않는 결제사). 모르는 몫을 추정하지 않는다. 결제사 없는 쿠폰 무료 주문은 수수료 0 으로 안다.
- * 결제 수수료는 결제 줄이 있을 때만 안다 — 토스의 같은 날 결제 · 전액 취소(취소 줄만 온다)는 정산 대사가 수수료 0 결제 줄을 적어 둔다.
+ * 결제 수수료는 결제 줄이 있을 때만 안다 — 토스의 같은 날 결제 · 전액 취소(취소 줄만 온다)는 정산 대사가 취소 줄이 되돌린 수수료로 결제 줄을 적어 둔다.
  */
 class PaymentRevenueBridge(
     private val jdbc: NamedParameterJdbcTemplate,
@@ -121,7 +121,7 @@ class PaymentRevenueBridge(
         /** 이 환불에 결제사가 말한 환불 줄이 있다(통화가 같은 것만). 별칭 `r` */
         const val REFUND_HAS_LINE = "exists (select 1 from payment_fee_lines fr where fr.refund_id = r.id and fr.kind = 'REFUND' and fr.currency = r.currency)"
 
-        /** 이 주문의 수수료를 안다: 쿠폰 무료 · 결제 줄이 있다(같은 날 전액 취소는 대사가 수수료 0 결제 줄을 적는다 — 여기서 짐작하지 않는다). 별칭 `o` */
+        /** 이 주문의 수수료를 안다: 쿠폰 무료 · 결제 줄이 있다(같은 날 전액 취소는 대사가 결제 줄을 적는다 — 여기서 짐작하지 않는다). 별칭 `o` */
         const val KNOWN_ORDER = "o.provider = '$FREE' " +
             "or exists (select 1 from payment_fee_lines fp where fp.order_id = o.id and fp.kind = 'PAYMENT' and fp.currency = o.currency)"
     }

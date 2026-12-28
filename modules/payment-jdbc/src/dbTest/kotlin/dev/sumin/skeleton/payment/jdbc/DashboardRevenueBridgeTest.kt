@@ -5,6 +5,9 @@ import dev.sumin.skeleton.common.dashboard.DashboardRange
 import dev.sumin.skeleton.common.dashboard.DashboardWaterfallPart
 import dev.sumin.skeleton.common.dashboard.DashboardWaterfallStep
 import dev.sumin.skeleton.common.dashboard.DashboardWaterfallStep.Kind
+import dev.sumin.skeleton.payment.SettlementTransaction
+import dev.sumin.skeleton.payment.SettlementTransactionKind
+import dev.sumin.skeleton.payment.settledFeeLines
 import dev.sumin.skeleton.persistence.testing.DbTestDatabase
 import java.time.Instant
 import java.time.ZoneOffset
@@ -170,6 +173,28 @@ class DashboardRevenueBridgeTest {
         val krw = steps(week1).getValue("KRW")
 
         assertEquals(mapOf("settled" to (0L - 1000 + 30 - 2000 + 60), "pending" to 7000L), krw.parts())
+    }
+
+    @Test
+    fun `a same-day full cancel whose cancel line hands a fee back - the reconcile's lines settle to zero, nothing stays pending`() {
+        // 토스: 1000원 같은 날 전액 취소, 취소 줄 amount 1000 · 되돌린 수수료 −33 · payOutAmount −967 — 대사가 적는 줄 그대로 계단에 넣는다
+        paid("ord_1", 1000, "2026-10-13T01:00:00Z")
+        val r = refund("ord_1", 1000, "2026-10-13T02:00:00Z")
+        PaymentDb.jdbc.update("update payment_orders set provider_payment_id = 'pk_1' where id = 'ord_1'", MapSqlParameterSource())
+        PaymentDb.jdbc.update("update payment_refunds set provider_refund_id = 'tx_1' where id = :id", MapSqlParameterSource("id", r))
+        val store = PaymentDb.newStore()
+        val cancel = SettlementTransaction("pk_1", "ord_1", 1000, "KRW", SettlementTransactionKind.CANCEL, Instant.parse("2026-10-13T02:00:00Z"), fee = -33, payout = -967, transactionKey = "tx_1")
+        val lines = settledFeeLines(
+            "toss", Instant.parse("2026-10-13T00:00:00Z"), Instant.parse("2026-10-14T00:00:00Z"), listOf(cancel),
+            listOf(store.findOrder("ord_1")!!), store.listRefunds("ord_1"), emptyList(), Instant.parse("2026-10-14T01:00:00Z"),
+        )
+        store.inTransaction { tx -> lines.forEach(tx::upsertFeeLine) }
+
+        val krw = steps(week1).getValue("KRW")
+
+        assertEquals(0L, krw.amount("net"))
+        assertEquals(0L, krw.amountOrZero("fees"), "the payment fee and the returned fee cancel out")
+        assertEquals(mapOf("settled" to 0L), krw.parts(), "nothing to be paid out, nothing pending")
     }
 
     @Test

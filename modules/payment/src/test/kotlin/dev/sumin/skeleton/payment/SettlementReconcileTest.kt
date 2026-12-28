@@ -262,15 +262,21 @@ class SettlementReconcileTest {
     }
 
     @Test
-    fun `a same-day full cancel whose cancel line hands a fee back writes no zero-fee payment line`(): Unit = with(Fixture()) {
-        // 취소 줄에 되돌린 수수료(−33)가 실리면 결제 수수료는 0 이 아니었다 — 0 결제 줄과 안 맞으니 결제 수수료는 「모름」으로 둔다
+    fun `a same-day full cancel whose cancel line hands a fee back writes the payment line that fee came from`(): Unit = with(Fixture()) {
+        // 취소 줄에 되돌린 수수료(−33)가 실리면 결제 수수료는 33 이었다 — 결제 줄 fee = −Σ 되돌린 수수료, payout = 결제 금액 − fee.
+        // 그래야 계단의 정산받을 돈이 0(967 − 967)이고 「정산 전」에 결제 금액이 영구히 남지 않는다.
         val order = kit.paid()
         kit.refunds.refund("op_1", order.id, "OPERATOR", order.amount.amount, IdempotencyKey("r-1"))
         kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
         val refund = kit.store.listRefunds(order.id).single()
         source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, order.amount.amount, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!, fee = -33, payout = -(order.amount.amount - 33), transactionKey = refund.providerRefundId)
         reconcile()
-        assertEquals(listOf(refund.providerRefundId), kit.store.feeLines().map { it.lineKey })
+        val payment = kit.store.findFeeLine(source.providerId, order.providerPaymentId!!)!!
+        assertEquals(PaymentFeeLineKind.PAYMENT, payment.kind)
+        assertEquals(order.amount.amount, payment.amount)
+        assertEquals(33L, payment.fee)
+        assertEquals(order.amount.amount - 33, payment.payout)
+        assertEquals(0L, kit.store.feeLines().sumOf { it.payout }, "payment and cancel payouts cancel out")
     }
 
     @Test

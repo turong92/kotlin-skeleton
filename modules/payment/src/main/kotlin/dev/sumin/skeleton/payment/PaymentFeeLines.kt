@@ -74,7 +74,8 @@ internal fun pushedRefundFeeLine(provider: String, refund: PaymentRefund, event:
  * 대사에서 맞은 줄의 수수료 줄 — 순수 함수. [mismatches] 에 든 결제 키의 줄은 적지 않는다. 수수료 · 지급액 중 하나라도 모르는 줄도 적지 않는다(추정하지 않는다).
  * - 결제: 그날 안의 결제 줄을 결제 키마다 합친다(금액 · 수수료 · 지급액). 줄 키 = 결제 키.
  * - 취소: 그날 안의 취소 줄마다, 장부의 그날 `SUCCEEDED` 환불 중 `providerRefundId` 가 그 줄의 [SettlementTransaction.transactionKey] 인 것에 잇는다. 못 이으면 적지 않는다.
- * - 같은 날 결제 · 전액 취소(결제 줄 없이 취소 줄만): 취소 줄이 모두 환불 수수료 줄이 됐고 합이 결제 금액 전부면 수수료 0 결제 줄을 적는다.
+ * - 같은 날 결제 · 전액 취소(결제 줄 없이 취소 줄만): 취소 줄이 모두 환불 수수료 줄이 됐고 합이 결제 금액 전부면 결제 줄을 적는다 —
+ *   수수료 = −(되돌린 수수료의 합), 지급액 = 결제 금액 − 수수료.
  */
 fun settledFeeLines(
     provider: String,
@@ -114,9 +115,9 @@ fun settledFeeLines(
         )
     }
 
-    // 같은 날 결제 · 전액 취소: 결제사는 취소 줄만 보낸다 — 결제 줄이 끝내 없으니 결제 수수료 0 을 사실로 적는다.
-    // 그날 결제한 주문이고, 결제 줄이 하나도 없고, 그날 취소 줄이 모두 환불 수수료 줄이 됐고 그 합이 결제 금액 전부이며,
-    // 취소 줄에 되돌린 수수료가 하나도 없을 때만(되돌린 수수료가 있으면 결제 수수료는 0 이 아니었다).
+    // 같은 날 결제 · 전액 취소: 결제사는 취소 줄만 보낸다 — 결제 줄이 끝내 없으니 취소 줄이 말한 값으로 결제 줄을 적는다.
+    // 그날 결제한 주문이고, 결제 줄이 하나도 없고, 그날 취소 줄이 모두 환불 수수료 줄이 됐고 그 합이 결제 금액 전부일 때만.
+    // 결제 수수료 = 되돌린 수수료의 합(부호 반대, 되돌린 게 없으면 0), 지급액 = 결제 금액 − 수수료 — 결제사가 말한 값의 산수다.
     val paymentKeys = transactions.filter { it.kind == SettlementTransactionKind.PAYMENT }.map { it.providerPaymentId }.toSet()
     val refundLinesByOrder = lines.filter { it.kind == PaymentFeeLineKind.REFUND }.groupBy { it.orderId }
     orders.filter { it.paidAt != null && it.paidAt >= from && it.paidAt < until && it.providerPaymentId != null }.forEach { order ->
@@ -125,10 +126,11 @@ fun settledFeeLines(
         val cancels = transactions.filter { it.kind == SettlementTransactionKind.CANCEL && inDay(it) && it.providerPaymentId == key }
         val written = refundLinesByOrder[order.id].orEmpty()
         val paid = order.paidAmount ?: order.amount.amount
-        if (cancels.isEmpty() || written.size != cancels.size || written.sumOf { it.amount } != paid || !written.all { it.fee == 0L }) return@forEach
+        if (cancels.isEmpty() || written.size != cancels.size || written.sumOf { it.amount } != paid) return@forEach
+        val fee = -written.sumOf { it.fee }
         lines += PaymentFeeLine(
             provider, key, order.id, refundId = null, PaymentFeeLineKind.PAYMENT, order.amount.normalizedCurrency,
-            amount = paid, fee = 0, withheldTax = 0, payout = paid, payoutDate = null, recordedAt = at,
+            amount = paid, fee = fee, withheldTax = 0, payout = paid - fee, payoutDate = null, recordedAt = at,
         )
     }
     return lines
