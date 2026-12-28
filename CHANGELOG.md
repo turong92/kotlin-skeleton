@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### payment-portone-v1 — 포트원 V1(아임포트) 결제사 (2026-12-28)
 
-- 새 모듈 `payment-portone-v1`(`skeleton.payment-portone-v1`, 기본 꺼짐): 결제창 값(`impCode` · `channelKey`, `merchant_uid` = 주문 id) · 접근 토큰 자동 발급 · 갱신 · imp_uid / 주문 번호 조회로 확정 · 취소(`checksum` 잔액 확인) · 서명 없는 웹훅(주소의 비밀 조각, 조회로만 확정). 승인 확인의 「없음 · 실패」는 확정 거절, 아임포트 모양이 아닌 404 는 모름. 가상계좌 발급은 진행 중으로 닫지 않는다(입금 기한이 지나면 만료, 발급 알림은 결제 사건이 아님). 시험 채널 결제를 응답으로 가르지 못해 실서버 상점에 테스트 채널을 두지 말라고 문서에 적었다. 켰는데 `captures-at-window-providers` 에 `portone-v1` 이 없거나 웹훅이 꺼져 있거나 `webhook.path-token` 이 비면 기동 실패. 프로젝트 모드 키 `payment-portone-v1.` 추가.
+- 새 모듈 `payment-portone-v1`(`skeleton.payment-portone-v1`, 기본 꺼짐): 결제창 값(`impCode` · `channelKey`, `merchant_uid` = 주문 id) · 접근 토큰 자동 발급 · 갱신 · imp_uid / 주문 번호 조회로 확정 · 취소(`checksum` 잔액 확인) · 서명 없는 웹훅(주소의 비밀 조각, 조회로만 확정). 승인 확인의 「없음 · 실패」는 확정 거절, 아임포트 모양이 아닌 404 는 모름. 가상계좌 발급은 진행 중으로 닫지 않는다(입금 기한이 지나면 만료, 발급 알림은 결제 사건이 아님). 결제 응답의 `sandbox` 를 `test-mode` 와 대조(다르면 모름, 시험 모드는 `include_sandbox=true`). 주문 번호 조회는 `findAll` 로 결제된 시도를 먼저 고르고, 결제되지 않은 시도를 물어도 같은 주문의 결제된 시도를 답한다(확정 거절하지 않는다). 토큰 발급 오류는 결제 없음으로 읽지 않고 실패를 10초 기억한다. 취소 금액은 `cancelled_at` 이 가장 늦은 줄. 금액은 정수만(KRW 전용). 켰는데 `captures-at-window-providers` 에 `portone-v1` 이 없거나 웹훅이 꺼져 있거나 `webhook.path-token` 이 비면 기동 실패. 프로젝트 모드 키 `payment-portone-v1.` 추가.
 
 ### payment-portone — 포트원 V2 결제사 (2026-12-28)
 

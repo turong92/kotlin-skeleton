@@ -1813,9 +1813,9 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 - 문서: `docs/modules/payment-portone-v1.md`
 - 쓰지 않는 경우:
   - payment 없이는 쓰지 않는다(따라온다)
-  - 새로 계약한다면 V2(payment-portone)가 먼저다 — 웹훅 서명 · 시험 채널 구분이 있다
+  - 새로 계약한다면 V2(payment-portone)가 먼저다 — 웹훅 서명이 있다
   - 빌링키(정기 결제) · 가상계좌 환불(환불 계좌 칸) · 결제 사전 등록은 아직 없다
-  - 시험 채널 결제를 응답으로 가르지 못한다 — 실서버 상점에 테스트 채널을 두지 않는다
+  - 결제 응답의 sandbox 를 test-mode 와 대조해 다른 채널의 결제는 읽지 않는다(시험 모드는 imp_uid 조회에 include_sandbox=true). 금액은 정수만 읽는다 — KRW 전용
 - 키워드: 포트원 V1, 아임포트, imp_uid, 가상계좌, 창 마감 결제 / portone v1, iamport, iamport rest api, virtual account, unsigned webhook
 
 ### `payment-stripe` — Stripe 결제 제공자 — 결제 승인 · 취소를 payment 의 제공자로 구현한다.
