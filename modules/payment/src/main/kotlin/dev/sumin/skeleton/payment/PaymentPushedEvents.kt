@@ -295,7 +295,11 @@ class PaymentPushedEvents(
                     return REFUND_MISMATCH
                 }
                 if (line != null) refundLines.succeed(tx, order, line, number, event.occurredAt, PaymentActor.PROVIDER, null)
-                else refundLines.addFromProvider(tx, order, ProviderRefund(number, event.amount, event.occurredAt), flags, context)
+                else {
+                    // 스토어 · 조회 능력이 없는 결제사는 서버가 환불을 보내지 못하고 맞추기도 없다 - 「못 본 환불」 표시를 달면 지울 길이 없다
+                    val unseen = gateway is PaymentLookupGateway && gateway !is PaymentStoreGateway
+                    refundLines.addFromProvider(tx, order, ProviderRefund(number, event.amount, event.occurredAt), flags, context, unseen)
+                }
             }
             PushedRefundStatus.REJECTED ->
                 if (line != null && line.status == PaymentRefundStatus.PENDING) {

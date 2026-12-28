@@ -70,10 +70,11 @@ internal class RefundLines(private val writer: PaymentLedgerWriter, private val 
      * 모든 줄(콘솔 환불 · 짝짓기 창 밖의 늦은 취소 · 차지백, 사람이 누른 맞추기가 넣은 줄도)에 「못 본 환불」 표시를 달고 주문에 `REFUND_MISMATCH` 를 찍는다(칸을 다른 이유가 쥐고 있어도 경보) —
      * 경고 줄은 [CHARGEBACK_WARNING_UNSEEN], 나머지는 [RefundSettlement.LANDED_UNSEEN]. 운영자가 본 장부에는 그 돈이 없었으니, 그 장부를 보고 내린 결정(옛 화면의 같은 환불)이 돈을 또 보내지 않게
      * 표시된 **뒤에** 사람이 누른 맞추기가 표시를 지울 때까지 새 환불을 막는다([revive] 와 같은 규칙). 줄을 넣은 맞추기는 그 줄을 지우지 못한다(줄의 `updated_at` 이 스냅샷보다 늦다).
+     * [unseen] 이 false 면(스토어 · 조회 능력이 없는 결제사 - 서버가 환불을 보낼 수도, 맞추기로 표시를 지울 수도 없다) 표시도 `REFUND_MISMATCH` 도 달지 않는다.
      */
-    fun addFromProvider(tx: PaymentLedgerTx, order: PaymentOrder, cancel: ProviderRefund, flags: PaymentReviewFlags, context: ConvergeContext): PaymentOrder {
+    fun addFromProvider(tx: PaymentLedgerTx, order: PaymentOrder, cancel: ProviderRefund, flags: PaymentReviewFlags, context: ConvergeContext, unseen: Boolean = true): PaymentOrder {
         val now = writer.now()
-        val mark = if (cancel.chargeback && cancel.warning) CHARGEBACK_WARNING_UNSEEN else RefundSettlement.LANDED_UNSEEN
+        val mark = if (!unseen) null else if (cancel.chargeback && cancel.warning) CHARGEBACK_WARNING_UNSEEN else RefundSettlement.LANDED_UNSEEN
         val line = PaymentRefund(
             id = newRefundId(), orderId = order.id, status = PaymentRefundStatus.SUCCEEDED, origin = PaymentRefundOrigin.PROVIDER, amount = cancel.amount,
             reasonCode = (if (cancel.chargeback) PaymentRefundReason.CHARGEBACK else PaymentRefundReason.PROVIDER_CONSOLE).name, openKey = null, dedupeKey = null,
@@ -83,6 +84,7 @@ internal class RefundLines(private val writer: PaymentLedgerWriter, private val 
         // 락 안에서 이미 아는 취소는 걸러 넣으므로 여기서 거절되면 버그다 — 던져서 되돌린다
         val stored = checkNotNull(writer.createRefund(tx, line, PaymentEventType.REFUND_SYNCED, PaymentActor.PROVIDER)) { "the provider cancel could not be recorded as a refund line" }
         val landed = landed(tx, order, stored, PaymentActor.PROVIDER, null)
+        if (!unseen) return landed
         return flags.flag(tx, landed, PaymentReviewReason.REFUND_MISMATCH, context, alertWhenHeld = true)
     }
 

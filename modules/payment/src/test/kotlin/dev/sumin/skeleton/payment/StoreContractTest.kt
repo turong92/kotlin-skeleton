@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -129,6 +130,9 @@ class StoreContractTest {
         kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY, PaymentTaskTypes.ORDER_FULFIL))
         assertEquals(PaymentRefundStatus.SUCCEEDED, kit.store.listRefunds(paid.id).single().status)
         assertEquals(SubscriptionStatus.ENDED, sub(line.id).status)
+        // 서버가 스토어 환불을 보내지 못하고 sync 도 없다 - 「못 본 환불」 표시를 달면 지울 길이 없어 주문이 영영 REFUND_MISMATCH 에 남는다
+        assertNull(kit.order(paid.id).reviewReason)
+        assertNull(kit.store.listRefunds(paid.id).single().failureCode)
 
         feed(refund(PushedRefundStatus.REVERSED))
 
