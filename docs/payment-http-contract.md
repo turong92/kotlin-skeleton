@@ -225,7 +225,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `404 PAYMENT.ORDER_NOT_FOUND` | |
 | `409 PAYMENT.REFUND_IN_PROGRESS` | 이 주문에 열린 환불이 있다(본인의 `REQUESTED` 요청 포함 — 그것은 승인 · 거절로 처리한다) · **결제사가 검토 중으로 쥔 환불이 있는 거래**(Paddle — 환불 전 확인이 알아내고 보내지 않는다) |
 | `409 PAYMENT.REFUND_UNSUPPORTED` | 그 결제사는 서버에서 환불을 못 한다(환불 · 조회 능력이 없다 — 예 `payment-stripe`). **결제사를 부르기 전에** 나간다. 결제사 관리 화면에서 환불한 뒤 요청을 거절한다 — 응답의 `refundBlock` 이 미리 말해 준다 |
-| `409 PAYMENT.REFUND_NOT_ALLOWED` | 결제된 주문이 아니다 · 결제사 결제 번호가 없다 · **`REFUND_MISMATCH` 표시가 있다 · 또는 환불 전 확인에서 결제사에 그 결제가 없거나 「받지 않았다」(진행 중 · 실패 · 만료)고 했거나 결제사의 남은 금액이 장부와 달랐다**(이 어긋남에는 `REFUND_MISMATCH` 가 찍히고 환불 호출 · 환불 줄은 없다) — 이때는 먼저 「결제사와 맞추기」 |
+| `409 PAYMENT.REFUND_NOT_ALLOWED` | 결제된 주문이 아니다 · 결제사 결제 번호가 없다 · **`REFUND_MISMATCH` 표시가 있다 · 환불 줄에 운영자가 못 본 성공 표시(`failureCode` `LANDED_UNSEEN` · `REFUNDED_TWICE` — 닫힌 줄이 웹훅 · 재조회 · 맞추기로 되살아났다)가 남아 있다 · 확인하는 사이 앞선 환불이 성공으로 끝났다 · 또는 환불 전 확인에서 결제사에 그 결제가 없거나 「받지 않았다」(진행 중 · 실패 · 만료)고 했거나 결제사의 남은 금액이 장부와 달랐다**(이 어긋남에는 `REFUND_MISMATCH` 가 찍히고 환불 호출 · 환불 줄은 없다) — 이때는 먼저 「결제사와 맞추기」 |
 | `409 PAYMENT.MODE_MISMATCH` | 주문의 키 모드와 지금 키의 모드가 다르다 |
 | `409 PAYMENT.IDEMPOTENCY_CONFLICT` | 같은 키에 주문 · 사유 · 금액이 다르다 |
 | `503 PAYMENT.UNAVAILABLE` | **아무것도 보내지 않았다** — 환불 전 확인 조회가 실패했거나 결제사 빈이 지금 없다(§4). 다시 누르면 새 줄이다 |
@@ -235,7 +235,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 
 ### POST /refunds/{id}/approve — 요청대로(또는 고친 금액으로) 환불
 선택 본문 `{ "amount": <최소 단위 정수>, "endSubscription": true }` — `endSubscription` 은 바로 환불과 같다(생략 = `true`, 승인에는 멱등 키가 없다). `amount` 는 없으면 요청 금액, 있으면 `0 < amount ≤ min(요청 금액, 환불 가능액)`(넘으면 결제사를 부르지 않고 `400 PAYMENT.REFUND_AMOUNT_EXCEEDED`). 결제사에는 고친 금액이 가고, 줄의 `amount` 는 승인 금액이며 처음 요청한 금액은 `requestedAmount`(고치지 않았으면 `null`)로 남는다 — 사용자 · 운영자의 환불 줄 응답 모두. **`Idempotency-Key` 없음** — 줄의 상태가 방어다(같은 요청 id 의 동시 승인은 서버가 한 건만 실행하고 나머지는 `409 PAYMENT.REFUND_NOT_ALLOWED`). 응답은 직접 환불과 같다: `200 SUCCEEDED` · `202 PENDING` · `402 PAYMENT.REFUND_DECLINED`(**요청 줄은 `FAILED` 로 닫힌다** — 다시 시도하려면 직접 환불) · `400 PAYMENT.REFUND_AMOUNT_EXCEEDED`(**요청 줄은 `REQUESTED` 로 남는다** — 거절하거나 직접 환불) · `409 PAYMENT.MODE_MISMATCH` · `409 PAYMENT.REFUND_UNSUPPORTED`(**요청 줄은 `REQUESTED` 로 남는다** — 거절한다) · `404 PAYMENT.REFUND_NOT_FOUND` · `503 PAYMENT.UNAVAILABLE`.
-**`409 PAYMENT.REFUND_NOT_ALLOWED` 는 두 뜻이다**: 요청이 이미 결정됐다, 또는 주문이 환불할 수 없다(결제 안 됨 · `REFUND_MISMATCH` · 환불 전 확인의 불일치 — 결제사가 그 결제를 모르거나 받지 않았다고 하는 것 포함). 화면은 중립 문구로 말한다.
+**`409 PAYMENT.REFUND_NOT_ALLOWED` 는 두 뜻이다**: 요청이 이미 결정됐다, 또는 주문이 환불할 수 없다(결제 안 됨 · `REFUND_MISMATCH` · 못 본 환불 성공 표시 · 환불 전 확인의 불일치 — 결제사가 그 결제를 모르거나 받지 않았다고 하는 것 포함). 화면은 중립 문구로 말한다.
 
 ### POST /refunds/{id}/reject
 본문 없음. `200 { value: AdminRefund }`(`REJECTED`). `REQUESTED` 일 때만 — 이미 결정된 줄은 `409 PAYMENT.REFUND_NOT_ALLOWED`, 없으면 `404 PAYMENT.REFUND_NOT_FOUND`.
@@ -392,7 +392,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `BUYER_COUNTRY_KR` | 해외 결제사(Paddle)로 **첫 결제**한 구매자의 주소 나라(결제사 API 로 물은 `country_code`)가 한국이다(갱신 결제에는 다시 찍지 않는다). 막지 않았다 — 주문은 `PAID` 이고 돈은 받았다. 주소를 못 물으면 표시 없이 반영한다 | 장부에는 푸는 단추가 없다. 운영자가 보고 필요하면 환불한다 |
 | `FULFILMENT_UNRESOLVED` | 돈은 받았는데 지급 작업이 죽었다(`fulfilled` 가 거짓) | 「결제사와 맞추기」가 지급 작업을 **다시 넣고** 푼다. 지급이 끝나면 스스로 비워진다 |
 | `SUBSCRIPTION_STALE_CHARGE` | (구독) 구독이 기다리는 과금 주문이 아닌 구독 주문이 늦게 `PAID` 가 됐다 — 구독 기간은 그대로이고 돈만 받았다. 돈 쪽 이유라 지급 쪽 이유를 덮는다 | 장부에는 푸는 단추가 없다. 운영자가 그 주문을 환불한다(`POST /orders/{id}/refunds`) |
-| `SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED` | (구독) 중도 해지의 환불을 결제사에 보내지 못했거나(작업이 시도를 다 씀 · 금액 초과 · 모드 불일치 · 환불할 수 없는 상태) 결제사가 거절했다 — 구독은 이미 끝났다. 돈 쪽 이유 | 장부에는 푸는 단추가 없다. 운영자가 직접 환불한다 |
+| `SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED` | (구독) 중도 해지의 환불을 결제사에 보내지 못했거나(작업이 시도를 다 씀 · 금액 초과 · 모드 불일치 · 환불할 수 없는 상태 · 못 본 환불 성공 표시 — 이때는 칸에 이미 `REFUND_MISMATCH` 가 있어 그 이유로 보인다) 결제사가 거절했다 — 구독은 이미 끝났다. 돈 쪽 이유 | 장부에는 푸는 단추가 없다. 운영자가 직접 환불한다 |
 | `SUBSCRIPTION_SEAT_TAKEN` | (구독) 스토어(App Store · Google Play)에서 구독을 샀는데 이 계정에는 이미 살아 있는 구독이 있다 — 돈은 `PAID` 로 장부에 있고 지급은 없다. 돈 쪽 이유 | 장부에는 푸는 단추가 없다. 운영자가 스토어에서 환불하게 한다 |
 | `REFUND_APPLY_UNRESOLVED` | 환불은 `SUCCEEDED` 인데 앱의 회수(`onRefunded`) 작업이 죽었다 | 「결제사와 맞추기」가 회수 작업을 다시 넣고 푼다. 회수가 끝나면 스스로 비워진다 |
 

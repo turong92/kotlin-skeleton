@@ -140,7 +140,7 @@
 
 **구독 결제 환불의 「구독도 해지」**: 운영자 환불의 두 입구(`refund` · `approve`)가 `endSubscription`(생략 = `true`)을 받고, `false` 면 환불 줄에 `keep_subscription=true` 를 쓴다. 그 줄이 `SUCCEEDED` 가 돼 지금 기간의 구독 주문이 전액 환불돼도 구독을 끝내지 않는다(환불이 끝나는 때 적용되므로 줄에 남는다). 운영자가 아닌 환불(결제사 콘솔 취소)은 지금처럼 구독을 끝낸다. 결제사가 갱신하는 구독이 환불로 끝나면 결제사에도 즉시 해지 작업(`payment-provider-subscription-cancel`)을 넣는다.
 
-**환불**: `REQUESTED` → `PENDING` · `REJECTED` · `WITHDRAWN` / `PENDING` → `SUCCEEDED` · `FAILED`. 표에 없지만 **결제사 증거로만** `FAILED` → `SUCCEEDED` 가 열려 있다(`PaymentRefundTransitions.isAllowedByProviderEvidence`): 우리가 닫은 줄(적용 안 됨 · 거절)에 같은 번호 · 같은 금액의 환불을 결제사가 이뤄졌다고 알려 오면(웹훅 승인 · 조회 맞추기 · 늦게 온 응답) 줄이 되살아나 주문에 한 번 반영된다(합계가 결제액을 넘으면 되살리지 않고 `REFUND_MISMATCH` 로 사람이 본다). 줄이 처음 생길 때의 상태는 `REQUESTED`(본인 요청) · `PENDING`(운영자 직접 환불) · `SUCCEEDED`(결제사 쪽 취소를 장부에 맞춰 넣은 줄). 주문당 열린 환불(`REQUESTED` · `PENDING`)은 하나뿐이다(`open_key` 유니크).
+**환불**: `REQUESTED` → `PENDING` · `REJECTED` · `WITHDRAWN` / `PENDING` → `SUCCEEDED` · `FAILED`. 표에 없지만 **결제사 증거로만** `FAILED` → `SUCCEEDED` 가 열려 있다(`PaymentRefundTransitions.isAllowedByProviderEvidence`): 우리가 닫은 줄(적용 안 됨 · 거절)에 같은 번호 · 같은 금액의 환불을 결제사가 이뤄졌다고 알려 오면(웹훅 승인 · 조회 맞추기 · 늦게 온 응답) 줄이 되살아나 주문에 한 번 반영된다(합계가 결제액을 넘으면 되살리지 않고 `REFUND_MISMATCH` 로 사람이 본다). 번호 없이 `NOT_APPLIED` 로 닫은 줄은 번호 대신 시간 창으로 짝짓는다 — 같은 금액, 보낸 1분 전 ~ 닫은 뒤 2일 안의 결제사 취소(여럿이면 가장 늦게 보낸 줄, 차지백 제외). 창 밖은 결제사 쪽(`PROVIDER`) 줄로 남는다. 닫힌 줄이 웹훅 · 재조회 · 맞추기로 되살아나면 운영자가 본 장부에 없던 성공이라 줄에 `failureCode` `LANDED_UNSEEN`(두 번 나갔으면 `REFUNDED_TWICE`)을 남기고 `REFUND_MISMATCH` 를 찍는다. 그 줄을 보낸 요청의 응답이 되살리면 표시하지 않는다. 표시가 남은 줄이 있으면 새 환불(구독 중도 해지 포함)은 보내지 않고, 표시가 찍힌 **뒤에** 누른 「결제사와 맞추기」가 풀어 준다(`REFUNDED_TWICE` 는 `REFUNDED_TWICE_REVIEWED` 로 남는다). 줄이 처음 생길 때의 상태는 `REQUESTED`(본인 요청) · `PENDING`(운영자 직접 환불) · `SUCCEEDED`(결제사 쪽 취소를 장부에 맞춰 넣은 줄). 주문당 열린 환불(`REQUESTED` · `PENDING`)은 하나뿐이다(`open_key` 유니크).
 
 흐름: 주문 만들기 → (결제창) → 승인(`confirm`: 선점 → 호출 → 확정) → 지급. 승인에서 결제사의 답을 모르면 `CONFIRMING` 에 두고 **조회 작업**(`reconcile.first-delay` 뒤 첫 조회, `max-attempts` 번)이 결제사가 끝 상태를 말할 때까지 묻는다. 안 만든 결제는 **만료 작업**(`checkout-ttl` 뒤)이 결제사에 물어 닫는다. 작업 일곱 종: `payment-order-expire` · `payment-order-reconcile` · `payment-order-fulfil` · `payment-refund-reconcile` · `payment-refund-apply` · `payment-refund-recheck` · `payment-webhook`.
 
@@ -167,7 +167,7 @@
 | 이유 | 푸는 길 |
 |---|---|
 | `AMOUNT_MISMATCH` · `ORDER_MISMATCH` | 장부에는 푸는 단추가 없다 — 사람이 결제사 쪽을 확인해 처리한다. 주문은 `PAID` 로 올라가지 않았다 |
-| `REFUND_MISMATCH` | 숫자가 맞게 되면 웹훅 · 조회가 푼다. 사람이 봐야 하는 이상(풀리지 않은 `PENDING` · 다른 금액 · 늦은 성공 응답)은 사람이 누른 「결제사와 맞추기」만. 이 표시가 있으면 환불을 보내지 않는다 |
+| `REFUND_MISMATCH` | 숫자가 맞게 되면 웹훅 · 조회가 푼다. 사람이 봐야 하는 이상(풀리지 않은 `PENDING` · 다른 금액 · 늦은 성공 응답 · 줄 표시 `LANDED_UNSEEN` · `REFUNDED_TWICE`)은 사람이 누른 「결제사와 맞추기」만 — 줄 표시는 표시가 찍힌 뒤 누른 맞추기만 푼다. 다른 돈 쪽 이유가 칸을 쥐고 있던 동안 찍힌 줄 표시는 그 이유가 풀린 뒤 다음 맞추기가 이 이유를 다시 세운다. 이 표시(또는 줄 표시)가 있으면 환불을 보내지 않는다 |
 | `MODE_MISMATCH` | 키를 맞추고 「결제사와 맞추기」. **승인을 선점한 뒤(`CONFIRMING`)이거나 결제된 주문에만 찍힌다** — 선점한 적 없는 `PENDING` 은 표시 없이 마감 뒤 `EXPIRED` 로 닫힌다 |
 | `CONFIRM_UNRESOLVED` | 조회 작업이 끝내 못 물었다 — 웹훅 · 「결제사와 맞추기」가 `PAID` 로 맞춘다 |
 | `BUYER_COUNTRY_KR` | 해외 결제사(Paddle)로 첫 결제한 구매자의 주소 나라가 한국이다 — 막지 않았다(돈은 받았다). 장부에는 푸는 단추가 없다 |
@@ -343,6 +343,8 @@
 **안 한 것**: 위 표 밖의 §3 보장(1 · 2 · 4 · 5 · 8~11 · 13~20)에 대해서는 이번에 새 변이를 돌리지 않았다. 앞 작업의 변이 가운데 내용이 기록에 남지 않은 것(B3 둘 · B7 열둘)은 다시 재현하지 않았다.
 
 ## 알려진 한계
+
+- **번호 없이 닫은 환불 줄의 짝짓기는 시간 창이라 틀릴 수 있다.** 결제사 콘솔에서 사람이 같은 금액을 창(보낸 1분 전 ~ 닫은 뒤 2일) 안에 따로 환불하면, 그 취소를 우리 줄의 늦은 성공으로 묶어 되살린다(`LANDED_UNSEEN` 표시로 사람이 맞춘다 — 금액 합계는 같아 돈은 맞다). 결제사가 환불 번호를 돌려주지 않는 응답 없는 실패에만 해당한다.
 
 - **「확인 필요」에 영구히 남는 줄 둘, 지금 출구는 DB 직접 수정뿐이다.** ① 승인을 선점한 뒤(`CONFIRMING`)에 모드가 바뀐 주문 — `MODE_MISMATCH` 가 찍힌 채 키를 되돌리기 전에는 조회할 수 없고, 되돌려도 결제사가 그 결제를 모르면(테스트 키로 낸 결제는 실결제 키로 보이지 않는다) 풀리지 않는다. ② 결제사가 그 결제를 모른다고 답하는 주문(`404 PROVIDER_PAYMENT_NOT_FOUND`) — 장부는 바뀌지 않고 표시도 풀리지 않는다. 운영자가 「확인함」으로 닫는 동작은 아직 없다(주인 결정 대기).
 - 선점한 적 없는 `PENDING` 은 이 한계에 들지 않는다: 모드가 바뀌어도(`sync` · 웹훅도 표시를 찍지 않는다) · 결제사 빈이 없거나 꺼져 있어도 마감 뒤 만료 작업이 표시 · 경보 없이 `EXPIRED` 로 닫는다(닫을 때 그 줄에 남은 `MODE_MISMATCH` 는 비운다). 마감 전이면 재시도한다. 예외 하나: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH`)은 조회 없는 길에서는 닫지 않고 작업이 죽는다 — 사람이 본다(같은 모드 경로에서 결제사가 이번에는 「결제 없음 · 실패 · 만료」로 답하면 표시를 단 채 `EXPIRED` 로 닫힌다 — 표시가 남아 안전하다). 이 규칙은 결제창 결제사가 서버 승인 없이 돈을 움직이지 않는다는 계약(`PaymentCheckoutGateway`)에 기댄다.

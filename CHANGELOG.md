@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 번호 없이 `NOT_APPLIED` 로 닫은 줄을 결제사 취소와 시간 창으로 짝짓는다(같은 금액, 보낸 1분 전 ~ 닫은 뒤 2일, 여럿이면 가장 늦게 보낸 줄, 차지백 제외). 창 밖은 결제사 쪽 줄로 남는다.
 - `NOT_APPLIED` 로 닫은 줄을 결제사에 다시 묻는 작업 `payment-refund-recheck` 를 더했다(`skeleton.payment.refund.recheck-after`, 기본 `[3h, 24h]` — 닫은 뒤 3시간 · 24시간에 한 번씩, 빈 목록이면 묻지 않는다). 늦게 이뤄졌으면 그 줄을 되살린다.
 - 되살린 줄보다 늦게 같은 금액이 다시 나갔으면(또는 먼저 나갔어도 그 끝을 모르면) 줄에 `failureCode` `REFUNDED_TWICE` 를 남기고 주문에 `REFUND_MISMATCH` 를 찍는다. 자동 맞추기로는 풀리지 않고, 표시가 찍힌 **뒤에** 누른 `sync` 만 푼다.
+- 닫혀 있던 줄이 웹훅 · 재조회 · 맞추기로 되살아나면(운영자가 본 장부에 없던 성공) 두 번이 아니어도 줄에 `LANDED_UNSEEN` 을 남기고 `REFUND_MISMATCH` 를 찍는다. 그 줄을 보낸 요청의 응답이 되살리면 표시하지 않는다. 표시가 남은 줄이 있으면 새 환불은 `409 REFUND_NOT_ALLOWED`(옛 화면의 두 번째 클릭 · 재조회가 먼저 되살린 경우 포함)이고, 표시가 찍힌 뒤 누른 `sync` 가 풀어 준다 — `LANDED_UNSEEN` 은 지우고 `REFUNDED_TWICE` 는 `REFUNDED_TWICE_REVIEWED` 로 남긴다(이력 `REFUND_LANDING_REVIEWED`). 검토 이유 칸을 다른 돈 쪽 이유가 쥐고 있어도 막고 경보를 내며, 그 이유가 풀린 뒤 표시가 남아 있으면 다음 맞추기가 `REFUND_MISMATCH` 를 다시 세운다.
+- 구독 중도 해지의 환불이 이 표시에 막히면 해지 작업은 다시 보내지 않는다 — 해지는 끝내고 환불 줄은 `FAILED`, 주문의 `REFUND_MISMATCH` 경보로 사람에게 넘긴다(운영자가 맞춘 뒤 손으로 환불한다).
+- 되살린 줄의 `completed_at` 은 장부가 그 성공을 안 시각이다(두 줄이 둘 다 늦게 이뤄져도 두 번으로 센다).
+- `skeleton.payment.refund.recheck-after` 는 짝짓기 창(2일) 이하여야 한다 — 넘으면 기동이 거부된다.
+- **공개 API 변경**: `RefundReconcileTaskHandler` 생성자 두 번째 자리에 `tasks`(`PaymentTasks`)가 들어갔다. `DefaultPaymentTaskRunner` 를 직접 조립한 앱은 `RefundRecheckTaskHandler` 를 더해야 한다 — 없으면 `payment-refund-recheck` 작업이 `PaymentTaskPermanentException` 으로 죽은 작업으로 쌓인다. `PaymentRefundNotAllowedException` 에 `message` 생성자 인자(기본값 있음)가, `ConvergeContext` 에 `answeringRefundId`(기본 `null`)가 생겼다.
 
 ### 세션 — 안 쓴 후속 토큰 되찾기 · 밀려난 세션 알리기 (2026-12-28)
 
