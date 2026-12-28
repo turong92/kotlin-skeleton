@@ -76,6 +76,7 @@
 | `payment-stripe` | Stripe 결제 제공자 | [payment-stripe](payment-stripe.md) |
 | `payment-paddle` | Paddle 해외 결제 제공자 | [payment-paddle](payment-paddle.md) |
 | `payment-portone` | 포트원 V2 결제 제공자 (국내 PG 여럿, 창 마감형) | [payment-portone](payment-portone.md) |
+| `payment-portone-v1` | 포트원 V1(아임포트 REST) 결제 제공자 (창 마감형, 서명 없는 웹훅) | [payment-portone-v1](payment-portone-v1.md) |
 | `config-aws-ssm` | AWS SSM Parameter Store 를 프로퍼티로 읽기 | [config-aws-ssm](config-aws-ssm.md) |
 | `idempotency` | Idempotency-Key 로 명령 엔드포인트 보호 | [idempotency](idempotency.md) |
 | `idempotency-jdbc` | 멱등 키 저장을 DB 에 두기 (여러 인스턴스 · 재시작에도 한 번만) | [idempotency-jdbc](idempotency-jdbc.md) |

@@ -3566,6 +3566,7 @@
             "payment-stripe",
             "payment-paddle",
             "payment-portone",
+            "payment-portone-v1",
             "payment-appstore",
             "payment-googleplay"
           ]
@@ -3954,12 +3955,55 @@
       "frontend": null,
       "notFor": [
         "payment 없이는 쓰지 않는다(따라온다)",
-        "빌링키(정기 결제) · 수동 승인(컨펌 프로세스) · V1 API 는 아직 없다",
+        "빌링키(정기 결제) · 수동 승인(컨펌 프로세스) 은 아직 없다 (V1 API 는 payment-portone-v1)",
         "토스 · 카카오페이 · 네이버페이와 직접 계약했으면 그 모듈이 더 짧은 길이다"
       ],
       "keywords": {
         "ko": ["포트원", "아임포트", "PG 통합 결제", "가상계좌", "창 마감 결제"],
         "en": ["portone", "iamport", "korean payment gateway", "virtual account", "standard webhooks"]
+      }
+    },
+    {
+      "id": "payment-portone-v1",
+      "kind": "module",
+      "module": "payment-portone-v1",
+      "path": "modules/payment-portone-v1",
+      "status": "experimental",
+      "summary": "포트원 V1(아임포트 REST) 결제사 — 이미 V1 으로 계약한 상점용(기본 꺼짐). 창 마감형: 결제창(IMP.request_pay, merchant_uid = 주문 id)이 끝나면 결제가 끝나 있고 서버는 imp_uid · merchant_uid 조회로 확정한다. 접근 토큰 자동 발급 · 갱신, 취소(checksum 잔액 확인). 웹훅은 서명이 없어 주소의 비밀 조각이 지키고 조회로만 확정한다. 가상계좌 발급은 진행 중으로 닫지 않는다(입금 기한이 지나면 만료). 켜면 창 마감 목록 · 웹훅 스위치 · 비밀 조각을 확인해 기동 가드.",
+      "starter": false,
+      "newProjectFlag": "--modules payment-portone-v1",
+      "autoIncludes": ["crypto", "payment"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.payment-portone-v1"],
+        "snippet": "docs/config/modules/payment-portone-v1.yml"
+      },
+      "basePaths": [],
+      "secrets": [
+        {
+          "env": [
+            "<P>_PAYMENT_PORTONE_V1_ENABLED=true",
+            "<P>_PAYMENT_PORTONE_V1_IMP_KEY",
+            "<P>_PAYMENT_PORTONE_V1_IMP_SECRET"
+          ],
+          "whenMissing": "두 비밀 중 하나라도 비면 이 제공자 빈만 없다 — 서버는 뜬다. 켰는데 창 마감 목록에 portone-v1 이 없거나 웹훅이 꺼져 있거나 웹훅 비밀 조각이 비면 기동 실패"
+        }
+      ],
+      "docs": ["docs/modules/payment-portone-v1.md"],
+      "frontend": null,
+      "notFor": [
+        "payment 없이는 쓰지 않는다(따라온다)",
+        "새로 계약한다면 V2(payment-portone)가 먼저다 — 웹훅 서명 · 시험 채널 구분이 있다",
+        "빌링키(정기 결제) · 가상계좌 환불(환불 계좌 칸) · 결제 사전 등록은 아직 없다",
+        "시험 채널 결제를 응답으로 가르지 못한다 — 실서버 상점에 테스트 채널을 두지 않는다"
+      ],
+      "keywords": {
+        "ko": ["포트원 V1", "아임포트", "imp_uid", "가상계좌", "창 마감 결제"],
+        "en": ["portone v1", "iamport", "iamport rest api", "virtual account", "unsigned webhook"]
       }
     },
     {
@@ -5715,6 +5759,7 @@
         "payment-naverpay",
         "payment-paddle",
         "payment-portone",
+        "payment-portone-v1",
         "payment-stripe",
         "payment-toss",
         "persistence-jooq",
