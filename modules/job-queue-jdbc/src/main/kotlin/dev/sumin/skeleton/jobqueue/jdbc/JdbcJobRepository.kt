@@ -89,7 +89,8 @@ class JdbcJobRepository(
     fun earliestPendingRunAt(types: Set<String>): Instant? {
         if (types.isEmpty()) return null
         return jdbc.sql("select min(next_run_at) as earliest from jobs where status = 'PENDING' and job_type in (:types)")
-            .param("types", types).query { rs, _ -> dialect.readInstant(rs, "earliest") }.single()
+            // min() 은 일이 없어도 null 한 줄을 돌려준다 — single() 은 null 을 거절하니(TypeMismatchDataAccessException) 쓰지 않는다
+            .param("types", types).query { rs, _ -> dialect.readInstant(rs, "earliest") }.list().firstOrNull()
     }
 
     private fun laneCondition(lane: String?, laneCutoff: Instant?): String = when {

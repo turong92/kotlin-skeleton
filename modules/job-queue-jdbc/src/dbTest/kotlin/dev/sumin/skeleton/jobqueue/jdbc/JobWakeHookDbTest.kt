@@ -7,6 +7,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -102,6 +103,12 @@ class JobWakeHookDbTest {
     fun `no re-arm when queue is empty`() {
         worker().drain(Duration.ofSeconds(5))
         assertTrue(wake.requests.isEmpty())
+    }
+
+    // 프로젝트 모드는 프로젝트마다 이 조회를 부른다 — 빈 프로젝트 하나가 예외를 내면 일이 남은 다른 프로젝트의 깨우기까지 빠진다
+    @Test
+    fun `earliest pending run time is null when nothing is pending`() {
+        assertNull(repository.earliestPendingRunAt(setOf(TYPE)))
     }
 
     private companion object {
