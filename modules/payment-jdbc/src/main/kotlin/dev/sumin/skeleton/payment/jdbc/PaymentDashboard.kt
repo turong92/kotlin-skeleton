@@ -62,6 +62,7 @@ class NetRevenueMetric(
     override val key = "payment.net-revenue"
     override val label = "Net revenue"
     override val unit = DashboardUnit.MONEY
+    override val additive = true
     override val source = "db"
     override val order = 40
     override val link = "/admin/payments"
@@ -118,6 +119,7 @@ class PaidCountMetric(
     override val key = "payment.paid-count"
     override val label = "Payments"
     override val unit = DashboardUnit.COUNT
+    override val additive = true
     override val source = "db"
     override val order = 50
     override val link = "/admin/payments"

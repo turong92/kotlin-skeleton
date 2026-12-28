@@ -19,6 +19,7 @@ class CouponUsedMetric(private val jdbc: NamedParameterJdbcTemplate, private val
     override val key = "coupon.used"
     override val label = "Coupons used"
     override val unit = DashboardUnit.COUNT
+    override val additive = true
     override val source = "db"
     override val order = 60
     override val link = "/admin/coupons"

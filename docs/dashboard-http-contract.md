@@ -42,6 +42,7 @@ Conventions (envelope, error body, tokens): [account-http-contract.md](account-h
 - `status`: `OK` · `NOT_CONNECTED` (no key configured) · `NO_HISTORY` (a past period without `dashboard-jdbc`) · `ERROR` (the source failed — the response is still `200`). Anything but `OK` has an empty `value` / `series` / `rows` and, mostly, `freshness: null`.
 - `freshness.kind`: `LIVE` (`asOf` = when the server computed it) · `CACHED` (`asOf` = when it was fetched from the outside) · `DAILY` (`asOf` = when the daily load ran).
 - `rankings` hold the top 10 rows; `group` is `traffic` · `pages` · `geo` · `app` (a card per group, a tab per ranking). `funnel` is `null` when the app has no cohort source; otherwise it has a `status`: `OK` · `TOO_LARGE` (the cohort of the period exceeds 50,000 accounts — `steps` is empty, shorten the period) · `ERROR` (the calculation failed — `steps` is empty). With `OK` the first step is the cohort itself (`rate` 1.0), the other `rate`s are against the cohort size. The funnel is cached for 5 minutes, the other numbers for 75 seconds (`skeleton.dashboard.cache`). `reference` (anonymous visits, not part of the cohort) is `null` when the app has no such metric or it is not `OK`; its `rate` is cohort size / visits.
+- **Targets** (each metric, always present): `canSetTarget` — `true` for a tile whose daily values add up to the period value (`payment.net-revenue` · `payment.paid-count` · `account.signed-up` · `coupon.used` · `cloudflare.visits` · `cloudflare.pageviews`); `false` for distinct-people tiles like `auth-session.active`. `target` — `null` unless a target is stored for the tile (§3b), otherwise `{ "perDay": 100, "value": { "amount": 700, "currency": null }, "series": [ { "at": "2026-10-19T15:00:00Z", "value": 100 } ] }`: `value.amount` = `perDay` × days in the period, `series` has one point per bucket of `series` (same `at`) with `perDay` × the days of that bucket (a cut-off last week is shorter), and is `null` for `interval: HOUR` (one day). A money target is in one currency: `target` is `null` when `value[0].currency` (the series currency) differs from it or is unknown.
 - `ga.returning` is a **ranking**, not a tile: group `traffic`, columns `["Visitors", "Users"]`, exactly two rows `New` and `Returning` with the user counts (`values: [n]`). The screen computes the share from the two counts. (Five GA rankings in all, as in the key list below.)
 - Tile keys: `cloudflare.visits` · `cloudflare.pageviews` · `account.signed-up` · `auth-session.active` · `payment.net-revenue` · `payment.paid-count`. Ranking keys: `cloudflare.{referrers,paths,countries,devices}` · `ga.{channels,campaigns,landing-pages,page-transitions,returning}` · `app.*`.
 
@@ -76,6 +77,23 @@ Needs `dashboard.read`. **Your own settings only** — there is no account id in
 - GET before any save answers the empty default `{ "hidden": [], "order": [] }`. PUT replaces everything (body `{ hidden, order }`, missing = empty) and answers what was stored.
 - `400 DASHBOARD.LAYOUT_INVALID`: a key the app does not know (not a card key and not a tile / ranking of this app), a duplicate, an `order` entry that is not a card key, too many keys, or more than 4000 characters when stored.
 
+## 3b. Targets (shared by everyone)
+
+One daily target per tile, the same for every operator. Stored by `dashboard-jdbc`; without it all three calls are `404 DASHBOARD.TARGETS_UNAVAILABLE` (the overview still answers, with `target: null`). Saving or removing drops the cached overview targets at once.
+
+### GET /api/v1/admin/dashboard/targets
+Needs `dashboard.read`. Ordered by `metricKey`.
+```json
+{ "values": [ { "metricKey": "payment.net-revenue", "perDay": 100000, "currency": "KRW", "updatedBy": "acc_1", "updatedAt": "2026-12-29T01:02:03.123456Z" } ] }
+```
+
+### PUT /api/v1/admin/dashboard/targets/{metricKey}
+Needs `dashboard.manage`. Body `{ "perDay": 100000, "currency": "KRW" }` (`currency` only for a `MONEY` tile, an ISO 4217 code). Creates or replaces; answers the stored line as `{ "value": { metricKey, perDay, currency, updatedBy, updatedAt } }` (`updatedBy` = the caller's account id).
+`400 DASHBOARD.TARGET_INVALID`: unknown tile, a tile with `canSetTarget: false`, a money tile without a three-letter upper-case currency, a currency on a non-money tile, `perDay` missing, ≤ 0, or so large that `perDay` × 366 does not fit a 64-bit integer.
+
+### DELETE /api/v1/admin/dashboard/targets/{metricKey}
+Needs `dashboard.manage`. `204`, also when there was no target.
+
 ## 4. Errors
 
 | `code` | status | when |
@@ -84,4 +102,6 @@ Needs `dashboard.read`. **Your own settings only** — there is no account id in
 | `DASHBOARD.RANKING_NOT_FOUND` | 404 | no ranking with that key |
 | `DASHBOARD.LAYOUT_UNAVAILABLE` | 404 | the app has no server-side screen settings store (no `dashboard-jdbc`) — keep them in the browser |
 | `DASHBOARD.LAYOUT_INVALID` | 400 | the screen settings cannot be stored |
-| `COMMON.FORBIDDEN` | 403 | no `dashboard.read` |
+| `DASHBOARD.TARGETS_UNAVAILABLE` | 404 | the app has no target store (no `dashboard-jdbc`) |
+| `DASHBOARD.TARGET_INVALID` | 400 | the target cannot be stored |
+| `COMMON.FORBIDDEN` | 403 | no `dashboard.read` (or `dashboard.manage` to change targets) |

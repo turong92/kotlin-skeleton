@@ -2260,7 +2260,7 @@
         "prefixes": ["skeleton.dashboard"],
         "snippet": "docs/config/modules/dashboard.yml"
       },
-      "basePaths": ["/api/v1/admin/dashboard", "/api/v1/admin/dashboard/layout"],
+      "basePaths": ["/api/v1/admin/dashboard", "/api/v1/admin/dashboard/layout", "/api/v1/admin/dashboard/targets"],
       "secrets": [],
       "docs": ["docs/modules/dashboard.md", "docs/dashboard-http-contract.md"],
       "frontend": {

@@ -17,7 +17,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.transaction.support.TransactionTemplate
 
-private object DashboardDb {
+internal object DashboardDb {
     val dataSource = DbTestDatabase.dataSource().let { source ->
         source as DriverManagerDataSource
         HikariDataSource().apply { jdbcUrl = source.url; username = source.username; password = source.password; maximumPoolSize = 8 }
@@ -28,6 +28,7 @@ private object DashboardDb {
     val time = TimeProvider { now }
     val daily = JdbcDashboardDailyStore(jdbc, tx, DbTestDatabase.dialect, time)
     val layouts = JdbcDashboardLayoutStore(jdbc, tx, DbTestDatabase.dialect, time)
+    val targets = JdbcDashboardTargetStore(jdbc, tx, DbTestDatabase.dialect)
 }
 
 /** 적재 멱등: 같은 행을 두 번 써도 한 줄 · 같은 값, 값이 바뀌면 덮어쓴다, 다른 차원은 따로. 두 방언 */

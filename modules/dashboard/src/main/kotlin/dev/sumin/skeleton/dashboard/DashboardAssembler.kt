@@ -34,10 +34,12 @@ class DashboardAssembler(
     private val currency: () -> String,
     private val funnelTtl: Duration = Duration.ofMinutes(5),
     private val maxCohort: Int = 50_000,
+    private val targets: () -> Map<String, DashboardTarget> = { emptyMap() },
 ) {
     fun overview(period: DashboardPeriod, compare: Boolean): DashboardOverviewResponse {
         val tiles = metrics().sortedWith(compareBy({ it.order }, { it.key }))
-        val responses = tiles.map { metric(it, period, compare) }
+        val saved = targets()
+        val responses = tiles.map { metric(it, period, compare, saved[it.key]) }
         return DashboardOverviewResponse(
             range = DashboardRangeResponse(period.fromDate.toString(), period.toDate.toString(), period.zone.id, period.interval),
             previous = if (compare) DashboardPreviousResponse(period.previousFromDate.toString(), period.previousToDate.toString()) else null,
@@ -54,7 +56,7 @@ class DashboardAssembler(
         return ranking(ranking, period.range, limit)
     }
 
-    private fun metric(m: DashboardMetric, period: DashboardPeriod, compare: Boolean): DashboardMetricResponse {
+    private fun metric(m: DashboardMetric, period: DashboardPeriod, compare: Boolean, target: DashboardTarget?): DashboardMetricResponse {
         val current = value(m, period.range)
         val withPrevious = compare && m.comparable
         var previous = if (withPrevious) value(m, period.previous).value else null
@@ -87,6 +89,9 @@ class DashboardAssembler(
             series = points(m, period.range, period, seriesCurrency),
             previousSeries = if (withPrevious && previousAmounts != null) points(m, period.previous, period, seriesCurrency) else null,
             link = m.link,
+            // 돈 타일은 첫 통화가 목표 통화와 같을 때만(통화를 모르면 없음). 기여가 additive 를 내렸으면 남은 목표도 싣지 않는다
+            target = target?.takeIf { m.additive }?.let { DashboardTargets.periodTarget(it, period, seriesCurrency) },
+            canSetTarget = m.additive,
         )
     }
 

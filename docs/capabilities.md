@@ -1122,7 +1122,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 - 켜는 법: `--modules dashboard`
 - 의존 한 줄: `implementation(project(":modules:dashboard"))`
 - 설정 접두사 `skeleton.dashboard` — 키와 기본값 `docs/config/modules/dashboard.yml`
-- HTTP 경로: `/api/v1/admin/dashboard`, `/api/v1/admin/dashboard/layout`
+- HTTP 경로: `/api/v1/admin/dashboard`, `/api/v1/admin/dashboard/layout`, `/api/v1/admin/dashboard/targets`
 - 문서: `docs/modules/dashboard.md`, `docs/dashboard-http-contract.md`
 - 짝 프런트(react-skeleton): 항목 `admin-dashboard` · 패키지 `@skeleton/dashboard` · 조각 `--packages dashboard`
 - 쓰지 않는 경우:

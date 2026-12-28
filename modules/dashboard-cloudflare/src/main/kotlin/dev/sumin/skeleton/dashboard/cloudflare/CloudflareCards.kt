@@ -17,6 +17,7 @@ class CloudflareMetric(
     private val cloudflare: CloudflareSource,
 ) : DashboardMetric {
     override val unit = DashboardUnit.COUNT
+    override val additive = true // 방문 · 페이지뷰 모두 날마다 더한 값이 기간 값
     override val source = CloudflareKinds.SOURCE
 
     override fun value(range: DashboardRange): DashboardResult<List<DashboardAmount>> {

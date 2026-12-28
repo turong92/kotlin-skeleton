@@ -14,6 +14,8 @@ enum class DashboardErrorCode(
     RANKING_NOT_FOUND("DASHBOARD.RANKING_NOT_FOUND", HttpStatus.NOT_FOUND, "Ranking not found"),
     LAYOUT_UNAVAILABLE("DASHBOARD.LAYOUT_UNAVAILABLE", HttpStatus.NOT_FOUND, "Screen settings are not stored on the server"),
     LAYOUT_INVALID("DASHBOARD.LAYOUT_INVALID", HttpStatus.BAD_REQUEST, "Invalid screen settings"),
+    TARGETS_UNAVAILABLE("DASHBOARD.TARGETS_UNAVAILABLE", HttpStatus.NOT_FOUND, "Targets are not stored on the server"),
+    TARGET_INVALID("DASHBOARD.TARGET_INVALID", HttpStatus.BAD_REQUEST, "Invalid target"),
 }
 
 class DashboardException(errorCode: DashboardErrorCode, message: String) : ApplicationException(message, errorCode)

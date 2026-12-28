@@ -3,6 +3,7 @@ package dev.sumin.skeleton.dashboard
 import dev.sumin.skeleton.common.authz.OperatorAccess
 import dev.sumin.skeleton.dashboard.web.DashboardAdminController
 import dev.sumin.skeleton.dashboard.web.DashboardLayoutController
+import dev.sumin.skeleton.dashboard.web.DashboardTargetController
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -27,4 +28,8 @@ class DashboardWebAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     fun dashboardLayoutController(layouts: DashboardLayouts, access: OperatorAccess): DashboardLayoutController = DashboardLayoutController(layouts, access)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun dashboardTargetController(targets: DashboardTargets, access: OperatorAccess): DashboardTargetController = DashboardTargetController(targets, access)
 }

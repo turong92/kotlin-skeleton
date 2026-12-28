@@ -31,7 +31,17 @@ data class DashboardMetricResponse(
     val series: List<DashboardPointResponse>,
     val previousSeries: List<DashboardPointResponse>?,
     val link: String?,
+    /** 이 기간의 목표. 목표가 없거나 돈 타일의 첫 통화와 목표 통화가 다르면 null */
+    val target: DashboardTargetResponse? = null,
+    /** 목표를 둘 수 있는 타일인가(= 기여의 `additive`) */
+    val canSetTarget: Boolean = false,
 )
+
+/** [value] = 하루 목표 × 기간 일수. [series] 는 칸마다 하루 목표 × 그 칸의 날짜 수, 하루 범위(시간 간격)는 null */
+data class DashboardTargetResponse(val perDay: Long, val value: DashboardAmount, val series: List<DashboardPointResponse>?)
+
+/** `GET /targets` 한 줄 · `PUT` 의 응답 */
+data class DashboardTargetItemResponse(val metricKey: String, val perDay: Long, val currency: String?, val updatedBy: String, val updatedAt: Instant)
 
 data class DashboardRankingResponse(
     val key: String,

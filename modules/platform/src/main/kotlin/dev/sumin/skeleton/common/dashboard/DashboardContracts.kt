@@ -43,6 +43,12 @@ interface DashboardMetric {
     /** false 면 직전 기간을 계산하지 않는다 (예: 활성 이용자 — 지난 기간 값이 덮어쓰여 적게 나온다) */
     val comparable: Boolean get() = true
 
+    /**
+     * 칸 값의 합이 기간 값인가(방문 · 건수 · 매출처럼 더해지는 숫자). true 면 「하루 목표 × 기간 일수」 목표를 둘 수 있다.
+     * 서로 다른 사람 수(활성 이용자 …)는 날마다 더하면 겹쳐 세므로 false
+     */
+    val additive: Boolean get() = false
+
     fun value(range: DashboardRange): DashboardResult<List<DashboardAmount>>
 
     /**

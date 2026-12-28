@@ -46,6 +46,19 @@ interface DashboardIngestor {
     fun ingest(day: LocalDate, zone: ZoneId): List<DashboardDailyRow>
 }
 
+/** 타일 하나의 하루 목표 — 모두의 값(계정별이 아니다). [currency] 는 돈 타일만, [perDay] 는 그 통화 최소 단위 */
+data class DashboardTarget(val metricKey: String, val perDay: Long, val currency: String?, val updatedBy: String, val updatedAt: Instant)
+
+/** 타일 목표 — 타일마다 한 줄 */
+interface DashboardTargetStore {
+    fun all(): List<DashboardTarget>
+
+    /** 같은 [DashboardTarget.metricKey] 가 있으면 덮어쓴다 */
+    fun save(target: DashboardTarget)
+
+    fun delete(metricKey: String)
+}
+
 /** 계정별 화면 설정(JSON) 한 줄 */
 interface DashboardLayoutStore {
     fun find(accountId: String): String?

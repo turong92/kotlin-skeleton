@@ -22,6 +22,7 @@ class SignedUpMetric(private val jdbc: NamedParameterJdbcTemplate, private val d
     override val key = "account.signed-up"
     override val label = "New sign-ups"
     override val unit = DashboardUnit.PEOPLE
+    override val additive = true
     override val source = "db"
     override val order = 20
 

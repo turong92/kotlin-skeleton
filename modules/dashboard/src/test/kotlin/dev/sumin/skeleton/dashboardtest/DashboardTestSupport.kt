@@ -31,6 +31,7 @@ class FakeMetric(
     override val order: Int = 0,
     override val unit: DashboardUnit = DashboardUnit.COUNT,
     override val comparable: Boolean = true,
+    override val additive: Boolean = false,
     private val compute: (DashboardRange) -> DashboardResult<List<DashboardAmount>>,
 ) : DashboardMetric {
     override val label = key

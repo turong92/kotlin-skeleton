@@ -55,6 +55,7 @@ class DashboardAutoConfiguration {
         funnel: ObjectProvider<DashboardFunnel>,
         cohorts: ObjectProvider<DashboardCohortSource>,
         steps: ObjectProvider<DashboardFunnelStep>,
+        targets: DashboardTargets,
     ): DashboardAssembler = DashboardAssembler(
         metrics = { metrics.orderedStream().toList() },
         rankings = { rankings.orderedStream().toList() },
@@ -65,7 +66,13 @@ class DashboardAutoConfiguration {
         currency = settings::currency,
         funnelTtl = properties.cache.funnel,
         maxCohort = properties.funnel.maxCohort,
+        targets = targets::current,
     )
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun dashboardTargets(store: ObjectProvider<DashboardTargetStore>, metrics: ObjectProvider<DashboardMetric>, cache: DashboardCache, time: TimeProvider): DashboardTargets =
+        DashboardTargets({ store.getIfAvailable() }, { metrics.orderedStream().toList() }, cache, time::now)
 
     @Bean
     @ConditionalOnMissingBean
