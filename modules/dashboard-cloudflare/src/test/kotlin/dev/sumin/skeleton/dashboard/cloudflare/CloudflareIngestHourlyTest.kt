@@ -60,6 +60,21 @@ class CloudflareIngestHourlyTest {
     }
 
     @Test
+    fun `on the New York fall-back day the twice-run 01 hour is one row with both hours added`() {
+        val newYork = ZoneId.of("America/New_York")
+        val fallBack = LocalDate.parse("2026-11-01")
+        // 01:00 EDT = 05:00Z, 01:00 EST = 06:00Z — 그날은 25시간
+        api.rows["hour"] = listOf(FakeCloudflareApi.Row("2026-11-01T05:00:00Z", 4, 2), FakeCloudflareApi.Row("2026-11-01T06:00:00Z", 6, 3))
+        ingest(fallBack, newYork)
+
+        val request = api.requests.single()
+        assertEquals(Instant.parse("2026-11-01T04:00:00Z"), Instant.parse(request.from))
+        assertEquals(Instant.parse("2026-11-02T05:00:00Z"), Instant.parse(request.to))
+        assertEquals(5, store.rows[listOf(fallBack, "cloudflare", "visits_hour", "01")]!!.value)
+        assertEquals(24, store.rows.values.count { it.kind == "visits_hour" })
+    }
+
+    @Test
     fun `a zone that is not a whole number of hours from UTC turns the tiles hourly off and writes no hour rows`() {
         val kolkata = ZoneId.of("Asia/Kolkata")
         scripted()

@@ -7,7 +7,7 @@
 **시간별(요일 × 시간 히트맵)**: 적재기는 하루치를 `datetimeHour` 로도 읽어 같은 일별 표에 종류 `visits_hour` · `pageviews_hour`(차원 = 대시보드 시간대의 시 `00` ~ `23`, 하루 48줄 안팎)로 적는다 — 줄만 더하므로 마이그레이션은 없다. 함정 셋:
 - `datetimeHour` 는 **UTC 시**(`…T15:00:00Z`)다 — 대시보드 시간대의 시로 바꿔 넣는다(서울: UTC 15시 = 다음 날 00시). 여름시간제로 겹친 시(두 번 있는 01시)는 한 줄로 더하고(히트맵에서 그 시의 두 번째 칸은 0), 빠진 시는 줄이 없다.
 - **시간대가 UTC 와 정시 단위로 어긋나지 않는 곳**(30 · 45분 차이 — `Asia/Kolkata` · `Asia/Kathmandu` · `Australia/Lord_Howe` …)은 UTC 한 시가 대시보드의 두 시에 걸려 나눌 수 없다. 그런 시간대면 시간별 줄을 적지 않고 방문 · 페이지뷰 타일의 `hourly` 가 `false`(히트맵에 안 나온다). 판정은 지금 쓰는 표준 · 여름시간 오프셋만 본다(옛 지방시는 보지 않는다).
-- **지난 날의 시간 칸은 이 판을 올린 날부터 쌓인다**(적재 작업의 되돌아보기 `skeleton.dashboard.ingest.backfill-days`, 기본 3일만큼 그 앞 며칠도 채운다. Cloudflare 질의는 한 달 전까지 실측). 그날 있는 시는 0 이어도 모두 적어 「시간별로 적재한 날」을 표시하고, 시간별 줄이 없는 지난 날이 하나라도 걸린 시간별 질의는 0 으로 채우지 않고 `NO_HISTORY` 다. 더 앞을 채우려면 적재 작업을 그 날짜로 다시 돌린다.
+- **지난 날의 시간 칸은 이 판을 올린 날부터 쌓인다**(적재 작업의 되돌아보기 `skeleton.dashboard.ingest.backfill-days`, 기본 3일만큼 그 앞 며칠도 채운다. Cloudflare 질의는 한 달 전까지 실측). 그날 있는 시는 0 이어도 모두 적어 「시간별로 적재한 날」을 표시한다. 시간별 줄이 없는 지난 날 중 **최근 30일 안**(Cloudflare 가 조회해 주는 범위 — 자정 ~ 새벽 적재 사이의 어제, 적재가 이어 실패한 날)은 오늘처럼 그날 전체를 직접 시간별로 물어 메운다(캐시는 그날 전체 범위로 하나, 장애면 `ERROR`). 그보다 오래된 줄 없는 날이 하나라도 걸린 시간별 질의는 0 으로 채우지 않고 `NO_HISTORY` 다. 더 앞을 표에 채우려면 `backfill-days` 를 늘려 재기동한다(약 한 달 전까지만 된다).
 
 | 항목 | 내용 |
 |---|---|
@@ -20,7 +20,7 @@
 | 교체 지점 | `CloudflareAnalyticsClient`, `CloudflareSettings` |
 | 마이그레이션 | 없음 (표는 `dashboard-jdbc`) |
 | 프론트 짝 | `@skeleton/dashboard` (HTTP 계약: [dashboard-http-contract.md](../dashboard-http-contract.md)) |
-| 테스트 | `modules/dashboard-cloudflare/src/test` (가짜 Cloudflare — 적재 멱등 · 추정값 그대로 · 경로 쿼리 제거 · 자기 사이트 이동(방문 0) 제외 · 시간별 줄(UTC 시 → 대시보드 시, 30분 시간대는 끔, 적재 전 날 `NO_HISTORY`) · 프로젝트 격리 · 캐시 한 번 · 토큰 미노출) |
+| 테스트 | `modules/dashboard-cloudflare/src/test` (가짜 Cloudflare — 적재 멱등 · 추정값 그대로 · 경로 쿼리 제거 · 자기 사이트 이동(방문 0) 제외 · 시간별 줄(UTC 시 → 대시보드 시, 30분 시간대는 끔, 뉴욕 여름시간 끝나는 날, 줄 없는 최근 날은 직접 · 오래된 날은 `NO_HISTORY`) · 프로젝트 격리 · 캐시 한 번 · 토큰 미노출) |
 
 ## 앱이 바꾸는 곳
 
