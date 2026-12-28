@@ -81,6 +81,8 @@ data class PaymentRefundRequest(
     val providerPayload: Map<String, Any?> = emptyMap(),
     /** 정기 결제(구독 주문)의 환불이다 - 정기용 가맹점 코드 · 인증값으로 취소하는 결제사(카카오페이 `TCSUBSCRIP` · 네이버 자동결제)가 쓴다. 나머지는 무시한다. */
     val recurring: Boolean = false,
+    /** 장부가 센 「이 환불 뒤 결제사에 남을 금액」(최소 단위) - 조회가 없는 결제사가 전액 · 부분 취소를 고르는 근거. 장부가 모르면 null. */
+    val expectedRemaining: Long? = null,
 ) {
     init {
         require(providerPaymentId.isNotBlank()) { "Provider payment id must not be blank" }

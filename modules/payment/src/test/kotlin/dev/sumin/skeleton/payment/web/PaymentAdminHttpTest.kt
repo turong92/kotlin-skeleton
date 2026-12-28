@@ -118,6 +118,17 @@ class PaymentAdminHttpTest {
     }
 
     @Test
+    fun `a refund whose screen showed another remaining amount or customer is 409 REFUND_STALE_VIEW and nothing is sent`() {
+        val account = account()
+        val id = paid(account)
+        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"expectedRemaining":2000}""")
+            .andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PAYMENT.REFUND_STALE_VIEW"))
+        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"customerId":"someone-else"}""")
+            .andExpect(status().isConflict).andExpect(jsonPath("$.code").value("PAYMENT.REFUND_STALE_VIEW"))
+        refundNow(id, body = """{"reasonCode":"OPERATOR","amount":1000,"expectedRemaining":3000,"customerId":"$account"}""").andExpect(status().isOk)
+    }
+
+    @Test
     fun `the refund errors - too much 400, no key 400, a missing order 404, an open request 409, an unpaid order 409`() {
         val account = account()
         val id = paid(account)

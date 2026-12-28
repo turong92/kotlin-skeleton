@@ -124,6 +124,11 @@ enum class PaymentErrorCode(
         status = HttpStatus.BAD_REQUEST,
         title = "Refund amount exceeds the refundable amount",
     ),
+    REFUND_STALE_VIEW(
+        code = "PAYMENT.REFUND_STALE_VIEW",
+        status = HttpStatus.CONFLICT,
+        title = "The order changed since the screen was loaded",
+    ),
     REFUND_UNSUPPORTED(
         code = "PAYMENT.REFUND_UNSUPPORTED",
         status = HttpStatus.CONFLICT,

@@ -26,6 +26,12 @@ class PaymentRefundUnsupportedException : ApplicationException(
     errorCode = PaymentErrorCode.REFUND_UNSUPPORTED,
 )
 
+/** 운영자 화면이 본 주문(남은 금액 · 손님)이 지금 장부와 다르다 — 결제사를 부르지 않았다. 새로 보고 다시 결정한다(옛 화면의 두 번째 환불을 막는다). */
+class PaymentRefundStaleViewException : ApplicationException(
+    message = "The order changed since the screen was loaded. Reload it and decide again.",
+    errorCode = PaymentErrorCode.REFUND_STALE_VIEW,
+)
+
 /** 요청한 금액이 환불할 수 있는 금액(`총액 - 환불된 금액 - 열린 환불`)을 넘는다 — 결제사를 부르지 않았다. */
 class PaymentRefundAmountExceededException : ApplicationException(
     message = "The refund amount exceeds the refundable amount.",

@@ -99,11 +99,26 @@ class PaymentRefunds(
      * 결과의 줄이 `SUCCEEDED` 면 끝, `PENDING` 이면 모름(조회 작업이 정산). 확정 거절은 [PaymentRefundDeclinedException].
      * [endSubscription] 이 false 면 이 환불이 구독 결제를 전액 환불로 만들어도 구독을 끝내지 않는다(줄에 남는다) - 같은 키에 다른 값은 [PaymentIdempotencyConflictException].
      */
-    fun refund(operatorId: String, orderId: String, reasonCode: String, amount: Long?, key: IdempotencyKey, endSubscription: Boolean = true): RefundOutcome {
+    fun refund(
+        operatorId: String, orderId: String, reasonCode: String, amount: Long?, key: IdempotencyKey, endSubscription: Boolean = true,
+        expectedRemaining: Long? = null, customerId: String? = null,
+    ): RefundOutcome {
         store.requireNoOpenTransaction("PaymentRefunds.refund")
         val reason = reasonOf(reasonCode, forOperator = true)
         requirePositive(amount)
-        return send(operatorId, PaymentRefundOrigin.OPERATOR, reason, orderId, amount, PaymentOrderIds.dedupeKey(operatorId, key), keepSubscription = !endSubscription)
+        val seen = SeenView(expectedRemaining, customerId)
+        return send(operatorId, PaymentRefundOrigin.OPERATOR, reason, orderId, amount, PaymentOrderIds.dedupeKey(operatorId, key), keepSubscription = !endSubscription, seen = seen)
+    }
+
+    /**
+     * 운영자 화면이 본 주문 - [remaining] 은 본 「환불할 수 있는 남은 금액」(`결제액 - 환불된 금액`), [customerId] 는 본 주문의 계정 id. 둘 다 선택이다(안 보내면 보지 않는다).
+     * 선점 락 안의(환불 전 확인이 맞춘 뒤의) 장부와 다르면 결제사를 부르지 않는다 — 옛 화면의 두 번째 환불이 조회 없는 결제사에서도 막힌다.
+     */
+    private class SeenView(val remaining: Long?, val customerId: String?) {
+        fun require(order: PaymentOrder) {
+            val stale = (customerId != null && customerId != order.accountId) || (remaining != null && remaining != RefundLines.baseOf(order) - order.refundedAmount)
+            if (stale) throw PaymentRefundStaleViewException()
+        }
     }
 
     /**
@@ -119,7 +134,10 @@ class PaymentRefunds(
         return send(accountId, PaymentRefundOrigin.USER, PaymentRefundReason.SUBSCRIPTION_CANCEL, orderId, amount, dedupe)
     }
 
-    private fun send(operatorId: String, origin: PaymentRefundOrigin, reason: PaymentRefundReason, orderId: String, amount: Long?, dedupe: String, keepSubscription: Boolean = false): RefundOutcome {
+    private fun send(
+        operatorId: String, origin: PaymentRefundOrigin, reason: PaymentRefundReason, orderId: String, amount: Long?, dedupe: String, keepSubscription: Boolean = false,
+        seen: SeenView? = null,
+    ): RefundOutcome {
         store.findRefundByDedupeKey(dedupe)?.let { return outcomeOf(replayed(it, orderId, reason, amount, origin, keepSubscription), replayed = true) }
         val order0 = store.findOrder(orderId) ?: throw PaymentOrderNotFoundException()
         requireMoneyPaid(order0)
@@ -133,6 +151,7 @@ class PaymentRefunds(
             val refunds = openable(order, listed)
             requireNoRefundMismatch(order, retriedByJob)
             requireMode(gateways, order)
+            seen?.require(order)
             val value = amountFor(order, refunds, amount, excluding = null)
             val now = writer.now()
             val line = newLine(order, PaymentRefundStatus.PENDING, origin, value, reason, dedupe, operatorId, now)
@@ -467,6 +486,7 @@ class PaymentRefunds(
         val request = PaymentRefundRequest(
             providerPaymentId = checkNotNull(order.providerPaymentId), amount = refund.amount, reason = PaymentRefundReason.parse(refund.reasonCode)?.providerText,
             provider = order.provider, idempotencyKey = IdempotencyKey(refund.id), recurring = order.originType == PaymentOriginType.SUBSCRIPTION,
+            expectedRemaining = refund.expectedRemaining,
         )
         val result = try {
             gateways.refund.refund(request)

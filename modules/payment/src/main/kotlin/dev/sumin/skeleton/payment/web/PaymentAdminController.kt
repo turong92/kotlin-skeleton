@@ -104,7 +104,8 @@ class PaymentAdminController(
     @Operation(
         summary = "Refund now (operator)",
         description = "200 SUCCEEDED · 202 PENDING (the provider has not answered — a job settles it). The same Idempotency-Key again returns that line as it is now (200, even FAILED) without asking the provider. " +
-            "402 REFUND_DECLINED (data.category, data.providerCode) · 409 REFUND_IN_PROGRESS / REFUND_NOT_ALLOWED / MODE_MISMATCH / IDEMPOTENCY_CONFLICT · 400 REFUND_AMOUNT_EXCEEDED, or VALIDATION_FAILED for an amount of 0 or less · 503 UNAVAILABLE when nothing was sent.",
+            "Optional expectedRemaining (the refundable amount the screen showed) and customerId (the order's account the screen showed): when either differs from the ledger, nothing is sent (409 REFUND_STALE_VIEW). " +
+            "402 REFUND_DECLINED (data.category, data.providerCode) · 409 REFUND_IN_PROGRESS / REFUND_NOT_ALLOWED / REFUND_STALE_VIEW / MODE_MISMATCH / IDEMPOTENCY_CONFLICT · 400 REFUND_AMOUNT_EXCEEDED, or VALIDATION_FAILED for an amount of 0 or less · 503 UNAVAILABLE when nothing was sent.",
     )
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminRefundResponse::class)
     @OperatorPermission(PaymentPermissions.REFUND)
@@ -118,8 +119,10 @@ class PaymentAdminController(
         val reason = PaymentRequests.text(body["reasonCode"], "reasonCode", 40)
         val amount = PaymentRequests.wholeNumber(body["amount"], "amount")
         val endSubscription = PaymentRequests.flag(body["endSubscription"], "endSubscription", default = true)
+        val expectedRemaining = PaymentRequests.wholeNumber(body["expectedRemaining"], "expectedRemaining")
+        val customerId = body["customerId"]?.takeUnless { it.isNull || it.isMissingNode }?.let { PaymentRequests.text(it, "customerId", 64) }
         val idempotency = idempotencyKey(key)
-        return outcome(refunds.refund(operator, id, reason, amount, idempotency, endSubscription))
+        return outcome(refunds.refund(operator, id, reason, amount, idempotency, endSubscription, expectedRemaining, customerId))
     }
 
     @Operation(summary = "Refund requests, newest first (operator)", description = "status defaults to REQUESTED.")
