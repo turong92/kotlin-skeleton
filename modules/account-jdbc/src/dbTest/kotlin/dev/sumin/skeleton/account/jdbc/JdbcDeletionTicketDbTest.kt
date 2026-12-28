@@ -54,7 +54,7 @@ class JdbcDeletionTicketDbTest {
     private val time = Clock()
     private val store = Interfering(AccountDb.tokens)
     private val revoked = mutableListOf<String>()
-    private val props = AccountProperties(mail = AccountProperties.Mail(linkBaseUrl = "https://app.example.com"))
+    private val props = AccountProperties(mail = AccountProperties.Mail(linkBaseUrl = "https://app.example.com"), deletion = AccountProperties.Deletion(socialReauth = true))
     private val events = DefaultAccountEventPublisher({ time.now() }) { emptyList() }
     private val core = AccountCore(
         AccountDb.accounts, props, time, events, OneTimeTokens(store, time), { }, AccountLinks(props.mail), AccountTaskRunner.DIRECT,

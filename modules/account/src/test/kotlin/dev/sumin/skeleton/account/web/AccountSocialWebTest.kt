@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
         "skeleton.account.mail.link-base-url=https://app.example.com",
         "skeleton.account.password.bcrypt-strength=4",
         "skeleton.account.social.sign-up=true",
+        "skeleton.account.deletion.social-reauth=true",
         "skeleton.auth-social.providers.fakeidp.enabled=true",
         "skeleton.auth-social.providers.fakeidp2.enabled=true",
     ],

@@ -59,6 +59,7 @@ skeleton:
       mode: ANONYMIZE                  # 유예 뒤: ANONYMIZE = 계정 행(id · created_at)은 ERASED 로 남기고 개인정보만 지움(기본 — 다른 표의 참조가 안 끊긴다) | DELETE = 행까지 지움
       self-restore: false              # true: 탈퇴 대기 계정의 주인이 로그인에 성공하면 403 AUTH.ACCOUNT_DELETION_PENDING + 취소 토큰 → POST /account/delete/cancel (기본 false = 이전과 같다. 권장하지만 앱이 켠다)
       self-restore-ttl: 15m            # 취소 토큰 유효 시간
+      social-reauth: false             # true: 비밀번호 없이 주소가 있는 계정도 새 소셜 코드로 삭제 + POST /account/delete/reauth(5분 1회용 삭제 표). false = 주소가 있으면 메일 코드, delete/reauth 는 404 (주소 없는 계정의 소셜 삭제는 그대로)
     cleanup:
       expired-retention: 1d            # 만료된 코드 · 토큰 · 가입 시도 줄을 만료 뒤 이만큼 두었다가 주기 정리가 지운다. 만료는 읽을 때 검사하므로 정리가 늦어도 만료 코드가 쓰이지는 않는다
     blocks:

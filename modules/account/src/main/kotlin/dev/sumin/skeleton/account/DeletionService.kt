@@ -2,6 +2,8 @@ package dev.sumin.skeleton.account
 
 import dev.sumin.skeleton.account.abuse.RateLimitedException
 import dev.sumin.skeleton.account.challenge.ChallengePurposes
+import dev.sumin.skeleton.common.ApplicationException
+import dev.sumin.skeleton.common.PlatformErrorCode
 import dev.sumin.skeleton.common.erasure.AccountErasureListener
 import dev.sumin.skeleton.common.erasure.AccountTombstone
 import dev.sumin.skeleton.common.erasure.ErasureRequest
@@ -14,8 +16,8 @@ import java.time.Instant
 import org.slf4j.LoggerFactory
 
 /**
- * 계정 삭제 요청 — **다시 인증**해야 한다(비밀번호가 있으면 비밀번호, 없으면 메일로 받은 6자리 코드 또는 연결된 제공자의 새 소셜 코드 · 주소가 없으면 소셜 코드,
- * 또는 그 소셜 증명을 먼저 확인해 받은 1회용 삭제 표 [issueTicket]).
+ * 계정 삭제 요청 — **다시 인증**해야 한다(비밀번호가 있으면 비밀번호, 없으면 메일로 받은 6자리 코드 · 주소가 없으면 소셜 코드.
+ * `deletion.social-reauth=true` 인 앱에서는 주소가 있어도 연결된 제공자의 새 소셜 코드, 또는 그 소셜 증명을 먼저 확인해 받은 1회용 삭제 표 [issueTicket]).
  * 요청하면 곧바로 로그인이 막히고(DELETED, 세션 닫힘) 데이터는 `deletion.grace` 뒤에야 지워진다 ([AccountPurgeService]).
  * 그 사이 관리자는 복구할 수 있다.
  */
@@ -42,9 +44,11 @@ class DeletionService(private val core: AccountCore) {
     /**
      * 소셜 재인증만 **먼저** 확인하고 삭제 표를 낸다 — 아무것도 지우지 않는다. 앱은 확인이 통과한 **뒤에** 자기 쪽 정리를 하고 표로 [delete] 를 부른다
      * (자기 데이터를 먼저 지웠는데 재인증이 실패해 반쪽 상태가 되지 않게). 정지 · 막는 이유 · 마지막 관리자는 여기서 미리 거절하고, 그때는 소셜 코드를 쓰지 않는다.
-     * 표는 계정 + 세션에 묶이고 [TICKET_TTL] 뒤 죽으며 성공한 [delete] 에서만 쓰인다. 다시 받으면 앞의 표는 닫힌다.
+     * 표는 계정 + 세션에 묶이고(세션 id 가 없는 호출이면 계정에만) [TICKET_TTL] 뒤 죽으며 성공한 [delete] 에서만 쓰인다. 다시 받으면 앞의 표는 닫힌다.
+     * `deletion.social-reauth=false`(기본)면 이 길은 없다 — `404 COMMON.NOT_FOUND`. 비밀번호가 있는 계정은 `REAUTH_FAILED`.
      */
     fun issueTicket(accountId: String, social: SocialReauth, sessionId: String?): DeletionTicket {
+        if (!core.props.deletion.socialReauth) throw ApplicationException("Not found", PlatformErrorCode.NOT_FOUND)   // 꺼진 앱에는 이 길이 없다
         val account = core.accounts.findById(accountId) ?: throw AccountException(AccountErrorCode.NOT_FOUND)
         if (account.status == AccountStatus.DELETED) throw AccountException(AccountErrorCode.NOT_FOUND)
         if (account.status == AccountStatus.SUSPENDED) throw AccountException(AccountErrorCode.SUSPENDED_CANNOT_DELETE)
@@ -64,7 +68,7 @@ class DeletionService(private val core: AccountCore) {
         requireNoBlockers(accountId)   // 다시 인증을 시키기 전에 — 어차피 막힐 일에 비밀번호를 치게 하지 않는다
         requireReauthAllowance(accountId)
         val proof = input.deletionTicket?.let { ticketProof(accountId, it, sessionId) }
-            ?: Reauth(core).check(account, input, sessionId, ChallengePurposes.DELETE_CONFIRM, AccountErrorCode.REAUTH_FAILED, socialInsteadOfCode = true)
+            ?: Reauth(core).check(account, input, sessionId, ChallengePurposes.DELETE_CONFIRM, AccountErrorCode.REAUTH_FAILED, socialInsteadOfCode = core.props.deletion.socialReauth)
 
         val now = core.time.now()
         val purgeAfter = now.plus(core.props.deletion.grace)

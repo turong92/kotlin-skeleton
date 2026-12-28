@@ -126,8 +126,9 @@ class AccountController(
 
     @Operation(
         summary = "Check a fresh social code for deleting the account WITHOUT deleting anything; returns a 5 minute single-use deletion ticket bound to this account and session",
-        description = "Body { socialReauth }. 200 { deletionTicket, expiresAt }; send the ticket as POST /account/delete { deletionTicket } after the app has done its own cleanup. " +
-            "400 ACCOUNT.REAUTH_FAILED (code of another account / already used), 403 ACCOUNT.SUSPENDED_CANNOT_DELETE, 409 ACCOUNT.DELETION_BLOCKED / ACCOUNT.LAST_ADMIN, 429 when rate limited. Nothing changes when it fails.",
+        description = "Only when skeleton.account.deletion.social-reauth=true; otherwise 404 COMMON.NOT_FOUND. " +
+            "Body { socialReauth }. 200 { deletionTicket, expiresAt }; send the ticket as POST /account/delete { deletionTicket } after the app has done its own cleanup. " +
+            "400 ACCOUNT.REAUTH_FAILED (code of another account / already used / an account with a password), 403 ACCOUNT.SUSPENDED_CANNOT_DELETE, 409 ACCOUNT.DELETION_BLOCKED / ACCOUNT.LAST_ADMIN, 429 when rate limited. Nothing changes when it fails.",
     )
     @PostMapping("/delete/reauth")
     fun deletionReauth(authentication: Authentication?, @Valid @RequestBody request: DeletionReauthRequest): DataResponse<DeletionTicketResponse> {
@@ -138,7 +139,8 @@ class AccountController(
 
     @Operation(
         summary = "Delete the account (re-authenticate with the password, the mailed code, a fresh social code of a linked provider, or a deletion ticket from /delete/reauth)",
-        description = "Sign-in is blocked at once; the data is erased after skeleton.account.deletion.grace. A deletionTicket is checked before any other proof.",
+        description = "Sign-in is blocked at once; the data is erased after skeleton.account.deletion.grace. A deletionTicket is checked before any other proof. " +
+            "A social code stands in for the mailed code of an account with an address only when skeleton.account.deletion.social-reauth=true.",
     )
     @IdempotentOperation(ignoredBodyFields = ["currentPassword", "confirmationCode", "socialReauth", "deletionTicket"], cacheClientErrors = false)
     @PostMapping("/delete")

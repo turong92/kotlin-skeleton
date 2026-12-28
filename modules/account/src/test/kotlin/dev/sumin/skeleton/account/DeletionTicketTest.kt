@@ -30,7 +30,15 @@ class DeletionTicketTest {
     }
 
     private lateinit var verifier: SocialReauthVerifier
-    private val h = AccountHarness(socialReauth = SocialReauthVerifier { accountId, proof -> verifier.verify(accountId, proof) })
+    /** `deletion.social-reauth=true` — 이 시험들이 보는 길은 켠 앱에만 있다(기본은 꺼짐, 맨 아래 시험) */
+    private val h = AccountHarness(
+        props = AccountProperties(
+            mail = AccountProperties.Mail(linkBaseUrl = "https://app.example.com"),
+            password = AccountProperties.Password(bcryptStrength = 4),
+            deletion = AccountProperties.Deletion(socialReauth = true),
+        ),
+        socialReauth = SocialReauthVerifier { accountId, proof -> verifier.verify(accountId, proof) },
+    )
     init {
         val naver = OneShotProvider("naver")
         verifier = AccountSocialReauthVerifier(OAuthProviderRegistry(listOf(naver), AuthSocialProperties(providers = mapOf("naver" to AuthSocialProperties.Provider(enabled = true)))), h.core)
@@ -66,6 +74,7 @@ class DeletionTicketTest {
     fun `a password account still deletes with its password - a social code does not stand in for it`() {
         val a = h.activeAccount()
         assertEquals("ACCOUNT.REAUTH_FAILED", code { h.deletion.delete(a.id, ReauthInput(social = social()), ses) })
+        assertEquals("ACCOUNT.REAUTH_FAILED", code { h.deletion.issueTicket(a.id, social(), ses) }, "no ticket for a password account (400)")
         assertEquals(AccountStatus.ACTIVE, h.repo.findById(a.id)!!.status)
     }
 
@@ -134,6 +143,7 @@ class DeletionTicketTest {
     @Test
     fun `a ticket is refused for an account a deletion check blocks`() {
         val blocked = AccountHarness(
+            props = AccountProperties(mail = AccountProperties.Mail(linkBaseUrl = "https://app.example.com"), deletion = AccountProperties.Deletion(socialReauth = true)),
             socialReauth = SocialReauthVerifier { _, _ -> true },
             deletionChecks = listOf(dev.sumin.skeleton.common.account.AccountDeletionCheck { listOf(dev.sumin.skeleton.common.account.DeletionBlocker("billing", "UNSETTLED")) }),
         )
@@ -147,5 +157,15 @@ class DeletionTicketTest {
         withAddress()
         val ticket = h.deletion.issueTicket("acc_s", social(), ses).ticket
         assertEquals("ACCOUNT.REAUTH_REQUIRED", code { h.emailChange.request("acc_s", "new@example.com", ReauthInput(deletionTicket = ticket), ses) })
+    }
+
+    @Test
+    fun `by default (social-reauth off) an account with an address still needs the mailed code and gets no ticket`() {
+        val off = AccountHarness(socialReauth = SocialReauthVerifier { _, _ -> true })
+        val now = off.time.now()
+        off.repo.insert(Account("acc_o", "o@example.com", true, AccountStatus.ACTIVE, setOf("USER"), null, null, null, now, now), emptyList())
+        assertEquals("ACCOUNT.REAUTH_REQUIRED", assertFailsWith<ApplicationException> { off.deletion.delete("acc_o", ReauthInput(social = social()), ses) }.errorCode.code)
+        assertEquals("COMMON.NOT_FOUND", assertFailsWith<ApplicationException> { off.deletion.issueTicket("acc_o", social(), ses) }.errorCode.code)
+        assertEquals(AccountStatus.ACTIVE, off.repo.findById("acc_o")!!.status)
     }
 }

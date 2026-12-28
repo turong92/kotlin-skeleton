@@ -184,6 +184,11 @@ data class AccountProperties(
         val selfRestore: Boolean = false,
         /** 취소 토큰의 유효 시간 — 로그인 성공 직후 "탈퇴를 취소할까요?" 화면에서 쓰는 짧은 시간 */
         val selfRestoreTtl: Duration = Duration.ofMinutes(15),
+        /**
+         * true: 비밀번호 없이 주소가 있는 계정도 메일 코드 대신 새 소셜 코드로 지울 수 있고, `POST /account/delete/reauth` 가 5분짜리 1회용 삭제 표를 낸다.
+         * 기본 false(= 이 기능 이전과 같다): 주소가 있으면 메일 코드, `delete/reauth` 는 404. 주소 없는 계정의 소셜 코드 삭제는 스위치와 무관하다
+         */
+        val socialReauth: Boolean = false,
     ) {
         enum class Mode { ANONYMIZE, DELETE }
     }
