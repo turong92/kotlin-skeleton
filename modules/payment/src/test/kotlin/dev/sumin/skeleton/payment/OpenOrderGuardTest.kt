@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.payment
 
+import dev.sumin.skeleton.payment.testing.FakePushGateway
 import dev.sumin.skeleton.payment.testing.ScriptedGateway.ConfirmScript
 import dev.sumin.skeleton.payment.testing.PaymentLedgerKit
 import java.time.Duration
@@ -72,6 +73,57 @@ class OpenOrderGuardTest {
         assertNotEquals(first.order.id, second.order.id)
         assertEquals(PaymentOrderStatus.EXPIRED, kit.order(first.order.id).status)
         assertEquals(PaymentOrderStatus.PENDING, second.order.status)
+    }
+
+    private fun paddleOrder(kit: PaymentLedgerKit, key: String): CreatedOrder =
+        kit.orders.create(CreateOrderCommand("acc_1", "cheer", "cheer-3000", IdempotencyKey(key), provider = "paddle"))
+
+    @Test
+    fun `a push provider order past its deadline that the provider says was paid is not closed blind - the new tab is refused and no second transaction is made`() {
+        val push = FakePushGateway()
+        val kit = PaymentLedgerKit(push = push)
+        val first = paddleOrder(kit, "tab-a").order
+        val txn = checkNotNull(kit.order(first.id).providerPaymentId)
+        push.completeTransaction(txn, first.amount) // 탭 A 는 결제를 마쳤고 웹훅은 아직 안 왔다
+        kit.advance(Duration.ofMinutes(31))
+
+        val e = assertFailsWith<PaymentOpenOrderExistsException> { paddleOrder(kit, "tab-b") }
+
+        assertEquals(first.id, e.orderId)
+        assertEquals(PaymentOrderStatus.PAID, kit.order(first.id).status)
+        assertEquals(txn, push.lookupCalls.single().providerPaymentId)
+        assertEquals(1, push.transactions.size)
+    }
+
+    @Test
+    fun `a push provider order past its deadline without a payment at the provider is closed after a lookup and a new order is made`() {
+        val push = FakePushGateway()
+        val kit = PaymentLedgerKit(push = push)
+        val first = paddleOrder(kit, "tab-a").order
+        kit.advance(Duration.ofMinutes(31))
+
+        val second = paddleOrder(kit, "tab-b").order
+
+        assertNotEquals(first.id, second.id)
+        assertEquals(PaymentOrderStatus.EXPIRED, kit.order(first.id).status)
+        assertEquals(1, push.lookupCalls.size)
+        assertEquals(2, push.transactions.size)
+    }
+
+    @Test
+    fun `a push provider order past its deadline is not closed when the provider cannot be asked`() {
+        val push = object : FakePushGateway() {
+            override fun lookup(query: PaymentLookupQuery): PaymentSnapshot? = throw IllegalStateException("planted lookup failure")
+        }
+        val kit = PaymentLedgerKit(push = push)
+        val first = paddleOrder(kit, "tab-a").order
+        kit.advance(Duration.ofMinutes(31))
+
+        val e = assertFailsWith<PaymentOpenOrderExistsException> { paddleOrder(kit, "tab-b") }
+
+        assertEquals(first.id, e.orderId)
+        assertEquals(PaymentOrderStatus.PENDING, kit.order(first.id).status)
+        assertEquals(1, push.transactions.size)
     }
 
     @Test

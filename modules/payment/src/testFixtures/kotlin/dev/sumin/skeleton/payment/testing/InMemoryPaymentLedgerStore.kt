@@ -79,7 +79,7 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
         synchronized(commitMutex) { committed.values.firstOrNull { it.dedupeKey == dedupeKey } }
 
     override fun findOpenOrderByItemKey(openItemKey: String): PaymentOrder? =
-        synchronized(commitMutex) { committed.values.firstOrNull { it.openItemKey == openItemKey } }
+        synchronized(commitMutex) { committed.values.firstOrNull { it.openItemSlot == openItemKey } }
 
     override fun listEvents(orderId: String): List<PaymentEvent> =
         synchronized(commitMutex) { committedEvents.filter { it.orderId == orderId } }
@@ -306,15 +306,14 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
                 acquire(keyLocks.computeIfAbsent("dedupe|$key") { ReentrantLock() })
                 if (findOrderByDedupeKey(key) != null) return false
             }
-            val row = order.copy(openItemKey = order.storedOpenItemKey) // 닫힌 줄은 열린 품목 표시를 갖지 않는다(JDBC 와 같이)
-            row.openItemKey?.let { key ->
+            order.openItemSlot?.let { key -> // 유니크는 열린 줄에만(JDBC 의 부분 인덱스 · 생성 열과 같이)
                 acquire(keyLocks.computeIfAbsent("open-item|$key") { ReentrantLock() })
-                val visible = pending.values.firstOrNull { it.openItemKey == key } ?: synchronized(commitMutex) { committed.values.firstOrNull { it.openItemKey == key && it.id !in pending } }
+                val visible = pending.values.firstOrNull { it.openItemSlot == key } ?: synchronized(commitMutex) { committed.values.firstOrNull { it.openItemSlot == key && it.id !in pending } }
                 if (visible != null) return false
             }
             acquire(rowLocks.computeIfAbsent(order.id) { ReentrantLock() })
             check(view(order.id) == null) { "duplicate order id" }
-            pending[order.id] = row
+            pending[order.id] = order
             ownedOrderIds += order.id
             return true
         }
@@ -326,7 +325,7 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
                 val owner = findOrderByProviderPayment(order.provider, paymentId)
                 if (owner != null && owner.id != order.id) throw PaymentLedgerConflictException("provider payment id is already attached to another order")
             }
-            pending[order.id] = order.copy(openItemKey = order.storedOpenItemKey)
+            pending[order.id] = order
         }
 
         override fun appendEvent(event: PaymentEvent) {

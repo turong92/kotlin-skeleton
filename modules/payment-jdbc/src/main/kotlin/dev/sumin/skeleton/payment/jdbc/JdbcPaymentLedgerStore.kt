@@ -127,8 +127,12 @@ class JdbcPaymentLedgerStore(
     override fun findOrderByDedupeKey(dedupeKey: String): PaymentOrder? =
         jdbc.query("${rows.orderSelect} where dedupe_key = :key", mapOf("key" to dedupeKey)) { rs, _ -> rows.order(rs) }.firstOrNull()
 
+    /** 유니크가 걸린 쪽으로 찾는다 - PostgreSQL 은 부분 인덱스의 조건 그대로, MySQL 은 생성 열. 닫힌 줄의 키는 남아 있어도 걸리지 않는다. */
+    private val openOrderByItemKeySql: String =
+        if (dialect.vendor == "postgresql") "${rows.orderSelect} where open_item_key = :key and status in ('PENDING', 'CONFIRMING')" else "${rows.orderSelect} where open_item_slot = :key"
+
     override fun findOpenOrderByItemKey(openItemKey: String): PaymentOrder? =
-        jdbc.query("${rows.orderSelect} where open_item_key = :key", mapOf("key" to openItemKey)) { rs, _ -> rows.order(rs) }.firstOrNull()
+        jdbc.query(openOrderByItemKeySql, mapOf("key" to openItemKey)) { rs, _ -> rows.order(rs) }.firstOrNull()
 
     override fun listEvents(orderId: String): List<PaymentEvent> =
         jdbc.query("${rows.eventSelect} where order_id = :order order by id", mapOf("order" to orderId)) { rs, _ -> rows.event(rs) }
@@ -419,8 +423,11 @@ class JdbcPaymentLedgerStore(
 
         override fun insertOrderIfAbsent(order: PaymentOrder): Boolean {
             check(ownedOrderId == null) { "one order per transaction: already holds $ownedOrderId" }
+            val open = order.openItemSlot != null
+            // 대상 없는 `on conflict do nothing` 은 결제 번호 유니크 충돌도 삼킨다 - 키 달린 주문은 결제 번호 없이 들어간다는 전제를 여기서 지킨다(어기면 돈 줄이 조용히 빠진다)
+            if (open) check(order.providerPaymentId == null) { "an order with an open-item key is inserted without a provider payment id" }
             try {
-                jdbc.update(if (order.storedOpenItemKey != null) insertOpenOrderSql else insertOrderSql, rows.orderParams(order))
+                jdbc.update(if (open) insertOpenOrderSql else insertOrderSql, rows.orderParams(order))
             } catch (e: DuplicateKeyException) {
                 // 같은 결제 번호 `(provider, provider_payment_id)` 를 동시에 넣은 쪽에 졌다 - PostgreSQL 은 `on conflict (dedupe_key)` 가 이 유니크를 가려 주지 못한다. 트랜잭션이 못 쓰게 되니 호출자가 끝내고 다시 읽는다
                 throw PaymentProviderPaymentConflictException("the provider payment id is already attached to an order")

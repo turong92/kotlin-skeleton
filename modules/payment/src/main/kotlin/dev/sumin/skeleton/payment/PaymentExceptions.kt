@@ -64,11 +64,14 @@ class PaymentIdempotencyConflictException : ApplicationException(
     errorCode = PaymentErrorCode.IDEMPOTENCY_CONFLICT,
 )
 
-/** 같은 품목의 열린 주문이 다른 금액 · 결제사로 있다 — 새 주문을 만들지 않았다. `data.orderId` 가 그 주문이다. */
-class PaymentOpenOrderExistsException(val orderId: String) : ApplicationException(
+/**
+ * 같은 품목의 열린 주문이 있어 돌려줄 수 없다(다른 금액 · 결제사 · 모드, 결제사에 물어 볼 수 없는 지난 주문, 방금 결제된 주문) — 새 주문을 만들지 않았다. `data.orderId` 가 그 주문이다.
+ * 열린 주문이 동시 요청으로 두 번 연달아 닫혀 그 주문을 가리킬 수 없을 때만 [orderId] 가 null 이고 `data` 가 없다(다시 시도하면 된다).
+ */
+class PaymentOpenOrderExistsException(val orderId: String?) : ApplicationException(
     message = "An open order for this item already exists.",
     errorCode = PaymentErrorCode.OPEN_ORDER_EXISTS,
-    data = mapOf("orderId" to orderId),
+    data = orderId?.let { mapOf("orderId" to it) },
 )
 
 /** 같은 품목의 결제를 결제사가 아직 확인 중이다 — 끝날 때까지 새 주문을 만들지 않는다. `data.orderId` 가 그 주문이다. */

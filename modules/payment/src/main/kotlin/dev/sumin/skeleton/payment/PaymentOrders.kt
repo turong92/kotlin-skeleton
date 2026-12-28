@@ -166,7 +166,7 @@ class PaymentOrders(
         // 같은 품목의 열린 주문은 하나 - 키가 다른 연타 · 확인 중 재결제가 두 번째 청구가 되지 않게(`skeleton.payment.open-order-guard`)
         val provider = checkout.providerId.trim().lowercase()
         val openItemKey = PaymentOrderIds.openItemKey(command.accountId, command.itemType, command.itemRef, command.quantity).takeIf { properties.openOrderGuard.enabled }
-        if (openItemKey != null) openOrderAnswer(openItemKey, plan.charged, provider, command)?.let { return it }
+        if (openItemKey != null) openOrderAnswer(openItemKey, plan.charged, provider, checkout.mode, command)?.let { return it }
 
         val now = writer.now()
         val order = PaymentOrder(
@@ -221,8 +221,9 @@ class PaymentOrders(
             store.findOrderByDedupeKey(dedupeKey)?.let { return replay(it, command) }
             // 키가 다른 같은 품목 주문이 먼저 열렸다 — 그 주문으로 같은 판정을 한다. 그 사이 닫혔으면 한 번만 다시 만든다
             val key = checkNotNull(openItemKey) { "the order for this idempotency key disappeared" }
-            openOrderAnswer(key, plan.charged, provider, command)?.let { return it }
-            check(raceRetry) { "the open order for this item disappeared twice" }
+            openOrderAnswer(key, plan.charged, provider, checkout.mode, command)?.let { return it }
+            // 두 번 연달아 사라졌다(같은 품목이 동시 요청으로 계속 열리고 닫힌다) - 500 이 아니라 정해진 409 로 끝낸다
+            if (!raceRetry) throw PaymentOpenOrderExistsException(null)
             return create(command, raceRetry = false)
         }
         // 거래를 먼저 만드는 결제사(Paddle): 밖에서 서버가 정한 가격 · 수량 · 우리 줄 id 로 거래를 만들어 주문의 결제 키 자리에 박는다. 만들기가 실패하면 주문은 거래 id 없이 남는다
@@ -549,22 +550,69 @@ class PaymentOrders(
     }
 
     /**
-     * 같은 품목의 열린 주문이 있을 때의 답 - 없으면(또는 마감이 지나 지금 닫았으면) null 이라 새 주문을 만든다.
-     * 확인 중이면 409 `ORDER_CONFIRMING`, 금액 · 결제사가 같은 `PENDING` 이면 그 주문을 돌려주고, 다르면 409 `OPEN_ORDER_EXISTS`.
-     * 마감이 지난 `PENDING` 은 만료 작업의 조회 없는 길([PaymentConvergence.expireUnpaid])로 닫는다 - 마감 뒤에는 서버가 승인하지 않는다([claim]).
+     * 같은 품목의 열린 주문이 있을 때의 답 - 없으면(또는 지금 닫았으면) null 이라 새 주문을 만든다. 판단은 **잠근 줄**로 한다(잠그지 않은 읽기는 찾기에만 쓴다).
+     * 확인 중이면 409 `ORDER_CONFIRMING`, 마감 전 · 같은 모드 · 같은 금액 · 같은 결제사의 `PENDING` 이면 그 주문을 돌려주고, 그 밖은 409 `OPEN_ORDER_EXISTS`.
+     *
+     * 닫는 길은 결제사 종류에 따라 다르다.
+     * - 서버 승인형(Toss · 카카오 · 네이버): 서버 승인 없이는 돈이 움직이지 않는다. 마감이 지난 `PENDING` 은 조회 없이 닫는다([PaymentConvergence.expireUnpaid]) -
+     *   마감 뒤에는 서버가 승인하지 않는다([claim]). 지금 결제사와 모드가 다른 `PENDING` 은 마감 전이라도 닫는다([PaymentConvergence.expireOtherMode]) - 승인이 모드를 거절한다.
+     * - 푸시형([PaymentPushGateway], Paddle): 서버 승인이 없고 웹훅이 사실이라 결제창 안에서 이미 결제됐을 수 있다. 마감이 지나면 거래 번호로 **조회해서** 맞추고
+     *   (결제됐으면 그대로 수렴하고 409), 물어 볼 수 없거나 결제사가 아직 진행 중이라고 하면 닫지 않고 409. 거래를 만들지 못한 줄만 조회 없이 닫는다.
      */
-    private fun openOrderAnswer(openItemKey: String, amount: PaymentAmount, provider: String, command: CreateOrderCommand): CreatedOrder? {
-        val open = store.findOpenOrderByItemKey(openItemKey) ?: return null
-        if (open.status == PaymentOrderStatus.CONFIRMING) throw PaymentOrderConfirmingException(open.id)
-        if (!writer.now().isBefore(open.checkoutExpiresAt)) {
-            val after = store.inTransaction { tx ->
-                tx.lockOrder(open.id)?.let { convergence.expireUnpaid(tx, it, ConvergeContext(it.providerMode, ConvergeSource.EXPIRE)).order }
+    private fun openOrderAnswer(openItemKey: String, amount: PaymentAmount, provider: String, mode: PaymentMode, command: CreateOrderCommand): CreatedOrder? {
+        val seen = store.findOpenOrderByItemKey(openItemKey) ?: return null
+        val push = isPushProvider(seen.provider)
+        // 결제사 호출은 트랜잭션 밖에서 - 마감이 지난 푸시형 `PENDING` 만 묻는다
+        val asked = if (push && seen.status == PaymentOrderStatus.PENDING && !writer.now().isBefore(seen.checkoutExpiresAt)) askPushProvider(seen) else null
+        val after = store.inTransaction { tx ->
+            val locked = tx.lockOrder(seen.id) ?: return@inTransaction null
+            when {
+                locked.status != PaymentOrderStatus.PENDING -> locked
+                push -> settlePushOrder(tx, locked, asked)
+                locked.providerMode != mode -> convergence.expireOtherMode(tx, locked, mode).order
+                else -> convergence.expireUnpaid(tx, locked, ConvergeContext(locked.providerMode, ConvergeSource.EXPIRE)).order
             }
-            if (after?.storedOpenItemKey == null) return null
-            throw PaymentOpenOrderExistsException(open.id) // 결제사가 받았다고 답한 적 있는 줄 - 사람이 볼 때까지 닫지 않는다
+        } ?: return null
+        if (after.status.isClosed) return null
+        if (after.status == PaymentOrderStatus.CONFIRMING) throw PaymentOrderConfirmingException(after.id)
+        val reusable = after.status == PaymentOrderStatus.PENDING && writer.now().isBefore(after.checkoutExpiresAt) &&
+            after.providerMode == mode && after.amount.sameAs(amount) && after.provider == provider
+        if (reusable) return replay(after, command)
+        throw PaymentOpenOrderExistsException(after.id) // 결제됐거나 · 결제사가 받았다고 답한 적 있거나 · 물어 볼 수 없었거나 · 금액 · 결제사 · 모드가 다르다
+    }
+
+    private fun isPushProvider(providerId: String): Boolean = router.gateways(PaymentPushGateway::class).any { it.providerId == providerId }
+
+    /** 푸시형 결제사의 답 - [providerPaymentId] 거래에 대해 [mode] 결제사가 [snapshot](null = 그런 결제 없음)으로 답했다. */
+    private class PushAnswer(val providerPaymentId: String, val mode: PaymentMode, val snapshot: PaymentSnapshot?)
+
+    /** 거래 번호로 묻는다. 거래가 없거나 · 조회 능력이 없거나 · 모드가 다르거나 · 실패하면 null(모름 - 닫지 않는다). */
+    private fun askPushProvider(order: PaymentOrder): PushAnswer? {
+        val txn = order.providerPaymentId ?: return null
+        val gateway = try {
+            router.gateway(order.provider, PaymentLookupGateway::class)
+        } catch (e: PaymentProviderNotFoundException) {
+            return null
+        } catch (e: PaymentCapabilityUnsupportedException) {
+            return null
         }
-        if (open.amount.sameAs(amount) && open.provider == provider) return replay(open, command)
-        throw PaymentOpenOrderExistsException(open.id)
+        if (gateway.mode != order.providerMode) return null
+        return try {
+            PushAnswer(txn, gateway.mode, gateway.lookup(PaymentLookupQuery(providerPaymentId = txn, orderId = order.id, recurring = false)))
+        } catch (e: Exception) {
+            log.warn("payment lookup failed for an open order of the same item order={} exception={}", order.id, e.javaClass.simpleName)
+            null
+        }
+    }
+
+    /** 잠근 푸시형 `PENDING`: 마감 전이면 그대로, 거래를 만들지 못한 줄(결제창을 연 적이 없다)은 닫고, 그 밖은 조회한 답으로만 맞춘다. */
+    private fun settlePushOrder(tx: PaymentLedgerTx, locked: PaymentOrder, asked: PushAnswer?): PaymentOrder = when {
+        writer.now().isBefore(locked.checkoutExpiresAt) -> locked
+        locked.providerPaymentId == null -> convergence.expireUnpaid(tx, locked, ConvergeContext(locked.providerMode, ConvergeSource.EXPIRE)).order
+        asked == null || asked.providerPaymentId != locked.providerPaymentId -> locked
+        else -> ConvergeContext(asked.mode, ConvergeSource.EXPIRE).let { context ->
+            if (asked.snapshot == null) convergence.convergeAbsent(tx, locked, context).order else convergence.converge(tx, locked, asked.snapshot, context).order
+        }
     }
 
     private fun replay(existing: PaymentOrder, command: CreateOrderCommand): CreatedOrder {

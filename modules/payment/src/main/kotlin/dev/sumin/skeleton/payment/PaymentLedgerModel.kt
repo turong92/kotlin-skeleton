@@ -161,13 +161,16 @@ data class PaymentOrder(
     /** 깎인 금액의 합(최소 단위). 할인 내역 줄의 합과 같다 - 면제는 할인이 아니라 0. */
     val discountAmount: Long = 0,
     /**
-     * 같은 품목의 열린 주문은 하나라는 유니크 열의 값([PaymentOrderIds.openItemKey]) - 결제사 주문(결제창)에만 있고, **열린 동안(`PENDING` · `CONFIRMING`)만** 저장된다.
-     * 저장소가 닫힌 상태의 줄에서는 지운다(null). 가드가 꺼졌거나 결제사 없이 끝난 주문 · 구독 · 스토어 주문은 null.
+     * 같은 품목의 열린 주문은 하나라는 유니크의 값([PaymentOrderIds.openItemKey]) - 결제사 주문(결제창)에만 있고, 닫혀도 지우지 않는다.
+     * 유니크는 열린 상태의 줄에만 걸린다([openItemSlot], 저장소에서는 상태로 정해진다). 가드가 꺼졌거나 결제사 없이 끝난 주문 · 구독 · 스토어 주문은 null.
      */
     val openItemKey: String? = null,
 ) {
-    /** 저장할 [openItemKey] - 닫힌 줄은 null(그래서 끝난 주문이 같은 품목의 새 주문을 막지 않는다). */
-    val storedOpenItemKey: String? get() = openItemKey.takeIf { status == PaymentOrderStatus.PENDING || status == PaymentOrderStatus.CONFIRMING }
+    /**
+     * 유니크가 걸리는 값 - 열린 동안(`PENDING` · `CONFIRMING`)만 [openItemKey], 닫힌 줄은 null(그래서 끝난 주문이 같은 품목의 새 주문을 막지 않는다).
+     * 저장소는 이것을 상태에서 얻는다(PostgreSQL 부분 인덱스, MySQL 생성 열) - 이 열을 모르는 쓰기가 닫은 줄도 막지 않는다.
+     */
+    val openItemSlot: String? get() = openItemKey.takeIf { status == PaymentOrderStatus.PENDING || status == PaymentOrderStatus.CONFIRMING }
 
     /** 어떻게 정산됐나 - 결제사 id 가 예약 id(`free` · `exempt`)이면 결제사 없이 끝난 주문이다. */
     val settlement: PaymentSettlement get() = PaymentSettlement.of(provider)

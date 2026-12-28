@@ -41,6 +41,21 @@ class ModeChangeOpenOrdersTest {
     }
 
     @Test
+    fun `a new order for the same item after a mode change closes the open order of the old mode and is made in the new mode`() {
+        val kit = PaymentLedgerKit()
+        val old = kit.create(key = "k1").order
+        kit.gateway.mode = PaymentMode.LIVE
+
+        val created = kit.create(key = "k2")
+
+        assertTrue(created.order.id != old.id, "the old-mode order is not handed back - its confirm would refuse the mode")
+        assertEquals(PaymentMode.LIVE, created.order.providerMode)
+        assertEquals(PaymentOrderStatus.EXPIRED, kit.order(old.id).status)
+        assertNull(kit.order(old.id).reviewReason)
+        assertTrue(kit.review.flagged.isEmpty())
+    }
+
+    @Test
     fun `a confirming order of another mode is still flagged as a mode mismatch - money may have moved`() {
         val kit = PaymentLedgerKit()
         val created = kit.createAuthenticated()

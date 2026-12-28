@@ -106,7 +106,7 @@ internal class PaymentOrderRows(private val dialect: SqlDialect) {
         .addValue("easy_pay_brand", order.easyPayBrand)
         .addValue("original_amount", order.originalAmount)
         .addValue("discount_amount", order.discountAmount)
-        .addValue("open_item_key", order.storedOpenItemKey) // 닫힌 줄은 늘 null - 끝난 주문이 같은 품목의 새 주문을 막지 않는다
+        .addValue("open_item_key", order.openItemKey) // 닫혀도 남긴다 - 유니크는 상태로 정해진다(PostgreSQL 부분 인덱스, MySQL 생성 열 open_item_slot)
 
     val eventSelect: String =
         "select order_id, refund_id, type, from_status, to_status, actor, actor_id, provider_code, provider_trace_id, trace_id, created_at from payment_events"
