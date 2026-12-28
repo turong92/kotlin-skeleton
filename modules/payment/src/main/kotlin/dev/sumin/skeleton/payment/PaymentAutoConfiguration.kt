@@ -33,15 +33,19 @@ class PaymentAutoConfiguration {
         return PaymentProviderRouter.forProjects(registry, providers, sources.orderedStream().toList())
     }
 
+    /** 폐기 예정([PaymentService]) — 장부 없는 조립 호환으로만 등록한다. 장부([PaymentOrders])가 있으면 첫 호출에 경고 한 줄. */
     @Bean
     @ConditionalOnMissingBean
+    @Suppress("DEPRECATION")
     fun paymentService(
         router: PaymentProviderRouter,
         failureHandlers: List<PaymentFailureHandler>,
+        orders: ObjectProvider<PaymentOrders>,
     ): PaymentService =
         PaymentService(
             router = router,
             failureHandlers = failureHandlers,
+            ledgerPresent = orders.stream().findAny().isPresent,
         )
 
     /**

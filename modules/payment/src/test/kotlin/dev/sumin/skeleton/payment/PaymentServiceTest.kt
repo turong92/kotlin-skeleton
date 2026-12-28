@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // 폐기 예정 PaymentService 자체의 시험
+
 package dev.sumin.skeleton.payment
 
 import java.net.URI

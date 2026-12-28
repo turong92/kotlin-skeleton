@@ -20,7 +20,6 @@ import dev.sumin.skeleton.notification.jdbc.JdbcNotificationInboxRepository
 import dev.sumin.skeleton.notification.sse.NotificationSseService
 import dev.sumin.skeleton.notification.slack.SlackAlertSender
 import dev.sumin.skeleton.notification.websocket.NotificationWebSocketBridge
-import dev.sumin.skeleton.payment.PaymentService
 import dev.sumin.skeleton.payment.stripe.StripePaymentProvider
 import dev.sumin.skeleton.payment.toss.TossPaymentProvider
 import dev.sumin.skeleton.persistence.jdbc.JdbcAuditBeforeConvertCallback
@@ -467,12 +466,13 @@ class SkeletonModuleController(
                 requiredInfrastructure = listOf("AWS credentials and S3 bucket when enabled"),
                 note = "Direct object upload/copy/move/delete/list, presigned URLs, multipart uploads, and public URL resolving.",
             ),
+            @Suppress("DEPRECATION") // 모듈이 켜졌는지만 본다 — 늘 등록되는 빈이라 장부 유무와 상관없다
             module(
                 id = "payment",
                 group = "payment",
-                status = activeWhenBeanPresent(PaymentService::class.java),
+                status = activeWhenBeanPresent(dev.sumin.skeleton.payment.PaymentService::class.java),
                 configPrefix = "skeleton.payment",
-                beans = beanNames(PaymentService::class.java),
+                beans = beanNames(dev.sumin.skeleton.payment.PaymentService::class.java),
             ),
             toggleModule(
                 id = "payment-toss",

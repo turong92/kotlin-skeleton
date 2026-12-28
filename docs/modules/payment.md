@@ -1,6 +1,6 @@
 # payment
 
-제공자 중립 결제 계약(`PaymentService`, `PaymentProviderRouter`)과, 저장 어댑터(`payment-jdbc`)가 있을 때 켜지는 **결제 장부**(주문 · 환불 · 이력 · 웹훅 수신함 · 사용자/운영자 HTTP · 탈퇴 고리)다.
+제공자 중립 결제 계약(`PaymentProviderRouter`)과, 저장 어댑터(`payment-jdbc`)가 있을 때 켜지는 **결제 장부**(주문 · 환불 · 이력 · 웹훅 수신함 · 사용자/운영자 HTTP · 탈퇴 고리)다. 결제 · 환불의 기본 경로는 장부(`PaymentOrders` · `PaymentRefunds`)다. `PaymentService` 는 장부 없는 조립 호환으로만 남은 **폐기 예정** 경로로, 락 · 중복 막기 없이 결제사를 바로 부른다(같은 요청이 두 번 오면 두 번 결제 · 환불된다). 장부가 있는 조립에서 부르면 첫 호출에 경고 한 줄을 낸다.
 제공자(`payment-toss`, `payment-kakaopay`, `payment-naverpay`, `payment-stripe`, `payment-paddle`)가 각자 등록하고, 라우터가 이름으로 고른다.
 
 프로젝트 여럿([multi-project](../multi-project.md) "결제"): 결제사 게이트웨이 · 라우팅(`payment.{default-provider, providers.*, routing.country-providers}`) · 웹훅 비밀 조각(`payment.webhook.path-token`)이 프로젝트마다고 `PaymentProviderRouter` 가 지금 프로젝트의 것으로 넘긴다. 결제사 모듈은 `PaymentGatewaySource` 빈 하나로 이 모양을 따른다(새 결제사도 같다). 장부는 스키마마다, 시각 · 한도 · 구독 정책은 공통. 빌링키 암호화는 프로젝트의 `crypto` 키. 닫는 순서도 같은 문서.
@@ -13,7 +13,7 @@
 | 설정 접두사 | `skeleton.payment` — [docs/config/modules/payment.yml](../config/modules/payment.yml) |
 | 기본 동작 | 조건부 — 라우팅 파사드는 늘 켜짐. 장부 · HTTP · 웹훅은 `PaymentLedgerStore` 빈(`payment-jdbc`)이 있을 때만 선다. 운영자 경로는 그 위에서도 기본 꺼짐. |
 | 부팅에 필요한 것 | 없음. 결제하려면 제공자 모듈이 있어야 하고, 장부는 `payment-jdbc` 와 작업 큐(`job-queue-jdbc`)가 있어야 한다. |
-| 교체 지점 | `PaymentProviderRouter`, `PaymentService`, 장부: `PaymentCatalog` · `PaymentOrderListener` · `PaymentReviewNotifier` · `PaymentOperatorPolicy` · `ProviderPriceRefs`, 구독: `SubscriptionPlans` · `SubscriptionRenewalGuard` · `PaymentBillingGateway` |
+| 교체 지점 | `PaymentProviderRouter`, `PaymentService`(폐기 예정 · 장부 없는 조립용), 장부: `PaymentCatalog` · `PaymentOrderListener` · `PaymentReviewNotifier` · `PaymentOperatorPolicy` · `ProviderPriceRefs`, 구독: `SubscriptionPlans` · `SubscriptionRenewalGuard` · `PaymentBillingGateway` |
 | 마이그레이션 | 없음 (장부 표는 payment-jdbc 에 있다) |
 | 프론트 짝 | `@skeleton/payment` |
 | 테스트 | `modules/payment/src/test` · `modules/payment/src/noOptionalTest` · 시험 대역 `modules/payment/src/testFixtures` |
@@ -256,7 +256,7 @@
 2. **결과를 앱의 주문 상태에 반영하는 훅** — `PaymentOrderListener`(주문 줄 락 안에서 한 번, 지급이 끝났는지는 `fulfilled_at`). 트랜잭션 경계는 장부의 것이다.
 3. **`Idempotency-Key` 와 웹훅** — 주문 만들기 · 환불은 호출자 + 키로 중복을 막고(줄의 유니크 열), 웹훅은 수신함 + 서명 없는 결제사는 주소의 비밀 조각으로 진위를 지킨다.
 
-장부가 없는 조립(결제사 모듈만 쓰는 앱)에서는 지금도 `PaymentService.confirm` 이 금액을 그대로 넘기므로 **HTTP 가 열리지 않는다** — 그 경우 서버의 주문 금액과 비교하는 코드가 앱에 있어야 한다.
+장부가 없는 조립(결제사 모듈만 쓰는 앱)에서는 **HTTP 가 열리지 않고**, 폐기 예정인 `PaymentService.confirm` 이 금액을 그대로 넘긴다 — 락 · 중복 막기도 없으므로 서버의 주문 금액과 비교하는 코드와 중복 결제 · 환불 방지를 앱이 써야 한다. 새로 짜는 앱은 `payment-jdbc` 를 같이 넣어 장부를 쓴다. 공개된 `PaymentProviderRouter.resolve` 나 결제사 빈을 직접 부르는 것도 같은 우회다.
 
 ## 탈퇴 · 익명화 · 보존
 

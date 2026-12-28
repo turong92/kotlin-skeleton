@@ -3552,7 +3552,7 @@
       "module": "payment",
       "path": "modules/payment",
       "status": "experimental",
-      "summary": "결제 계약 + 장부 HTTP — PaymentService · PaymentProviderRouter(제공자는 payment-toss | payment-kakaopay | payment-naverpay | payment-stripe | payment-paddle). 장부(payment-jdbc)가 있으면 사용자 경로(/api/v1/payments: 설정 · 주문 만들기(PaymentCatalog 빈이 있을 때) · 승인 · 환불 요청), 꺼 둔 운영자 경로(/api/v1/admin/payments), 결제사가 부르는 웹훅 수신 경로, 탈퇴 고리 · 내보내기 고리를 연다. 구독(skeleton.payment.subscription.enabled — 꺼짐이 기본): 카드 등록 + 첫 결제, 기간 끝 갱신 작업, 해지 예약 (/api/v1/payments/subscriptions, 빌링키는 crypto 로 암호화).",
+      "summary": "결제 계약 + 장부 HTTP — PaymentProviderRouter(제공자는 payment-toss | payment-kakaopay | payment-naverpay | payment-stripe | payment-paddle). 결제 · 환불은 장부의 PaymentOrders · PaymentRefunds 로 — 장부 없는 조립용 PaymentService 는 락 · 중복 막기가 없어 폐기 예정.장부(payment-jdbc)가 있으면 사용자 경로(/api/v1/payments: 설정 · 주문 만들기(PaymentCatalog 빈이 있을 때) · 승인 · 환불 요청), 꺼 둔 운영자 경로(/api/v1/admin/payments), 결제사가 부르는 웹훅 수신 경로, 탈퇴 고리 · 내보내기 고리를 연다. 구독(skeleton.payment.subscription.enabled — 꺼짐이 기본): 카드 등록 + 첫 결제, 기간 끝 갱신 작업, 해지 예약 (/api/v1/payments/subscriptions, 빌링키는 crypto 로 암호화).",
       "starter": false,
       "newProjectFlag": "--modules payment",
       "autoIncludes": ["crypto"],
@@ -6576,7 +6576,7 @@
       "need": "결제 (토스 · 스트라이프)",
       "modules": ["payment"],
       "flag": "--modules payment,payment-toss",
-      "byHand": "HTTP 엔드포인트가 없다 — 주문 · 금액 검증 컨트롤러 · 성공/실패 리다이렉트 처리 · 웹훅 서명 검증을 앱이 쓴다(PaymentService.confirm 은 받은 금액을 그대로 넘긴다). enabled=true + secret-key(환경변수). 중복 결제 방지에는 idempotency."
+      "byHand": "기본 경로는 장부 — payment-jdbc 를 같이 찍으면(--modules payment,payment-jdbc,payment-toss) 주문(금액은 앱의 PaymentCatalog) · 승인 · 환불 · 웹훅 HTTP 와 락 · 중복 막기가 열린다(docs/modules/payment.md). 장부 없이 결제사 모듈만 쓰면 HTTP 가 없고, 폐기 예정 PaymentService 는 락 · 중복 막기 없이 받은 금액을 그대로 넘기므로 주문 · 금액 검증 · 리다이렉트 처리 · 웹훅 서명 검증 · 중복 결제 방지를 앱이 쓴다. enabled=true + secret-key(환경변수)."
     },
     {
       "frontend": {
