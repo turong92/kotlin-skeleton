@@ -46,6 +46,7 @@ import dev.sumin.skeleton.payment.PaymentWebhookTaskHandler
 import dev.sumin.skeleton.payment.RefundApplyTaskHandler
 import dev.sumin.skeleton.payment.RefundDeclineCategory
 import dev.sumin.skeleton.payment.RefundReconcileTaskHandler
+import dev.sumin.skeleton.payment.RefundRecheckTaskHandler
 import dev.sumin.skeleton.payment.WebhookDelivery
 import dev.sumin.skeleton.payment.WebhookEnvelope
 import dev.sumin.skeleton.payment.WebhookReceipt
@@ -162,12 +163,13 @@ class LedgerInstance(
     val applier = PaymentRefundApplier(store, InstanceListener(listener, plantedFailures), fulfillment, writer)
     val refunds = PaymentRefunds(store, tasks, router, convergence, applier, writer, properties)
     val refundReconcile = RefundReconcileTaskHandler(store, tasks, router, convergence, writer, properties)
+    val refundRecheck = RefundRecheckTaskHandler(store, router, convergence, writer)
     val refundApply = RefundApplyTaskHandler(applier, store, convergence)
     val inbox = PaymentWebhookInbox(store, tasks, router, writer, properties)
     val webhook = PaymentWebhookTaskHandler(store, router, convergence, writer)
-    val runner = DefaultPaymentTaskRunner(listOf(expire, reconcile, fulfil, refundReconcile, refundApply, webhook))
+    val runner = DefaultPaymentTaskRunner(listOf(expire, reconcile, fulfil, refundReconcile, refundRecheck, refundApply, webhook))
 
-    /** 진짜 큐 워커(우리 작업 처리기 여섯 종 · 죽은 작업 고리). 폴링 스레드는 켜지 않고 시험이 [JobQueueWorker.pollOnce] 를 부른다. */
+    /** 진짜 큐 워커(우리 작업 처리기 일곱 종 · 죽은 작업 고리). 폴링 스레드는 켜지 않고 시험이 [JobQueueWorker.pollOnce] 를 부른다. */
     val worker = worker(runner.types.map { PaymentJobHandler(it, runner) }, JobQueueProperties(workerId = "worker-$name"))
 
     fun worker(handlers: List<JobHandler>, properties: JobQueueProperties = JobQueueProperties(workerId = "worker-$name")) =
@@ -258,7 +260,7 @@ class LedgerCluster(
     private fun assertNothingShared() {
         fun parts(i: LedgerInstance): List<Any> = listOf(
             i.dataSource, i.jdbc, i.transactionManager, i.store, i.gateway, i.time, i.listener, i.review, i.catalog, i.queue, i.tasks, i.router, i.writer, i.convergence, i.fulfillment,
-            i.orders, i.expire, i.reconcile, i.fulfil, i.applier, i.refunds, i.refundReconcile, i.refundApply, i.inbox, i.webhook, i.runner, i.worker,
+            i.orders, i.expire, i.reconcile, i.fulfil, i.applier, i.refunds, i.refundReconcile, i.refundRecheck, i.refundApply, i.inbox, i.webhook, i.runner, i.worker,
         )
         instances.forEachIndexed { a, left ->
             check((left.gateway as Any) !== provider) { "${left.name} must reach the provider through its own link" }

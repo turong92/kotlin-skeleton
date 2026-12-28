@@ -1,15 +1,26 @@
 package dev.sumin.skeleton.payment.jdbc
 
 import dev.sumin.skeleton.payment.IdempotencyKey
+import dev.sumin.skeleton.payment.PaymentLookupGateway
+import dev.sumin.skeleton.payment.PaymentLookupQuery
+import dev.sumin.skeleton.payment.PaymentMode
 import dev.sumin.skeleton.payment.PaymentOrderStatus
+import dev.sumin.skeleton.payment.PaymentProviderRouter
 import dev.sumin.skeleton.payment.PaymentRefundAmountExceededException
+import dev.sumin.skeleton.payment.PaymentRefundGateway
 import dev.sumin.skeleton.payment.PaymentRefundInProgressException
 import dev.sumin.skeleton.payment.PaymentRefundNotAllowedException
 import dev.sumin.skeleton.payment.PaymentRefundOrigin
 import dev.sumin.skeleton.payment.PaymentRefundStatus
+import dev.sumin.skeleton.payment.PaymentRefunds
+import dev.sumin.skeleton.payment.PaymentSnapshot
 import dev.sumin.skeleton.payment.PaymentTaskRun
 import dev.sumin.skeleton.payment.PaymentTaskTypes
+import dev.sumin.skeleton.payment.testing.ScriptedGateway
 import dev.sumin.skeleton.payment.testing.ScriptedGateway.RefundScript
+import java.time.Duration
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +35,45 @@ class RefundConcurrencyDbTest {
 
     @BeforeTest
     fun clean() = PaymentDb.clean()
+
+    @Test
+    fun `two refunds racing over a closed line that turns out to have landed send nothing`() {
+        val kit = JdbcLedgerKit()
+        val order = kit.paid()
+        kit.gateway.scriptRefund(RefundScript.TimeoutAppliedLater)
+        val line = kit.refunds.refund(op, order.id, "OPERATOR", 1000, IdempotencyKey("k-1")).refund
+        kit.time.advance(Duration.ofMinutes(2))
+        kit.refundReconcile.handle(PaymentTaskRun(PaymentTaskTypes.REFUND_RECONCILE, line.id, 1, 12))
+        assertEquals(PaymentRefundStatus.FAILED, kit.store.findRefund(line.id)!!.status, "closed as not applied")
+        kit.gateway.applyLate() // 닫았던 그 환불이 결제사에서 뒤늦게 이뤄졌다 - 운영자는 「환불 안 됨」을 보고 다시 누른다
+
+        // 둘 다 환불 전 확인의 조회 앞에서 만난다 - 둘 다 닫힌 줄을 본 뒤에 맞추기가 그 줄을 되살린다
+        val meet = CyclicBarrier(2)
+        val gateway = MeetAtLookup(kit.gateway, meet)
+        val refunds = PaymentRefunds(kit.store, kit.tasks, PaymentProviderRouter(listOf(gateway), kit.properties), kit.convergence, kit.applier, kit.writer, kit.properties)
+        val results = race(2) { n -> refunds.refund(op, order.id, "OPERATOR", 1000, IdempotencyKey("again-$n")) }
+
+        assertTrue(results.all { it.exceptionOrNull() is PaymentRefundNotAllowedException }, results.toString())
+        assertEquals(1, kit.gateway.refundCalls.size, "nothing more went to the provider")
+        assertEquals(PaymentRefundStatus.SUCCEEDED, kit.store.findRefund(line.id)!!.status)
+        assertEquals(1, kit.store.listRefunds(order.id).size, "the refused refunds leave no line")
+        assertEquals(1000, kit.order(order.id).refundedAmount)
+        assertEquals(1000, kit.gateway.payment("pay_1")!!.refundedTotal)
+    }
+
+    /** 조회만 [meet] 에서 기다렸다가 넘긴다 — 나머지는 [inner] 그대로. */
+    private class MeetAtLookup(private val inner: ScriptedGateway, private val meet: CyclicBarrier) :
+        PaymentLookupGateway by inner, PaymentRefundGateway by inner {
+        override val providerId: String get() = inner.providerId
+        override val supportedCurrencies: Set<String> get() = inner.supportedCurrencies
+        override val supportedCountries: Set<String> get() = inner.supportedCountries
+        override val mode: PaymentMode get() = inner.mode
+        override fun minimumAmount(currency: String): Long? = inner.minimumAmount(currency)
+        override fun lookup(query: PaymentLookupQuery): PaymentSnapshot? {
+            meet.await(10, TimeUnit.SECONDS)
+            return inner.lookup(query)
+        }
+    }
 
 
     @Test
