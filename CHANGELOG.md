@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- dashboard: 매출 계단 카드 — 기여 계약 `DashboardWaterfall`(platform `common.dashboard`), 개요 응답 `waterfall`(기여 빈이 없으면 `null`, 실패는 이 카드만 `ERROR`), 카드 키 `waterfall`. `payment-jdbc` 가 `payment.revenue-bridge` 를 기여한다: 할인 전 → 할인 → 결제 → 환불 → 순매출(= 순매출 타일) → 수수료 → 세금 → 정산받을 돈, 모르는 수수료는 추정하지 않고 `pending` · `unreported.<결제사>` 겹으로 남긴다. `DashboardAssembler` 생성자 끝에 기본값 있는 `waterfall` 매개변수가 더해졌다.
 - payment-paddle: 결제(`transaction.completed` 의 `details.totals.fee` · `earnings` · `tax`)와 이뤄진 환불 · 차지백 조정(`totals`)의 수수료를 `payment_fee_lines` 에 남긴다(Paddle 은 늘 수수료 소스). 수수료가 아직 비어 있으면 적지 않는다. `PushedPayment` · `PushedRefund` 에 기본값 있는 `fee` · `earnings`(환불은 `tax` 도) 칸, `PaymentPushGateway.reportsFees`(기본 false)가 더해졌다.
 - payment: 정산 대사가 결제사가 말한 수수료 · 지급액을 `payment_fee_lines`(새 마이그레이션, 두 방언)에 줄마다 남긴다 — `payment-toss` 는 정산 줄의 `amount − payOutAmount` 를 수수료로 · `paidOutDate` · `transactionKey` 를 읽고(`payOutAmount` 가 없으면 「읽지 못함」, `fees[]` 합이 그 식과 다르면 수수료 「모름」), 맞지 않거나 수수료가 빈 줄은 적지 않는다. **앱이 저장소를 직접 구현했으면 컴파일이 깨진다**: `PaymentLedgerStore.findFeeLine`, `PaymentLedgerTx.upsertFeeLine` 이 기본 구현 없이 더해졌다.
 - jdbc 모듈 저장소가 select * 대신 칸을 적는다 — PgBouncer 트랜잭션 풀링 뒤에서 칸을 더하는 마이그레이션이 남은 준비 문장 때문에 0A000(cached plan must not change result type) 간헐 500 을 냈다. NoSelectStarRulesTest 가 모든 모듈 main 을 막는다(허용 목록 없음).

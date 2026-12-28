@@ -86,6 +86,30 @@ interface DashboardFunnelStep {
 }
 
 /**
+ * 계단 막대(워터폴) 카드 — 빈 하나(퍼널처럼). 앱이 이 꼴의 빈을 두면 기여 모듈(`payment-jdbc` 의 매출 계단)이 물러난다.
+ * 통화마다 따로 계단을 돌려준다(환율 변환 없이 합치지 않는다). 통화 순서는 조립기가 타일과 같이 정한다.
+ */
+interface DashboardWaterfall {
+    val key: String
+    val label: String
+    val link: String? get() = null
+
+    fun steps(range: DashboardRange): DashboardResult<List<DashboardWaterfallCurrency>>
+}
+
+data class DashboardWaterfallCurrency(val currency: String, val steps: List<DashboardWaterfallStep>)
+
+/**
+ * 계단 하나. [kind] — `START`: 바닥부터 · `DELTA`: 앞 막대 끝에서 [amount] 만큼(음수면 아래로) · `SUBTOTAL` · `TOTAL`: 바닥부터 [amount].
+ * [parts] 는 합계 막대의 겹(예: 정산 확정 · 정산 전 · 수수료를 안 주는 결제사) — 있으면 합이 [amount] 다.
+ */
+data class DashboardWaterfallStep(val key: String, val label: String, val amount: Long, val kind: Kind, val parts: List<DashboardWaterfallPart>? = null) {
+    enum class Kind { START, DELTA, SUBTOTAL, TOTAL }
+}
+
+data class DashboardWaterfallPart(val key: String, val label: String, val amount: Long)
+
+/**
  * 같은 사람 묶음 퍼널. 앱이 이 빈을 두면 `dashboard` 가 모으는 기본 퍼널(묶음 하나 + 단계 빈들)이 물러난다.
  * [referenceMetricKey] 는 묶음 앞에 참고 숫자로 붙일 타일(익명 방문 — 묶음에 못 넣는다), null 이면 붙이지 않는다
  */

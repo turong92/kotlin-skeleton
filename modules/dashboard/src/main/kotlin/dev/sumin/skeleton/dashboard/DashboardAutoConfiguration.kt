@@ -7,6 +7,7 @@ import dev.sumin.skeleton.common.dashboard.DashboardFunnel
 import dev.sumin.skeleton.common.dashboard.DashboardFunnelStep
 import dev.sumin.skeleton.common.dashboard.DashboardMetric
 import dev.sumin.skeleton.common.dashboard.DashboardRanking
+import dev.sumin.skeleton.common.dashboard.DashboardWaterfall
 import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
 import org.springframework.beans.factory.ObjectProvider
@@ -55,6 +56,7 @@ class DashboardAutoConfiguration {
         funnel: ObjectProvider<DashboardFunnel>,
         cohorts: ObjectProvider<DashboardCohortSource>,
         steps: ObjectProvider<DashboardFunnelStep>,
+        waterfall: ObjectProvider<DashboardWaterfall>,
     ): DashboardAssembler = DashboardAssembler(
         metrics = { metrics.orderedStream().toList() },
         rankings = { rankings.orderedStream().toList() },
@@ -65,6 +67,7 @@ class DashboardAutoConfiguration {
         currency = settings::currency,
         funnelTtl = properties.cache.funnel,
         maxCohort = properties.funnel.maxCohort,
+        waterfall = { waterfall.getIfAvailable() },
     )
 
     @Bean

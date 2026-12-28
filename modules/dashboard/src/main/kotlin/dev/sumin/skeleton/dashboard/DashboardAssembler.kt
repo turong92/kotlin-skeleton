@@ -9,6 +9,8 @@ import dev.sumin.skeleton.common.dashboard.DashboardRange
 import dev.sumin.skeleton.common.dashboard.DashboardRanking
 import dev.sumin.skeleton.common.dashboard.DashboardResult
 import dev.sumin.skeleton.common.dashboard.DashboardUnit
+import dev.sumin.skeleton.common.dashboard.DashboardWaterfall
+import dev.sumin.skeleton.common.dashboard.DashboardWaterfallCurrency
 import dev.sumin.skeleton.dashboard.web.DashboardFreshnessResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelReferenceResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelResponse
@@ -19,11 +21,13 @@ import dev.sumin.skeleton.dashboard.web.DashboardPointResponse
 import dev.sumin.skeleton.dashboard.web.DashboardPreviousResponse
 import dev.sumin.skeleton.dashboard.web.DashboardRangeResponse
 import dev.sumin.skeleton.dashboard.web.DashboardRankingResponse
+import dev.sumin.skeleton.dashboard.web.DashboardWaterfallCurrencyResponse
+import dev.sumin.skeleton.dashboard.web.DashboardWaterfallResponse
 import java.time.Duration
 import org.slf4j.LoggerFactory
 
 /**
- * 기여 빈(타일 · 순위 · 퍼널)을 모아 C1 응답으로 조립한다. 계산은 [DashboardCache] 를 지나므로 같은 범위를 여러 번 물어도 기여는 캐시 주기당 한 번 불린다.
+ * 기여 빈(타일 · 순위 · 퍼널 · 매출 계단)을 모아 C1 응답으로 조립한다. 계산은 [DashboardCache] 를 지나므로 같은 범위를 여러 번 물어도 기여는 캐시 주기당 한 번 불린다.
  * 기여가 예외를 던져도 그 카드만 `ERROR` 로 두고 나머지를 돌려준다 (로그에는 예외 종류만 — 메시지에 비밀이 있을 수 있다).
  */
 class DashboardAssembler(
@@ -34,6 +38,7 @@ class DashboardAssembler(
     private val currency: () -> String,
     private val funnelTtl: Duration = Duration.ofMinutes(5),
     private val maxCohort: Int = 50_000,
+    private val waterfall: () -> DashboardWaterfall? = { null },
 ) {
     fun overview(period: DashboardPeriod, compare: Boolean): DashboardOverviewResponse {
         val tiles = metrics().sortedWith(compareBy({ it.order }, { it.key }))
@@ -44,6 +49,7 @@ class DashboardAssembler(
             metrics = responses,
             rankings = rankings().sortedWith(compareBy({ it.group }, { it.order }, { it.key })).map { ranking(it, period.range, OVERVIEW_ROWS) },
             funnel = funnel(period.range, responses),
+            waterfall = waterfall(period.range),
         )
     }
 
@@ -151,6 +157,20 @@ class DashboardAssembler(
             steps = listOf(DashboardFunnelStepResponse(definition.cohort.key, definition.cohort.label, size, if (size > 0) 1.0 else 0.0)) +
                 counted.reached.map { (step, n) -> DashboardFunnelStepResponse(step.key, step.label, n, if (size > 0) n.toDouble() / size else 0.0) },
             reference = reference,
+        )
+    }
+
+    /** 매출 계단 — 기여 그대로, 통화 순서만 정한다(설정 통화 먼저, 그다음 순매출 절댓값이 큰 순). 실패는 이 카드만 `ERROR` */
+    private fun waterfall(range: DashboardRange): DashboardWaterfallResponse? {
+        val w = waterfall() ?: return null
+        val cached = cache.get("w|${w.key}|${range.from}|${range.to}", cacheable = ::cacheable) { safe(w.key) { w.steps(range) } }
+        val result = cached.value
+        val currencies = if (result.status == DashboardResult.Status.OK) result.data.orEmpty() else emptyList()
+        val net = { c: DashboardWaterfallCurrency -> c.steps.firstOrNull { it.key == "net" }?.amount ?: 0L }
+        return DashboardWaterfallResponse(
+            w.key, w.label, w.link, result.status, freshness(cached),
+            currencies.sortedWith(compareBy<DashboardWaterfallCurrency> { it.currency != currency() }.thenByDescending { kotlin.math.abs(net(it)) })
+                .map { DashboardWaterfallCurrencyResponse(it.currency, it.steps) },
         )
     }
 

@@ -1,6 +1,8 @@
 package dev.sumin.skeleton.payment.jdbc
 
 import dev.sumin.skeleton.common.account.TestAccountFilter
+import dev.sumin.skeleton.common.dashboard.DashboardWaterfall
+import dev.sumin.skeleton.payment.PaymentFeeSources
 import dev.sumin.skeleton.payment.PaymentGateway
 import dev.sumin.skeleton.payment.PaymentProviderRouter
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
@@ -14,7 +16,7 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
-/** 대시보드(`dashboard` 모듈)가 클래스패스에 있을 때만 순매출 · 결제 건수 타일과 퍼널 단계를 기여한다 — `dashboard` 를 컴파일에 끌어오지 않으려고 클래스 이름으로 조건을 건다 */
+/** 대시보드(`dashboard` 모듈)가 클래스패스에 있을 때만 순매출 · 결제 건수 타일, 매출 계단, 퍼널 단계를 기여한다 — `dashboard` 를 컴파일에 끌어오지 않으려고 클래스 이름으로 조건을 건다 */
 @AutoConfiguration(after = [DataSourceAutoConfiguration::class])
 @ConditionalOnClass(NamedParameterJdbcTemplate::class, name = ["dev.sumin.skeleton.dashboard.DashboardAutoConfiguration"])
 @ConditionalOnBean(DataSource::class)
@@ -34,6 +36,20 @@ class PaymentDashboardAutoConfiguration {
     @ConditionalOnMissingBean(name = ["paymentPaidCountMetric"])
     fun paymentPaidCountMetric(dataSource: DataSource, dialect: SqlDialect, orders: CurrentModeOrders, filter: ObjectProvider<TestAccountFilter>): PaidCountMetric =
         PaidCountMetric(NamedParameterJdbcTemplate(dataSource), dialect, orders, filter.getIfAvailable { TestAccountFilter.NONE })
+
+    /** 매출 계단 — 앱이 [DashboardWaterfall] 빈을 두면 물러난다. 수수료를 알려 주는 결제사는 장부의 [PaymentFeeSources](없으면 아무도 — 전부 「알려 주지 않는 결제사」) */
+    @Bean
+    @ConditionalOnMissingBean(DashboardWaterfall::class)
+    fun paymentRevenueBridge(
+        dataSource: DataSource,
+        dialect: SqlDialect,
+        orders: CurrentModeOrders,
+        filter: ObjectProvider<TestAccountFilter>,
+        feeSources: ObjectProvider<PaymentFeeSources>,
+    ): PaymentRevenueBridge =
+        PaymentRevenueBridge(NamedParameterJdbcTemplate(dataSource), dialect, orders, filter.getIfAvailable { TestAccountFilter.NONE }) {
+            feeSources.getIfAvailable()?.providerIds.orEmpty()
+        }
 
     @Bean
     @ConditionalOnMissingBean(name = ["paymentPaidStep"])

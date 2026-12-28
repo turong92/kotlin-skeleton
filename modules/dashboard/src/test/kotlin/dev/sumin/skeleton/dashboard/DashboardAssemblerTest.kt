@@ -5,7 +5,11 @@ import dev.sumin.skeleton.common.dashboard.DashboardCohortMember
 import dev.sumin.skeleton.common.dashboard.DashboardCohortSource
 import dev.sumin.skeleton.common.dashboard.DashboardFunnel
 import dev.sumin.skeleton.common.dashboard.DashboardRange
+import dev.sumin.skeleton.common.dashboard.DashboardResult
 import dev.sumin.skeleton.common.dashboard.DashboardUnit
+import dev.sumin.skeleton.common.dashboard.DashboardWaterfall
+import dev.sumin.skeleton.common.dashboard.DashboardWaterfallCurrency
+import dev.sumin.skeleton.common.dashboard.DashboardWaterfallStep
 import dev.sumin.skeleton.dashboardtest.FakeMetric
 import dev.sumin.skeleton.dashboardtest.ok
 import java.time.Duration
@@ -13,14 +17,15 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** 돈 모양: 그래프 통화는 타일 첫 통화 하나(이번 · 직전 같이), 매출 0 은 통화가 있는 0 한 줄, 퍼널 묶음 상한 */
 class DashboardAssemblerTest {
     private val zone = ZoneId.of("Asia/Seoul")
     private val period = DashboardRangeParser(zone) { Instant.parse("2026-10-26T03:00:00Z") }.parse("2026-10-20", "2026-10-26")
 
-    private fun assembler(vararg metrics: FakeMetric, currency: String = "", funnel: DashboardFunnel? = null, maxCohort: Int = 50_000) =
-        DashboardAssembler({ metrics.toList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { currency }, Duration.ZERO, maxCohort)
+    private fun assembler(vararg metrics: FakeMetric, currency: String = "", funnel: DashboardFunnel? = null, maxCohort: Int = 50_000, waterfall: DashboardWaterfall? = null) =
+        DashboardAssembler({ metrics.toList() }, { emptyList() }, { funnel }, DashboardCache(Duration.ZERO), { currency }, Duration.ZERO, maxCohort) { waterfall }
 
     @Test
     fun `the series uses the first currency of the tile for this and the previous period`() {
@@ -42,6 +47,36 @@ class DashboardAssemblerTest {
         assertEquals(listOf(DashboardAmount(0, "USD")), assembler(quiet).overview(period, compare = false).metrics.single().value)
         val compared = assembler(quiet, currency = "KRW").overview(period, compare = true).metrics.single()
         assertEquals(listOf(DashboardAmount(500, "USD")), compared.previousValue)
+    }
+
+    private fun bridge(currency: String, net: Long) = DashboardWaterfallCurrency(currency, listOf(DashboardWaterfallStep("net", "Net revenue", net, DashboardWaterfallStep.Kind.SUBTOTAL)))
+
+    private fun waterfall(call: (DashboardRange) -> DashboardResult<List<DashboardWaterfallCurrency>>) = object : DashboardWaterfall {
+        override val key = "w"
+        override val label = "W"
+        override fun steps(range: DashboardRange) = call(range)
+    }
+
+    @Test
+    fun `the revenue bridge comes as is, the configured currency first then the bigger net`() {
+        val w = waterfall { DashboardResult(DashboardResult.Status.OK, listOf(bridge("EUR", 10), bridge("USD", -990), bridge("KRW", 5))) }
+
+        val response = assembler(waterfall = w, currency = "KRW").overview(period, compare = false).waterfall!!
+
+        assertEquals("w", response.key)
+        assertEquals("OK", response.status.name)
+        assertEquals(listOf("KRW", "USD", "EUR"), response.currencies.map { it.currency })
+        assertEquals(-990L, response.currencies[1].steps.single().amount)
+    }
+
+    @Test
+    fun `a failing revenue bridge is only that card in error, no bridge bean means no card`() {
+        val response = assembler(FakeMetric("m") { ok(DashboardAmount(1)) }, waterfall = waterfall { error("db down") }).overview(period, compare = false)
+
+        assertEquals("ERROR", response.waterfall!!.status.name)
+        assertEquals(emptyList(), response.waterfall!!.currencies)
+        assertEquals("OK", response.metrics.single().status.name)
+        assertNull(assembler().overview(period, compare = false).waterfall)
     }
 
     @Test

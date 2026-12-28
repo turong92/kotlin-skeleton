@@ -55,7 +55,7 @@ class DashboardLayouts(
 
     companion object {
         /** 늘 있는 카드: 타일 · 큰 그래프 · 퍼널 · 앱 통계 · 새/재방문 작은 카드(`ga.returning` 이 붙었을 때만 그려진다) */
-        val FIXED_CARDS = setOf("tiles", "chart", "funnel", "app", "returning")
+        val FIXED_CARDS = setOf("tiles", "chart", "funnel", "app", "returning", "waterfall")
         private val COMMON_GROUPS = listOf("traffic", "pages", "geo")
         const val MAX_JSON = 4000
         private const val MAX_KEYS = 100

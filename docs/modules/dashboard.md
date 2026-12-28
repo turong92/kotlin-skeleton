@@ -32,6 +32,7 @@
 - **카드 더하기**: 계약 타입은 `platform` 의 `dev.sumin.skeleton.common.dashboard` 에 있다(모듈이 `dashboard` 를 컴파일에 끌어오지 않고 기여하려고). 빈으로 두면 끝이다.
   - 타일: `DashboardMetric` — `key` · `label` · `unit` · `source` · `order` · `value(range)` · `series(range, interval)`. `comparable = false` 면 직전 기간을 계산하지 않는다.
   - 순위 탭: `DashboardRanking` — `group`(`traffic` · `pages` · `geo` · `app`) · `columns` · `top(range, limit)`.
+  - 매출 계단: `DashboardWaterfall` 빈 하나 — `steps(range)` 가 통화마다 단계 목록(`START` · `DELTA` · `SUBTOTAL` · `TOTAL`, `TOTAL` 의 `parts`)을 준다. 조립기는 손대지 않고 통화 순서만 정한다(설정 통화 먼저, 그다음 `net` 단계 절댓값). 카드 키 `waterfall`.
   - 기여는 예외 대신 `DashboardResult(status = NOT_CONNECTED | NO_HISTORY | ERROR)` 로 말하게 한다. 던져도 그 카드만 `ERROR` 가 되고 로그에는 예외 종류만 남는다 — 메시지에 비밀이 있을 수 있어서다.
   - 기여하는 쪽 모듈의 자동 설정은 `@ConditionalOnClass(name = ["dev.sumin.skeleton.dashboard.DashboardAutoConfiguration"])` 로 등록한다. 기여 모듈이 `dashboard` 를 `compileOnly` 로도 끌어오지 않아야 `new-project.sh` 가 대시보드 소스를 안 따라 보낸다.
   - 프로젝트 모드(`skeleton.projects`)에서는 `value`/`series`/`top` 이 요청의 프로젝트 문맥 안에서 불린다 — 자기 프로젝트의 숫자만 돌려준다. 캐시 키가 프로젝트마다 따로다.

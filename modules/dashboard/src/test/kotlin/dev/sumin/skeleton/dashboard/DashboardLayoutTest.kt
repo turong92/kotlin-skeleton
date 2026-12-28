@@ -71,6 +71,14 @@ class DashboardLayoutTest {
     }
 
     @Test
+    fun `the revenue bridge card can be moved and hidden`() {
+        save(a, """{"hidden":["waterfall"],"order":["waterfall","tiles"]}""").andExpect(status().isOk)
+
+        mvc.perform(get(LAYOUT).principal(a)).andExpect(status().isOk)
+            .andExpect(jsonPath("$.value.order[0]").value("waterfall")).andExpect(jsonPath("$.value.hidden[0]").value("waterfall"))
+    }
+
+    @Test
     fun `without dashboard read it is 403, anonymous 401`() {
         val other = operator("acc_other", "USER")
         mvc.perform(get(LAYOUT)).andExpect(status().isUnauthorized)

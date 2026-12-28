@@ -6,6 +6,7 @@ import dev.sumin.skeleton.common.dashboard.DashboardInterval
 import dev.sumin.skeleton.common.dashboard.DashboardResult
 import dev.sumin.skeleton.common.dashboard.DashboardRow
 import dev.sumin.skeleton.common.dashboard.DashboardUnit
+import dev.sumin.skeleton.common.dashboard.DashboardWaterfallStep
 import java.time.Instant
 
 // 계약 C1 (docs/dashboard-http-contract.md) — 필드 이름이 곧 프런트 `@skeleton/dashboard` 의 타입이다
@@ -51,10 +52,25 @@ data class DashboardFunnelReferenceResponse(val key: String, val label: String, 
 /** `status` — `OK` · `TOO_LARGE`(묶음이 상한을 넘었다, `steps` 는 비어 있다 — 기간을 줄인다) · `ERROR`(계산이 실패했다, `steps` 는 비어 있다) */
 data class DashboardFunnelResponse(val status: String, val steps: List<DashboardFunnelStepResponse>, val reference: DashboardFunnelReferenceResponse?)
 
+/** 매출 계단 한 통화 — `steps` 는 기여 그대로(`kind`: START · DELTA · SUBTOTAL · TOTAL, `parts` 는 TOTAL 의 겹) */
+data class DashboardWaterfallCurrencyResponse(val currency: String, val steps: List<DashboardWaterfallStep>)
+
+/** `status` 가 `ERROR` 면 `currencies` 는 비어 있다. 통화 순서: 설정 통화 먼저, 그다음 순매출(절댓값)이 큰 순 */
+data class DashboardWaterfallResponse(
+    val key: String,
+    val label: String,
+    val link: String?,
+    val status: DashboardResult.Status,
+    val freshness: DashboardFreshnessResponse?,
+    val currencies: List<DashboardWaterfallCurrencyResponse>,
+)
+
 data class DashboardOverviewResponse(
     val range: DashboardRangeResponse,
     val previous: DashboardPreviousResponse?,
     val metrics: List<DashboardMetricResponse>,
     val rankings: List<DashboardRankingResponse>,
     val funnel: DashboardFunnelResponse?,
+    /** 매출 계단 기여 빈이 없으면 `null` */
+    val waterfall: DashboardWaterfallResponse?,
 )

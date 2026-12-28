@@ -31,7 +31,18 @@ Conventions (envelope, error body, tokens): [account-http-contract.md](account-h
   "rankings": [ { "key": "cloudflare.referrers", "group": "traffic", "label": "Sources", "source": "cloudflare",
       "status": "NOT_CONNECTED", "freshness": null, "columns": ["Source", "Visits"], "rows": [ { "label": "google.com", "values": [120] } ] } ],
   "funnel": { "status": "OK", "steps": [ { "key": "account.signed-up", "label": "Signed up", "reached": 128, "rate": 1.0 } ],
-              "reference": { "key": "cloudflare.visits", "label": "Visits", "value": 3200, "rate": 0.04 } } } }
+              "reference": { "key": "cloudflare.visits", "label": "Visits", "value": 3200, "rate": 0.04 } },
+  "waterfall": { "key": "payment.revenue-bridge", "label": "Revenue bridge", "link": "/admin/payments", "status": "OK", "freshness": { "kind": "LIVE", "asOf": "2026-10-26T03:00:00Z" },
+      "currencies": [ { "currency": "KRW", "steps": [
+        { "key": "gross", "label": "Before discounts", "amount": 18000, "kind": "START", "parts": null },
+        { "key": "discount", "label": "Discounts", "amount": -3000, "kind": "DELTA", "parts": null },
+        { "key": "paid", "label": "Paid", "amount": 15000, "kind": "SUBTOTAL", "parts": null },
+        { "key": "refunds", "label": "Refunds", "amount": -1000, "kind": "DELTA", "parts": null },
+        { "key": "net", "label": "Net revenue", "amount": 14000, "kind": "SUBTOTAL", "parts": null },
+        { "key": "fees", "label": "Fees", "amount": -132, "kind": "DELTA", "parts": null },
+        { "key": "payout", "label": "To be paid out", "amount": 13868, "kind": "TOTAL",
+          "parts": [ { "key": "settled", "label": "Settled", "amount": 3868 }, { "key": "pending", "label": "Not settled yet", "amount": 5000 },
+                     { "key": "unreported.naverpay", "label": "naverpay", "amount": 5000 } ] } ] } ] } } } }
 ```
 
 - `previous`, `previousValue`, `previousSeries` are `null` unless `compare=true`. Even with `compare=true` a metric that says it cannot be compared (an app's own tile whose past values are not kept) has `previousValue` and `previousSeries` `null`: show "not comparable" instead of a delta. With `interval: HOUR` (one day) `auth-session.active` has a single point, the day's total — activity is recorded per day, not per hour. The built-in tiles are all comparable (`auth-session.active` counts distinct accounts from a daily activity record, so past periods use the same definition).
@@ -42,6 +53,7 @@ Conventions (envelope, error body, tokens): [account-http-contract.md](account-h
 - `status`: `OK` · `NOT_CONNECTED` (no key configured) · `NO_HISTORY` (a past period without `dashboard-jdbc`) · `ERROR` (the source failed — the response is still `200`). Anything but `OK` has an empty `value` / `series` / `rows` and, mostly, `freshness: null`.
 - `freshness.kind`: `LIVE` (`asOf` = when the server computed it) · `CACHED` (`asOf` = when it was fetched from the outside) · `DAILY` (`asOf` = when the daily load ran).
 - `rankings` hold the top 10 rows; `group` is `traffic` · `pages` · `geo` · `app` (a card per group, a tab per ranking). `funnel` is `null` when the app has no cohort source; otherwise it has a `status`: `OK` · `TOO_LARGE` (the cohort of the period exceeds 50,000 accounts — `steps` is empty, shorten the period) · `ERROR` (the calculation failed — `steps` is empty). With `OK` the first step is the cohort itself (`rate` 1.0), the other `rate`s are against the cohort size. The funnel is cached for 5 minutes, the other numbers for 75 seconds (`skeleton.dashboard.cache`). `reference` (anonymous visits, not part of the cohort) is `null` when the app has no such metric or it is not `OK`; its `rate` is cohort size / visits.
+- `waterfall` (the revenue bridge) is `null` when no module contributes one (`payment-jdbc` does). `status` `ERROR` → `currencies` is empty. One bridge per currency, **never summed**, in the tile order (configured currency first, then by absolute net). `steps` are drawn left to right as given: `kind` `START` (a bar from zero) · `DELTA` (a floating step, negative goes down) · `SUBTOTAL` (a bar from zero, a check point) · `TOTAL` (the last bar, from zero). Step keys from `payment-jdbc`: `gross` · `discount` (only when there were discounts) · `paid` · `refunds` · **`net` = the `payment.net-revenue` tile, always** · `fees` (only when at least one fee line the provider reported falls in the period; a returned fee is positive) · `tax` (only when a provider withheld tax, e.g. a merchant of record) · `payout` = `net` + `fees` + `tax`. Only the `TOTAL` has `parts`, and they add up to it exactly: `settled` (always — the part whose fee is known, minus fees and tax) · `pending` (a provider that reports fees has not reported this part yet) · `unreported.<provider>` (a provider that never reports fees; `label` is the provider id). Unknown fees are never estimated: draw `pending` / `unreported.*` as their own segments of the last bar. Amounts are in the currency's smallest unit.
 - `ga.returning` is a **ranking**, not a tile: group `traffic`, columns `["Visitors", "Users"]`, exactly two rows `New` and `Returning` with the user counts (`values: [n]`). The screen computes the share from the two counts. (Five GA rankings in all, as in the key list below.)
 - Tile keys: `cloudflare.visits` · `cloudflare.pageviews` · `account.signed-up` · `auth-session.active` · `payment.net-revenue` · `payment.paid-count`. Ranking keys: `cloudflare.{referrers,paths,countries,devices}` · `ga.{channels,campaigns,landing-pages,page-transitions,returning}` · `app.*`.
 
@@ -72,7 +84,7 @@ Needs `dashboard.read`. **Your own settings only** — there is no account id in
 { "value": { "hidden": ["cloudflare.pageviews", "funnel"], "order": ["tiles", "chart", "rankings.traffic", "rankings.pages", "rankings.geo", "funnel", "app"] } }
 ```
 - `hidden`: card keys and tile / ranking keys that are switched off. `order`: card keys in display order.
-- **Card keys (canonical)**: `tiles` · `chart` · `funnel` · `app` · `returning` (the small new / returning card, drawn only when `ga.returning` exists) · `rankings.<group>` for the ranking groups — `rankings.traffic`, `rankings.pages`, `rankings.geo` always, and `rankings.<group>` for any `group` a ranking of this app has in the overview response. The `app` ranking group is drawn as the `app` card. A card key the server does not know is `400`.
+- **Card keys (canonical)**: `tiles` · `chart` · `funnel` · `app` · `returning` (the small new / returning card, drawn only when `ga.returning` exists) · `waterfall` (the revenue bridge, drawn only when `waterfall` is not `null`) · `rankings.<group>` for the ranking groups — `rankings.traffic`, `rankings.pages`, `rankings.geo` always, and `rankings.<group>` for any `group` a ranking of this app has in the overview response. The `app` ranking group is drawn as the `app` card. A card key the server does not know is `400`.
 - GET before any save answers the empty default `{ "hidden": [], "order": [] }`. PUT replaces everything (body `{ hidden, order }`, missing = empty) and answers what was stored.
 - `400 DASHBOARD.LAYOUT_INVALID`: a key the app does not know (not a card key and not a tile / ranking of this app), a duplicate, an `order` entry that is not a card key, too many keys, or more than 4000 characters when stored.
 
