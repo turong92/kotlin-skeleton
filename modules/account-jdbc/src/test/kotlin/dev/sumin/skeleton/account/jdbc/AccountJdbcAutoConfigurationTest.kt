@@ -6,6 +6,7 @@ import dev.sumin.skeleton.account.InMemoryAccountRepository
 import dev.sumin.skeleton.account.events.AccountEventListener
 import dev.sumin.skeleton.account.token.InMemoryOneTimeTokenStore
 import dev.sumin.skeleton.account.token.OneTimeTokenStore
+import dev.sumin.skeleton.common.dashboard.DashboardCohortSegments
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
 import javax.sql.DataSource
 import kotlin.test.Test
@@ -47,6 +48,18 @@ class AccountJdbcAutoConfigurationTest {
     fun `audit is written only when switched on`() {
         runner.withUserConfiguration(Infra::class.java).withPropertyValues("skeleton.account.audit.enabled=true").run { ctx ->
             assertTrue(ctx.getBeansOfType(AccountEventListener::class.java).values.any { it is JdbcAccountAuditListener })
+        }
+    }
+
+    @Test
+    fun `the flow segments exist only while the signup source switch is on - off means the dashboard has no flow card`() {
+        val dashboard = runner.withConfiguration(AutoConfigurations.of(AccountDashboardAutoConfiguration::class.java)).withUserConfiguration(Infra::class.java)
+        dashboard.run { ctx ->
+            assertTrue(ctx.getBeansOfType(DashboardCohortSegments::class.java).isEmpty(), "switch off by default")
+            assertTrue(ctx.containsBean("accountSignedUpCohort"), "the funnel cohort is still there")
+        }
+        dashboard.withPropertyValues("skeleton.account.signup-source.enabled=true").run { ctx ->
+            assertTrue(ctx.getBean(DashboardCohortSegments::class.java) is AccountSignupSegments)
         }
     }
 

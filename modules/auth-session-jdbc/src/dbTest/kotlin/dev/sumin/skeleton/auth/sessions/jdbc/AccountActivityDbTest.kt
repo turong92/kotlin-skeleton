@@ -87,4 +87,19 @@ class AccountActivityDbTest {
         assertEquals(1, ReturnedStep(SessionDb.jdbc) { zone }.reached(listOf(DashboardCohortMember("acc_a", joinedEarly), DashboardCohortMember("acc_b", joinedEarly))))
         assertEquals(0, ReturnedStep(SessionDb.jdbc) { zone }.reached(listOf(DashboardCohortMember("acc_b", joined))))   // 가입일이 10-21 이면 10-21 활동은 「이후」가 아니다
     }
+
+    @Test
+    fun `the came-back step names the accounts it counts - as many as reached`() {
+        store.recordActive("acc_a", day("2026-10-20"))   // 가입한 날만
+        store.recordActive("acc_b", day("2026-10-21"))
+        store.recordActive("acc_c", day("2026-10-25"))
+        val joinedEarly = Instant.parse("2026-10-20T01:00:00Z")   // 서울 10-20
+        val cohort = listOf("acc_a", "acc_b", "acc_c", "acc_none").map { DashboardCohortMember(it, joinedEarly) }
+        val step = ReturnedStep(SessionDb.jdbc) { zone }
+
+        val ids = step.reachedAccounts(cohort)
+
+        assertEquals(setOf("acc_b", "acc_c"), ids)
+        assertEquals(step.reached(cohort), ids!!.size.toLong())
+    }
 }

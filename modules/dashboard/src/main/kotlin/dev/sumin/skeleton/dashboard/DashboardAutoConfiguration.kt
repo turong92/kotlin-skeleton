@@ -2,6 +2,7 @@ package dev.sumin.skeleton.dashboard
 
 import dev.sumin.skeleton.common.authz.AuthzAutoConfiguration
 import dev.sumin.skeleton.common.authz.PermissionDeclaration
+import dev.sumin.skeleton.common.dashboard.DashboardCohortSegments
 import dev.sumin.skeleton.common.dashboard.DashboardCohortSource
 import dev.sumin.skeleton.common.dashboard.DashboardFunnel
 import dev.sumin.skeleton.common.dashboard.DashboardFunnelStep
@@ -57,6 +58,7 @@ class DashboardAutoConfiguration {
         cohorts: ObjectProvider<DashboardCohortSource>,
         steps: ObjectProvider<DashboardFunnelStep>,
         waterfall: ObjectProvider<DashboardWaterfall>,
+        segments: ObjectProvider<DashboardCohortSegments>,
     ): DashboardAssembler = DashboardAssembler(
         metrics = { metrics.orderedStream().toList() },
         rankings = { rankings.orderedStream().toList() },
@@ -67,6 +69,7 @@ class DashboardAutoConfiguration {
         currency = settings::currency,
         funnelTtl = properties.cache.funnel,
         maxCohort = properties.funnel.maxCohort,
+        segments = { segments.getIfAvailable() },
         waterfall = { waterfall.getIfAvailable() },
     )
 

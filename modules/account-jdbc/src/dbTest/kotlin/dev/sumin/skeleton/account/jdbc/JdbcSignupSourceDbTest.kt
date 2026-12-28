@@ -60,4 +60,15 @@ class JdbcSignupSourceDbTest {
         assertNull(store.find("gone"))
         assertEquals("ads", store.find("kept")?.source)
     }
+
+    @Test
+    fun `the flow segments map each cohort account to its source and leave out accounts without a row`() {
+        account("s1"); account("s2"); account("s3"); account("outside")
+        store.saveIfAbsent("s1", SignupSource("newsletter", "email", null, null), at)
+        store.saveIfAbsent("s2", SignupSource(SignupSource.DIRECT, null, null, null), at)
+        store.saveIfAbsent("outside", SignupSource("ads", null, null, null), at)   // 묶음 밖
+        val cohort = listOf("s1", "s2", "s3").map { dev.sumin.skeleton.common.dashboard.DashboardCohortMember(it, at) }
+
+        assertEquals(mapOf("s1" to "newsletter", "s2" to SignupSource.DIRECT), AccountSignupSegments(AccountDb.jdbc).segmentOf(cohort))
+    }
 }

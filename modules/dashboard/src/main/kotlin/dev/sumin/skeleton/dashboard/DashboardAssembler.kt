@@ -1,6 +1,8 @@
 package dev.sumin.skeleton.dashboard
 
 import dev.sumin.skeleton.common.dashboard.DashboardAmount
+import dev.sumin.skeleton.common.dashboard.DashboardCohortMember
+import dev.sumin.skeleton.common.dashboard.DashboardCohortSegments
 import dev.sumin.skeleton.common.dashboard.DashboardFreshness
 import dev.sumin.skeleton.common.dashboard.DashboardFunnel
 import dev.sumin.skeleton.common.dashboard.DashboardFunnelStep
@@ -11,6 +13,7 @@ import dev.sumin.skeleton.common.dashboard.DashboardResult
 import dev.sumin.skeleton.common.dashboard.DashboardUnit
 import dev.sumin.skeleton.common.dashboard.DashboardWaterfall
 import dev.sumin.skeleton.common.dashboard.DashboardWaterfallCurrency
+import dev.sumin.skeleton.dashboard.web.DashboardFlowResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFreshnessResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelReferenceResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelResponse
@@ -38,18 +41,21 @@ class DashboardAssembler(
     private val currency: () -> String,
     private val funnelTtl: Duration = Duration.ofMinutes(5),
     private val maxCohort: Int = 50_000,
+    private val segments: () -> DashboardCohortSegments? = { null },
     private val waterfall: () -> DashboardWaterfall? = { null },
 ) {
     fun overview(period: DashboardPeriod, compare: Boolean): DashboardOverviewResponse {
         val tiles = metrics().sortedWith(compareBy({ it.order }, { it.key }))
         val responses = tiles.map { metric(it, period, compare) }
+        val cohort = cohortResult(period.range)
         return DashboardOverviewResponse(
             range = DashboardRangeResponse(period.fromDate.toString(), period.toDate.toString(), period.zone.id, period.interval),
             previous = if (compare) DashboardPreviousResponse(period.previousFromDate.toString(), period.previousToDate.toString()) else null,
             metrics = responses,
             rankings = rankings().sortedWith(compareBy({ it.group }, { it.order }, { it.key })).map { ranking(it, period.range, OVERVIEW_ROWS) },
-            funnel = funnel(period.range, responses),
+            funnel = cohort?.let { (definition, counts) -> funnel(definition, counts, responses) },
             waterfall = waterfall(period.range),
+            flow = cohort?.second?.let(::flow),
         )
     }
 
@@ -125,26 +131,52 @@ class DashboardAssembler(
         )
     }
 
-    private fun funnel(range: DashboardRange, tiles: List<DashboardMetricResponse>): DashboardFunnelResponse? {
+    /**
+     * 퍼널과 흐름도가 같은 묶음을 한 번만 읽는다(캐시 한 칸). 흐름도는 묶음을 칸으로 나누는 빈이 있을 때만 계산하고,
+     * 그 계산이 실패해도 퍼널은 그대로 센다(흐름도만 `ERROR`, 그 결과는 캐시하지 않는다).
+     */
+    private fun cohortResult(range: DashboardRange): Pair<DashboardFunnel, FunnelResult>? {
         val definition = funnel() ?: return null
-        val counts = cache.get("f|${range.from}|${range.to}", ttl = funnelTtl, cacheable = { it !is FunnelResult.Failed }) {
+        val segments = segments()
+        val cacheable = { r: FunnelResult -> r !is FunnelResult.Failed && (r as? FunnelResult.Counted)?.flow?.status != "ERROR" }
+        val counts = cache.get("f|${range.from}|${range.to}|${segments?.key.orEmpty()}", ttl = funnelTtl, cacheable = cacheable) {
             try {
                 val cohort = definition.cohort.members(range, maxCohort)
                 if (cohort.size > maxCohort) {
-                    FunnelResult.TooLarge
+                    FunnelResult.TooLarge(flow = segments != null)
                 } else {
-                    FunnelResult.Counted(cohort.size.toLong(), definition.steps.sortedWith(compareBy({ it.order }, { it.key })).map { it to it.reached(cohort) })
+                    val steps = definition.steps.sortedWith(compareBy({ it.order }, { it.key }))
+                    FunnelResult.Counted(cohort.size.toLong(), steps.map { it to it.reached(cohort) }, segments?.let { flowOf(definition, cohort, steps, it) })
                 }
             } catch (e: Exception) {
                 log.warn("Dashboard funnel failed: {}", e.javaClass.simpleName)
                 log.debug("Dashboard funnel failure", e)
-                FunnelResult.Failed
+                FunnelResult.Failed(flow = segments != null)
             }
         }.value
+        return definition to counts
+    }
+
+    private fun flowOf(definition: DashboardFunnel, cohort: List<DashboardCohortMember>, steps: List<DashboardFunnelStep>, segments: DashboardCohortSegments): DashboardFlowResponse =
+        try {
+            DashboardFlowBuilder.build(definition.cohort, cohort, steps, segments.segmentOf(cohort))
+        } catch (e: Exception) {
+            log.warn("Dashboard flow failed: {}", e.javaClass.simpleName)
+            log.debug("Dashboard flow failure", e)
+            DashboardFlowBuilder.empty("ERROR")
+        }
+
+    private fun flow(counts: FunnelResult): DashboardFlowResponse? = when (counts) {
+        is FunnelResult.Counted -> counts.flow
+        is FunnelResult.TooLarge -> if (counts.flow) DashboardFlowBuilder.empty("TOO_LARGE") else null
+        is FunnelResult.Failed -> if (counts.flow) DashboardFlowBuilder.empty("ERROR") else null
+    }
+
+    private fun funnel(definition: DashboardFunnel, counts: FunnelResult, tiles: List<DashboardMetricResponse>): DashboardFunnelResponse {
         val counted = when (counts) {
             is FunnelResult.Counted -> counts
-            FunnelResult.TooLarge -> return DashboardFunnelResponse("TOO_LARGE", emptyList(), null)
-            FunnelResult.Failed -> return DashboardFunnelResponse("ERROR", emptyList(), null)
+            is FunnelResult.TooLarge -> return DashboardFunnelResponse("TOO_LARGE", emptyList(), null)
+            is FunnelResult.Failed -> return DashboardFunnelResponse("ERROR", emptyList(), null)
         }
         val size = counted.size
         val reference = definition.referenceMetricKey?.let { key ->
@@ -175,9 +207,10 @@ class DashboardAssembler(
     }
 
     private sealed interface FunnelResult {
-        class Counted(val size: Long, val reached: List<Pair<DashboardFunnelStep, Long>>) : FunnelResult
-        data object TooLarge : FunnelResult
-        data object Failed : FunnelResult
+        class Counted(val size: Long, val reached: List<Pair<DashboardFunnelStep, Long>>, val flow: DashboardFlowResponse?) : FunnelResult
+        /** [flow] — 흐름도도 그려야 했나(칸 빈이 있었나) */
+        class TooLarge(val flow: Boolean) : FunnelResult
+        class Failed(val flow: Boolean) : FunnelResult
     }
 
     /** 돈은 설정 통화가 먼저, 나머지는 금액(절댓값)이 큰 순 — 첫 줄 통화가 그래프 통화다. 돈이 아니거나 숫자가 없으면 그대로 */

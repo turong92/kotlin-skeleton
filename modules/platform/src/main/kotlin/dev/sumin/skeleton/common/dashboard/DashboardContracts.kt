@@ -83,6 +83,23 @@ interface DashboardFunnelStep {
     val order: Int
 
     fun reached(cohort: List<DashboardCohortMember>): Long
+
+    /**
+     * 묶음 중 이 단계에 닿은 계정 id — 유입 흐름도가 「가장 멀리 간 단계」를 정하려고 부른다. 크기는 [reached] 와 같아야 한다.
+     * 메모리에서만 쓰고 저장하지 않는다. null(기본)이면 이 단계는 흐름도에서 빠진다(퍼널에는 그대로 있다).
+     */
+    fun reachedAccounts(cohort: List<DashboardCohortMember>): Set<String>? = null
+}
+
+/**
+ * 퍼널 묶음의 사람을 칸(예: 가입 출처)으로 나눈다 — 유입 흐름도의 왼쪽 열. 빈 하나, 없으면 흐름도 카드가 없다.
+ * [segmentOf] 는 계정 id → 칸 값. 맵에 없는 계정은 「모름」으로 센다. 메모리에서만 쓰고 저장하지 않는다.
+ */
+interface DashboardCohortSegments {
+    val key: String
+    val label: String
+
+    fun segmentOf(cohort: List<DashboardCohortMember>): Map<String, String>
 }
 
 /**

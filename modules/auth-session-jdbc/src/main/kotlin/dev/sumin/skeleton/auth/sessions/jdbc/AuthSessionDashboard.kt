@@ -63,16 +63,19 @@ class ReturnedStep(private val jdbc: NamedParameterJdbcTemplate, private val zon
     override val label = "Came back"
     override val order = 20
 
-    override fun reached(cohort: List<DashboardCohortMember>): Long {
+    override fun reached(cohort: List<DashboardCohortMember>): Long = reachedAccounts(cohort).size.toLong()
+
+    override fun reachedAccounts(cohort: List<DashboardCohortMember>): Set<String> {
         val zone = zone()
         val joined = cohort.associate { it.accountId to it.joinedAt.atZone(zone).toLocalDate() }
-        var reached = 0L
+        val reached = HashSet<String>()
         joined.keys.chunked(CHUNK).forEach { ids ->
             jdbc.query(
                 "select account_id, max(day) as last_day from auth_account_activity where account_id in (:ids) group by account_id",
                 mapOf("ids" to ids),
             ) { rs ->
-                if (rs.getObject("last_day", LocalDate::class.java).isAfter(joined.getValue(rs.getString("account_id")))) reached++
+                val id = rs.getString("account_id")
+                if (rs.getObject("last_day", LocalDate::class.java).isAfter(joined.getValue(id))) reached += id
             }
         }
         return reached

@@ -73,4 +73,23 @@ data class DashboardOverviewResponse(
     val funnel: DashboardFunnelResponse?,
     /** 매출 계단 기여 빈이 없으면 `null` */
     val waterfall: DashboardWaterfallResponse?,
+    /** 유입 흐름도 — 퍼널이 없거나 묶음을 칸으로 나누는 빈(가입 출처, 스위치가 꺼지면 없다)이 없으면 `null` */
+    val flow: DashboardFlowResponse?,
+)
+
+/** 흐름도 노드. `column` 은 [DashboardFlowResponse.columns] 의 하나(`source` · `reached`), `id` 는 `source:<값>` · `source:(other)` · `source:(unknown)` · `reached:<단계 키>` */
+data class DashboardFlowNodeResponse(val id: String, val column: String, val label: String)
+
+/** 띠 — `from`(출처) → `to`(가장 멀리 간 단계) 사람 수. 0 인 띠는 없다 */
+data class DashboardFlowLinkResponse(val from: String, val to: String, val value: Long)
+
+/**
+ * `status` — `OK` · `TOO_LARGE`(퍼널 묶음 상한, 노드 · 띠는 비어 있다) · `ERROR`. 한 사람은 띠 하나 — 띠 합 = 퍼널 첫 단계 수.
+ * 노드 순서: 출처는 사람 많은 순(상위 6) → `(other)` → `(unknown)`, 단계는 묶음(가입만) → 퍼널 `order` 순(계정 id 를 주지 않는 단계는 빠진다).
+ */
+data class DashboardFlowResponse(
+    val status: String,
+    val columns: List<String>,
+    val nodes: List<DashboardFlowNodeResponse>,
+    val links: List<DashboardFlowLinkResponse>,
 )

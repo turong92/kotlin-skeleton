@@ -71,11 +71,12 @@ class DashboardLayoutTest {
     }
 
     @Test
-    fun `the revenue bridge card can be moved and hidden`() {
-        save(a, """{"hidden":["waterfall"],"order":["waterfall","tiles"]}""").andExpect(status().isOk)
+    fun `the revenue bridge and flow cards can be moved and hidden`() {
+        save(a, """{"hidden":["waterfall","flow"],"order":["waterfall","flow","tiles"]}""").andExpect(status().isOk)
 
         mvc.perform(get(LAYOUT).principal(a)).andExpect(status().isOk)
             .andExpect(jsonPath("$.value.order[0]").value("waterfall")).andExpect(jsonPath("$.value.hidden[0]").value("waterfall"))
+            .andExpect(jsonPath("$.value.order[1]").value("flow")).andExpect(jsonPath("$.value.hidden[1]").value("flow"))
     }
 
     @Test

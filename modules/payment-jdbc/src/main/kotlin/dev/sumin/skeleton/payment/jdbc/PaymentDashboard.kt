@@ -158,4 +158,16 @@ class PaidStep(private val jdbc: NamedParameterJdbcTemplate, private val orders:
             ) ?: 0L
         }
     }
+
+    /** [reached] 와 같은 조건으로 계정 id 를 고른다 — 유입 흐름도용 */
+    override fun reachedAccounts(cohort: List<DashboardCohortMember>): Set<String> {
+        val (mode, modeParams) = orders.clause()
+        return cohort.map { it.accountId }.distinct().chunked(1000).flatMapTo(HashSet()) { ids ->
+            jdbc.queryForList(
+                "select distinct o.account_id from payment_orders o where o.account_id in (:ids) and o.paid_at is not null and $mode",
+                mapOf("ids" to ids) + modeParams,
+                String::class.java,
+            ).filterNotNull()
+        }
+    }
 }

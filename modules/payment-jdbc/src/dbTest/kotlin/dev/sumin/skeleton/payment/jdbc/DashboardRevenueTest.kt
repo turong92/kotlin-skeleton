@@ -157,4 +157,22 @@ class DashboardRevenueTest {
         PaymentDb.jdbc.update("delete from payment_orders where provider <> 'exempt'", emptyMap<String, Any>())
         assertEquals(0L, PaidStep(PaymentDb.jdbc, orders).reached(listOf(account)), "only exempt orders left: nobody paid")
     }
+
+    @Test
+    fun `the paid step names the accounts it counts - as many as reached, unpaid, other-mode and exempt orders left out`() {
+        paid("ord_a1", "KRW", 1000, "2026-10-13T01:00:00Z", account = "acc_a")
+        paid("ord_a2", "KRW", 2000, "2026-10-14T01:00:00Z", account = "acc_a")   // 두 번 결제해도 한 사람
+        paid("ord_b", "KRW", 1000, null, status = "PENDING", account = "acc_b")   // 결제 안 함
+        paid("ord_c", "KRW", 1000, "2026-10-13T01:00:00Z", mode = "LIVE", account = "acc_c")   // 다른 모드
+        paid("ord_d", "KRW", 0, "2026-10-13T01:00:00Z", provider = "exempt", mode = "TEST", account = "acc_d")
+        paid("ord_e", "USD", 500, "2026-10-13T01:00:00Z", account = "acc_e")
+        val at = Instant.parse("2026-10-01T00:00:00Z")
+        val cohort = listOf("acc_a", "acc_b", "acc_c", "acc_d", "acc_e", "acc_none").map { dev.sumin.skeleton.common.dashboard.DashboardCohortMember(it, at) }
+        val step = PaidStep(PaymentDb.jdbc, orders)
+
+        val ids = step.reachedAccounts(cohort)
+
+        assertEquals(setOf("acc_a", "acc_e"), ids)
+        assertEquals(step.reached(cohort), ids!!.size.toLong())
+    }
 }
