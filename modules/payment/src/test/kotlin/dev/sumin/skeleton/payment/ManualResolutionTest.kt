@@ -174,6 +174,30 @@ class ManualResolutionTest {
     }
 
     @Test
+    fun `a REFUND_MISMATCH left without an open line is cleared by the operator and the order can be refunded again`() {
+        val (setup, line, _) = unresolvedRefund(RefundScript.TimeoutNotApplied)
+        val kit = setup.kit
+        // 열린 줄이 있는 동안은 주문 단위로 풀지 않는다 — 줄을 먼저 닫는다
+        assertFailsWith<PaymentOrderNotClosableException> { kit.manual.clearRefundReview(op, setup.order.id, confirmedAtProvider = true) }
+        // 표시가 찍힌 뒤 다른 길(웹훅 · 늦은 응답)이 줄을 닫았다 — 표시만 남아 다음 환불을 모두 막는다
+        kit.store.inTransaction { tx ->
+            tx.lockOrder(setup.order.id)
+            tx.updateRefund(tx.lockRefund(line.id)!!.copy(status = PaymentRefundStatus.FAILED, failureCode = RefundSettlement.NOT_APPLIED, openKey = null, completedAt = kit.time.now()))
+        }
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-2")) }
+
+        assertFailsWith<PaymentOrderCloseNeedsConfirmationException> { kit.manual.clearRefundReview(op, setup.order.id, confirmedAtProvider = false) }
+        kit.manual.clearRefundReview(op, setup.order.id, confirmedAtProvider = true)
+
+        assertNull(kit.order(setup.order.id).reviewReason)
+        assertEquals(listOf("payment.order.refund-review-cleared" to setup.order.id), actions(kit))
+        setup.inner.scriptRefund(RefundScript.Approve)
+        assertEquals(PaymentRefundStatus.SUCCEEDED, kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-3")).refund.status)
+        // 두 번째는 풀 것이 없다
+        assertFailsWith<PaymentOrderNotClosableException> { kit.manual.clearRefundReview(op, setup.order.id, confirmedAtProvider = true) }
+    }
+
+    @Test
     fun `a refund line that is not waiting for a person is not resolved by hand`() {
         val setup = paidWithoutLookup()
         setup.inner.scriptRefund(RefundScript.TimeoutApplied)

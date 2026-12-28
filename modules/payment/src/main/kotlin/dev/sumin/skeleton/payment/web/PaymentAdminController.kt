@@ -211,6 +211,17 @@ class PaymentAdminController(
         Response.ok(AdminOrderResponse.of(queries.operatorView(manual.resolveUnpaid(operator, id, confirmed(body)))))
 
     @Operation(
+        summary = "Clear a leftover refund flag by hand (operator)",
+        description = "Only for a provider that cannot be looked up, on an order flagged REFUND_MISMATCH whose refund lines are all closed (a webhook or a late answer closed them after the flag) and reviewed. " +
+            "Clears the flag so the next refund can go; a reason the flag held back is raised again. Body { confirmedAtProvider: true }. 409 ORDER_CLOSE_NEEDS_CONFIRMATION · 409 ORDER_NOT_CLOSABLE (a provider that can be looked up, an open or unreviewed line, no such flag) · 404.",
+    )
+    @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminOrderResponse::class)
+    @OperatorPermission(PaymentPermissions.OPERATE)
+    @PostMapping("/orders/{id}/clear-refund-review")
+    fun clearRefundReview(@RequestAttribute(OPERATOR_ATTRIBUTE) operator: String, @PathVariable id: String, @RequestBody body: JsonNode): DataResponse<AdminOrderResponse> =
+        Response.ok(AdminOrderResponse.of(queries.operatorView(manual.clearRefundReview(operator, id, confirmed(body)))))
+
+    @Operation(
         summary = "Resolve an unknown refund line by hand (operator)",
         description = "Only for a provider that cannot be looked up, on a PENDING line whose order is flagged REFUND_MISMATCH. Nothing is sent to the provider. " +
             "Body { succeeded, providerRefundId, confirmedAtProvider: true }: succeeded counts the line once (SUCCEEDED) and then needs the provider's refund id (400 without it), otherwise it closes as FAILED (NOT_APPLIED). The order's flag clears when no other line is open or unreviewed. " +

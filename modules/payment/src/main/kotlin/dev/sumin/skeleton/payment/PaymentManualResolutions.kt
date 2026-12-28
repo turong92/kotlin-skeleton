@@ -116,6 +116,24 @@ class PaymentManualResolutions(
         return outcome(recorded.first.id, replayed = recorded.second)
     }
 
+    /**
+     * 조회 없는 주문에 줄은 모두 닫혔는데 `REFUND_MISMATCH` 만 남은 경우(표시가 찍힌 뒤 웹훅 · 늦은 응답이 줄을 닫았다)를 푼다 — 남은 표시는 다음 환불을 모두 막는다.
+     * 열린 줄 · 못 본 성공 표시가 있거나 표시가 다른 이유면 `ORDER_NOT_CLOSABLE`. 칸이 막고 있던 이유는 다시 세운다.
+     */
+    fun clearRefundReview(operatorId: String, orderId: String, confirmedAtProvider: Boolean): PaymentOrder {
+        store.requireNoOpenTransaction("PaymentManualResolutions.clearRefundReview")
+        if (!confirmedAtProvider) throw PaymentOrderCloseNeedsConfirmationException()
+        val order0 = store.findOrder(orderId) ?: throw PaymentOrderNotFoundException()
+        if (canLookUp(order0)) throw PaymentOrderNotClosableException()
+        return store.inTransaction { tx ->
+            val order = tx.lockOrder(orderId) ?: throw PaymentOrderNotFoundException()
+            val ctx = ConvergeContext(order.providerMode, ConvergeSource.SYNC, PaymentActor.OPERATOR, operatorId, writer.now())
+            val cleared = clearIfSettled(tx, order, ctx) ?: throw PaymentOrderNotClosableException()
+            audit.record(OperatorAction(operatorId, "payment.order.refund-review-cleared", "payment-order", orderId))
+            cleared
+        }
+    }
+
     // --- 안쪽 ---
 
     private fun resolveOrder(
@@ -134,14 +152,14 @@ class PaymentManualResolutions(
         }
     }
 
-    /** 사람이 닫은 뒤 열린 줄도, 못 본 성공 표시도 없으면 `REFUND_MISMATCH` 를 푼다 — 그 표시가 칸을 쥔 동안 찍지 못한 이유는 다시 세운다. */
-    private fun clearIfSettled(tx: PaymentLedgerTx, order: PaymentOrder, ctx: ConvergeContext) {
-        if (order.reviewReason != PaymentReviewReason.REFUND_MISMATCH) return
+    /** 사람이 닫은 뒤 열린 줄도, 못 본 성공 표시도 없으면 `REFUND_MISMATCH` 를 푼다 — 그 표시가 칸을 쥔 동안 찍지 못한 이유는 다시 세운다. 풀지 않았으면 null. */
+    private fun clearIfSettled(tx: PaymentLedgerTx, order: PaymentOrder, ctx: ConvergeContext): PaymentOrder? {
+        if (order.reviewReason != PaymentReviewReason.REFUND_MISMATCH) return null
         val listed = tx.listRefunds(order.id)
-        if (listed.any { it.status == PaymentRefundStatus.PENDING || it.failureCode in RefundSettlement.UNREVIEWED_LANDINGS }) return
+        if (listed.any { it.status == PaymentRefundStatus.PENDING || it.failureCode in RefundSettlement.UNREVIEWED_LANDINGS }) return null
         val held = convergence.heldSince(tx, order.id, PaymentReviewReason.REFUND_MISMATCH)
         val cleared = writer.touch(tx, order, PaymentEventType.CONVERGED, ctx.actor, ctx.actorId, "REFUND_MISMATCH_CLEARED") { it.copy(reviewReason = null) }
-        if (held != null) convergence.flagReview(tx, cleared, held, ctx)
+        return if (held != null) convergence.flagReview(tx, cleared, held, ctx).order else cleared
     }
 
     /** 결제사 조회가 되면 사람이 아니라 「결제사와 맞추기」가 답이다. 꺼진 결제사도 물을 수 없다. */
