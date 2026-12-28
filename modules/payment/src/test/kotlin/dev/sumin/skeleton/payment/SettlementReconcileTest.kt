@@ -94,6 +94,26 @@ class SettlementReconcileTest {
     }
 
     @Test
+    fun `a payment paid and fully cancelled the same day shows only as a cancel line and is not missing at the provider`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        kit.refunds.refund("op_1", order.id, "OPERATOR", order.amount.amount, IdempotencyKey("r-1"))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
+        val refund = kit.store.listRefunds(order.id).single()
+        source.lines += SettlementTransaction(order.providerPaymentId!!, order.id, order.amount.amount, "KRW", SettlementTransactionKind.CANCEL, refund.completedAt!!)
+        reconcile()
+        assertEquals(0, recorded())
+        assertEquals(emptyList<String>(), alert.mismatched)
+    }
+
+    @Test
+    fun `a lowercase currency from the catalog is the same currency`(): Unit = with(Fixture()) {
+        val order = kit.paid()
+        source.lines += paidLine(order, currency = "krw")
+        reconcile()
+        assertEquals(0, recorded())
+    }
+
+    @Test
     fun `switched off - no task is queued and nothing is read`(): Unit = with(Fixture(enabled = false)) {
         kit.paid()
         reconcile()

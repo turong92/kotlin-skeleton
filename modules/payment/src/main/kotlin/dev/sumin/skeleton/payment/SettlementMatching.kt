@@ -48,13 +48,14 @@ fun matchSettlement(
         val order = ordersByKey[tx.providerPaymentId] ?: tx.orderId?.let { ordersById[it] }
         if (order == null) {
             mismatches += SettlementMismatch(SettlementMismatchKind.MISSING_IN_LEDGER, tx.orderId, tx.providerPaymentId)
-        } else if ((order.paidAmount ?: order.amount.amount) != tx.amount || order.amount.currency != tx.currency) {
+        } else if ((order.paidAmount ?: order.amount.amount) != tx.amount || order.amount.normalizedCurrency != tx.currency.trim().uppercase()) {
             mismatches += SettlementMismatch(SettlementMismatchKind.AMOUNT_MISMATCH, order.id, tx.providerPaymentId)
         }
     }
 
-    val paidKeys = payments.map { it.providerPaymentId }.toSet()
-    val paidOrderIds = payments.mapNotNull { it.orderId }.toSet()
+    // 결제사가 아는 결제 = 결제 줄과 취소 줄 모두 — 같은 날 결제 · 전액 취소된 결제는 정산 내역에 취소 줄 하나로만 나온다(토스 응답 예시)
+    val paidKeys = transactions.map { it.providerPaymentId }.toSet()
+    val paidOrderIds = transactions.mapNotNull { it.orderId }.toSet()
     orders.filter { inDay(it.paidAt) && !it.settlement.isOffProvider }
         .filterNot { it.providerPaymentId in paidKeys || it.id in paidOrderIds }
         .forEach { mismatches += SettlementMismatch(SettlementMismatchKind.MISSING_AT_PROVIDER, it.id, it.providerPaymentId) }

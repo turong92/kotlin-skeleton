@@ -30,7 +30,8 @@ data class TossPaymentProperties(
     /** 정산 조회(`GET /v1/settlements`) — `skeleton.payment.settlement-reconcile.enabled` 일 때만 쓴다. */
     val settlementPath: String = "/v1/settlements",
     /** 정산 조회 한 페이지의 줄 수(토스 최대 5000). */
-    val settlementPageSize: Int = 5000,
+    // 정산 줄 한 줄은 카드 · 수수료 칸까지 1KB 안팎 — 5000 줄 한 쪽은 skeleton.http.max-in-memory-size(기본 2MB)를 넘을 수 있어 1000 을 기본으로 둔다
+    val settlementPageSize: Int = 1000,
     /** 정산 조회 한 번의 제한 시간 — 토스는 최대 60초 걸릴 수 있다며 60초 이상을 권한다. */
     val settlementTimeout: Duration = Duration.ofSeconds(60),
 ) {
