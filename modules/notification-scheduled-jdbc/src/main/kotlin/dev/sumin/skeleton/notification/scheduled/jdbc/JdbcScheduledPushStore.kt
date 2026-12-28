@@ -82,7 +82,8 @@ class JdbcScheduledPushStore(
         if (won.isEmpty()) return emptyList()
         // 내 집기(claimed_until = until)인 줄만 - 그 사이 다른 훑기가 다시 집었다면 그 줄은 내 것이 아니다
         return jdbc.query(
-            "select * from scheduled_pushes where push_key in (:keys) and claimed_until = :until order by run_at",
+            "select push_key, recipient_id, run_at, title, body, link, advertising, attempts, claimed_until " +
+                "from scheduled_pushes where push_key in (:keys) and claimed_until = :until order by run_at",
             MapSqlParameterSource().addValue("keys", won).addValue("until", until),
         ) { rs, _ ->
             DuePush(

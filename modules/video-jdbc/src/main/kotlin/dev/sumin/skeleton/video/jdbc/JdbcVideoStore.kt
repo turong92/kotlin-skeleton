@@ -21,6 +21,13 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 
+/** toVideo 가 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val VIDEO_COLUMNS = "id, owner_account_id, purpose, visibility, status, upload_key, upload_id, upload_bytes, " +
+    "last_upload_activity_at, src_container, src_codec, src_codec_string, src_width, src_height, src_rotation, src_duration_ms, " +
+    "src_fps, src_bitrate, src_audio_codec, orig_key, orig_bytes, orig_sha256, compat_status, compat_key, compat_bytes, " +
+    "ladder_status, ladder_build, ladder_bytes, ladder_rungs, audio_status, audio_key, audio_bytes, poster_key, poster_w, poster_h, " +
+    "progress, attempts, lease_owner, lease_until, lane, fail_code, fail_detail, created_at, updated_at"
+
 /** 영상 저장 — 상태를 바꾸는 쓰기는 모두 한 문장의 조건부 갱신이라 동시에 온 호출 중 하나만 이긴다 */
 class JdbcVideoStore(
     private val jdbc: NamedParameterJdbcTemplate,
@@ -56,12 +63,12 @@ class JdbcVideoStore(
     }
 
     override fun find(id: String): Video? =
-        jdbc.query("select * from videos where id = :id", mapOf("id" to id)) { rs, _ -> rs.toVideo() }.firstOrNull()
+        jdbc.query("select $VIDEO_COLUMNS from videos where id = :id", mapOf("id" to id)) { rs, _ -> rs.toVideo() }.firstOrNull()
 
     override fun listByOwner(ownerAccountId: String, purpose: String?): List<Video> =
         jdbc.query(
             """
-            select * from videos where owner_account_id = :owner and status <> 'DELETED' ${if (purpose != null) "and purpose = :purpose" else ""}
+            select $VIDEO_COLUMNS from videos where owner_account_id = :owner and status <> 'DELETED' ${if (purpose != null) "and purpose = :purpose" else ""}
             order by created_at desc, id desc limit $LIST_LIMIT
             """.trimIndent(),
             MapSqlParameterSource().addValue("owner", ownerAccountId).addValue("purpose", purpose),
@@ -108,7 +115,7 @@ class JdbcVideoStore(
 
     override fun staleUploads(before: Instant, limit: Int): List<Video> =
         jdbc.query(
-            "select * from videos where status in ('UPLOADING', 'UPLOADED') and last_upload_activity_at < :before order by last_upload_activity_at, id limit :limit",
+            "select $VIDEO_COLUMNS from videos where status in ('UPLOADING', 'UPLOADED') and last_upload_activity_at < :before order by last_upload_activity_at, id limit :limit",
             MapSqlParameterSource().addValue("before", dialect.instantParam(before)).addValue("limit", limit),
         ) { rs, _ -> rs.toVideo() }
 

@@ -7,6 +7,9 @@ import java.sql.ResultSet
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
+/** block() 이 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val BLOCK_COLUMNS = "id, blocker_id, blocked_account_id, blocked_author_id, created_at"
+
 class JdbcUserBlockStore(
     private val jdbc: NamedParameterJdbcTemplate,
     private val dialect: SqlDialect,
@@ -24,13 +27,13 @@ class JdbcUserBlockStore(
 
     override fun find(blockerId: String, blockedAuthorId: String): UserBlock? =
         jdbc.query(
-            "select * from user_blocks where blocker_id = :me and blocked_author_id = :author",
+            "select $BLOCK_COLUMNS from user_blocks where blocker_id = :me and blocked_author_id = :author",
             mapOf("me" to blockerId, "author" to blockedAuthorId), ::block,
         ).firstOrNull()
 
     override fun page(blockerId: String, offset: Int, size: Int): List<UserBlock> =
         jdbc.query(
-            "select * from user_blocks where blocker_id = :me order by id desc limit :size offset :offset",   // id 순서가 곧 만든 순서
+            "select $BLOCK_COLUMNS from user_blocks where blocker_id = :me order by id desc limit :size offset :offset",   // id 순서가 곧 만든 순서
             mapOf("me" to blockerId, "size" to size, "offset" to offset), ::block,
         )
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- jdbc 모듈 저장소가 select * 대신 칸을 적는다 — PgBouncer 트랜잭션 풀링 뒤에서 칸을 더하는 마이그레이션이 남은 준비 문장 때문에 0A000(cached plan must not change result type) 간헐 500 을 냈다. NoSelectStarRulesTest 가 막는다(아직 옮기지 않은 파일은 허용 목록).
+
 ### payment — 결제사 정산 내역 일괄 대사 (2026-12-28)
 
 - `skeleton.payment.settlement-reconcile`(기본 꺼짐): 결제사 모듈의 `PaymentSettlementSource`(지금은 `payment-toss` 의 `TossSettlementSource`, `GET /v1/settlements`)가 준 하루치 결제 · 취소 줄을 장부와 맞춘다 — 결제사엔 있고 장부엔 없음 · 장부 결제가 결제사에 없음 · 금액 · 통화 다름 · 취소 합계 다름. **장부를 고치지 않고** 날짜당 경보 한 번(`PAYMENT_SETTLEMENT_MISMATCH`, 읽지 못하면 `PAYMENT_SETTLEMENT_RECONCILE_FAILED`)과 `payment_settlement_runs` 한 줄(새 마이그레이션, 두 방언)만 남긴다 — 고치는 길은 운영자의 「결제사와 맞추기」. 날짜당 한 번은 DB 기본 키가 지킨다. 기동 때 가장 최근 날짜부터 걸고 지난 날짜는 소급하지 않는다.

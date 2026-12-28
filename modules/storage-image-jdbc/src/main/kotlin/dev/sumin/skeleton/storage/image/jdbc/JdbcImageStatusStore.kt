@@ -12,6 +12,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
+/** toRow 가 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val IMAGE_COLUMNS = "key_hash, object_key, status, format, width, height, animated, variants, reason"
+
 /**
  * 이미지 상태 표 `storage_images` - 이미지 원본 하나당 한 줄.
  * 새 줄은 [SqlDialect.insertIgnore] 로 넣고(예외를 삼키는 방식은 PG 에서 트랜잭션을 abort 시킨다), **작업을 넣을 권리는 `queued=false -> true` 갱신이 1행일 때만** 갖는다 -
@@ -27,11 +30,11 @@ class JdbcImageStatusStore(
     private val transactions = TransactionTemplate(transactionManager)
 
     override fun find(keyHash: String): ImageRow? =
-        jdbc.query("select * from storage_images where key_hash = :h", mapOf("h" to keyHash)) { rs, _ -> rs.toRow() }.firstOrNull()
+        jdbc.query("select $IMAGE_COLUMNS from storage_images where key_hash = :h", mapOf("h" to keyHash)) { rs, _ -> rs.toRow() }.firstOrNull()
 
     override fun findAll(keyHashes: Collection<String>): Map<String, ImageRow> =
         keyHashes.distinct().chunked(500).flatMap { chunk ->
-            jdbc.query("select * from storage_images where key_hash in (:hashes)", mapOf("hashes" to chunk)) { rs, _ -> rs.toRow() }
+            jdbc.query("select $IMAGE_COLUMNS from storage_images where key_hash in (:hashes)", mapOf("hashes" to chunk)) { rs, _ -> rs.toRow() }
         }.associateBy { it.keyHash }
 
     override fun register(keyHash: String, objectKey: String, onCreated: () -> Unit): Boolean = transactions.execute {

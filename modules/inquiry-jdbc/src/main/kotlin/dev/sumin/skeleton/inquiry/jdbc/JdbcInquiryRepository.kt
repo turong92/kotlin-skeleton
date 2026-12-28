@@ -39,12 +39,12 @@ class JdbcInquiryRepository(
     }
 
     override fun find(id: Long): Inquiry? =
-        jdbc.query("select * from inquiries where id = :id", mapOf("id" to id)) { rs, _ -> rs.toInquiry() }.firstOrNull()
+        jdbc.query("select $INQUIRY_COLUMNS from inquiries where id = :id", mapOf("id" to id)) { rs, _ -> rs.toInquiry() }.firstOrNull()
 
     override fun list(status: InquiryStatus?, limit: Int): List<Inquiry> =
         jdbc.query(
             """
-            select * from inquiries
+            select $INQUIRY_COLUMNS from inquiries
             ${if (status != null) "where status = :status" else ""}
             order by created_at desc, id desc
             limit :limit

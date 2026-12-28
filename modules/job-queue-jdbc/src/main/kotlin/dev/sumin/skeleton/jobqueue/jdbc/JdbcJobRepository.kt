@@ -7,6 +7,10 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.GeneratedKeyHolder
 import org.springframework.transaction.support.TransactionTemplate
 
+/** [toJob] 이 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest). JobAdmin 도 같은 것을 쓴다 */
+internal const val JOB_COLUMNS = "id, job_type, payload_json, status, attempts, max_attempts, next_run_at, locked_by, locked_at, " +
+    "last_error, created_at, updated_at, log_context, lane"
+
 /**
  * jobs 접근. 시각은 SqlDialect 로 바인딩한다 (방언 모듈이 결정, JVM 시간대 무관).
  *
@@ -54,7 +58,7 @@ class JdbcJobRepository(
                    set status = 'RUNNING', locked_by = :worker, locked_at = :now, attempts = attempts + 1, updated_at = :now
                    where id in (:ids)""",
             ).param("worker", workerId).param("now", dialect.instantParam(now)).param("ids", ids).update()
-            jdbc.sql("select * from jobs where id in (:ids) order by next_run_at, id")
+            jdbc.sql("select $JOB_COLUMNS from jobs where id in (:ids) order by next_run_at, id")
                 .param("ids", ids).query(::map).list()
         } ?: emptyList()
     }
@@ -78,7 +82,7 @@ class JdbcJobRepository(
                    set status = 'RUNNING', locked_by = :worker, locked_at = :now, attempts = attempts + 1, updated_at = :now
                    where id = :id""",
             ).param("worker", workerId).param("now", dialect.instantParam(now)).param("id", id).update()
-            jdbc.sql("select * from jobs where id = :id").param("id", id).query(::map).optional().orElse(null)
+            jdbc.sql("select $JOB_COLUMNS from jobs where id = :id").param("id", id).query(::map).optional().orElse(null)
         }
 
     /** 이 워커가 아는 [types] 의 아직 안 끝난(PENDING) 일 가운데 가장 이른 `next_run_at` — 없으면 null. drain 이 끝날 때 다음 깨우기 시각을 정한다 */
@@ -116,7 +120,7 @@ class JdbcJobRepository(
             ).param("before", dialect.instantParam(dueBefore)).also { if (knownTypes.isNotEmpty()) it.param("types", knownTypes) }
                 .query(Long::class.java).list()
             if (ids.isEmpty()) return@execute emptyList()
-            val jobs = jdbc.sql("select * from jobs where id in (:ids) order by id").param("ids", ids).query(::map).list()
+            val jobs = jdbc.sql("select $JOB_COLUMNS from jobs where id in (:ids) order by id").param("ids", ids).query(::map).list()
             jobs.forEach { job ->
                 jdbc.sql("update jobs set status = 'DEAD', last_error = :error, updated_at = :now where id = :id")
                     .param("error", reason(job.type).take(4000)).param("now", dialect.instantParam(now)).param("id", job.id).update()
@@ -191,7 +195,7 @@ class JdbcJobRepository(
                            last_error = coalesce(last_error, 'stale RUNNING job exhausted its attempts')
                        where id in (:ids)""",
                 ).param("now", dialect.instantParam(now)).param("ids", deadIds).update()
-                jdbc.sql("select * from jobs where id in (:ids) order by id").param("ids", deadIds).query(::map).list()
+                jdbc.sql("select $JOB_COLUMNS from jobs where id in (:ids) order by id").param("ids", deadIds).query(::map).list()
             }
             val reviveIds = staleIds - deadIds.toSet()
             if (reviveIds.isNotEmpty()) {
@@ -220,7 +224,7 @@ class JdbcJobRepository(
     }
 
     fun findById(id: Long): Job? =
-        jdbc.sql("select * from jobs where id = :id").param("id", id).query(::map).optional().orElse(null)
+        jdbc.sql("select $JOB_COLUMNS from jobs where id = :id").param("id", id).query(::map).optional().orElse(null)
 
     fun countByStatus(status: JobStatus): Long =
         jdbc.sql("select count(*) from jobs where status = :status").param("status", status.name)

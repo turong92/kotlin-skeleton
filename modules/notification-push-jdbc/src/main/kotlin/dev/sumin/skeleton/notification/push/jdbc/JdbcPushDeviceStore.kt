@@ -16,6 +16,10 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
+/** rowMapper 가 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val DEVICE_COLUMNS = "id, account_id, installation_id, session_id, kind, platform, address, p256dh, auth_secret, " +
+    "vapid_key_id, label, created_at, last_seen_at, last_success_at"
+
 /**
  * 표 `push_devices` - 한 행 = 한 설치(`installation_id` 유니크), 주소는 한 줄에만(`address_hash` 유니크).
  *
@@ -89,7 +93,7 @@ class JdbcPushDeviceStore(
             values,
         )
         // 없으면 같은 주소를 다른 설치가 동시에 먼저 넣어 이쪽 넣기가 무시된 것 - 처음부터 다시
-        val row = jdbc.query("select * from push_devices where installation_id = :i", mapOf("i" to request.installationId), rowMapper).firstOrNull()
+        val row = jdbc.query("select $DEVICE_COLUMNS from push_devices where installation_id = :i", mapOf("i" to request.installationId), rowMapper).firstOrNull()
             ?: throw ConcurrencyFailureException("push device registration lost a race on the same address")
         trim(request.accountId, row.id, request.maxDevicesPerAccount)
         return row
@@ -109,19 +113,19 @@ class JdbcPushDeviceStore(
     }
 
     override fun find(id: String): PushDevice? =
-        jdbc.query("select * from push_devices where id = :id", mapOf("id" to id), rowMapper).firstOrNull()
+        jdbc.query("select $DEVICE_COLUMNS from push_devices where id = :id", mapOf("id" to id), rowMapper).firstOrNull()
 
     override fun listByAccount(accountId: String): List<PushDevice> =
-        jdbc.query("select * from push_devices where account_id = :a order by last_seen_at desc, id desc", mapOf("a" to accountId), rowMapper)
+        jdbc.query("select $DEVICE_COLUMNS from push_devices where account_id = :a order by last_seen_at desc, id desc", mapOf("a" to accountId), rowMapper)
 
     override fun listByAccounts(accountIds: Set<String>): List<PushDevice> =
         accountIds.toList().chunked(IN_LIST_CHUNK).flatMap { chunk ->
-            jdbc.query("select * from push_devices where account_id in (:ids) order by id", mapOf("ids" to chunk), rowMapper)
+            jdbc.query("select $DEVICE_COLUMNS from push_devices where account_id in (:ids) order by id", mapOf("ids" to chunk), rowMapper)
         }
 
     override fun findByInstallation(accountId: String, installationId: String): PushDevice? =
         jdbc.query(
-            "select * from push_devices where account_id = :a and installation_id = :i",
+            "select $DEVICE_COLUMNS from push_devices where account_id = :a and installation_id = :i",
             mapOf("a" to accountId, "i" to installationId), rowMapper,
         ).firstOrNull()
 

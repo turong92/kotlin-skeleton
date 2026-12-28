@@ -12,6 +12,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
+/** toRecord 가 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val MFA_COLUMNS = "account_id, secret_enc, enabled_at, last_used_step, pending_secret_enc, pending_expires_at, updated_at"
+
 /**
  * 표 둘(`mfa_totp` · `mfa_recovery_codes`). 상태 전이는 모두 **한 문장의 조건부 갱신**이라 동시에 와도 한 요청만 이긴다 -
  * 대기 → 비밀 옮김은 `pending_secret_enc = :expected and pending_expires_at > :now`, 걸음은 `last_used_step is null or last_used_step < :step`,
@@ -26,7 +29,7 @@ class JdbcMfaStore(
     private val transactions = TransactionTemplate(transactionManager)
 
     override fun find(accountId: String): MfaTotpRecord? =
-        jdbc.query("select * from mfa_totp where account_id = :id", mapOf("id" to accountId)) { rs, _ -> rs.toRecord() }.firstOrNull()
+        jdbc.query("select $MFA_COLUMNS from mfa_totp where account_id = :id", mapOf("id" to accountId)) { rs, _ -> rs.toRecord() }.firstOrNull()
 
     override fun startEnrollment(accountId: String, pendingSecretEnc: String, expiresAt: Instant, now: Instant) {
         val params = MapSqlParameterSource().addValue("account_id", accountId).addValue("pending_secret_enc", pendingSecretEnc)

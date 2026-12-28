@@ -12,6 +12,10 @@ import java.sql.ResultSet
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
+/** [toInquiry] 가 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest). 저장소(`inquiry-jdbc`)도 같은 것을 쓴다 */
+const val INQUIRY_COLUMNS = "id, kind, body, reply_email, account_id, context, lang, status, created_at, handled_at, " +
+    "reply_body, replied_at, replied_by"
+
 /** `inquiries` 한 줄 → [Inquiry]. 저장소(`inquiry-jdbc`)도 같은 것을 쓴다 */
 fun ResultSet.toInquiry(dialect: SqlDialect) = Inquiry(
     id = getLong("id"),
@@ -44,14 +48,14 @@ class JdbcInquiryAdminReader(
         val total = jdbc.queryForObject("select count(*) from inquiries $where", params, Long::class.java) ?: 0L
         params.addValue("limit", safeSize).addValue("offset", safePage.toLong() * safeSize)
         val items = jdbc.query(
-            "select * from inquiries $where order by created_at desc, id desc limit :limit offset :offset",
+            "select $INQUIRY_COLUMNS from inquiries $where order by created_at desc, id desc limit :limit offset :offset",
             params,
         ) { rs, _ -> rs.toInquiry(dialect) }
         return InquiryPage(items, total, safePage, safeSize)
     }
 
     override fun get(id: Long): Inquiry? =
-        jdbc.query("select * from inquiries where id = :id", mapOf("id" to id)) { rs, _ -> rs.toInquiry(dialect) }.firstOrNull()
+        jdbc.query("select $INQUIRY_COLUMNS from inquiries where id = :id", mapOf("id" to id)) { rs, _ -> rs.toInquiry(dialect) }.firstOrNull()
 
     private companion object {
         const val MAX_SIZE = 200

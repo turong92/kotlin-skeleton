@@ -10,6 +10,9 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
 
+/** session() 이 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val SESSION_COLUMNS = "id, account_id, device_name, user_agent, ip, created_at, last_used_at, expires_at, revoked_at, revoked_reason"
+
 /**
  * [SessionStore] 를 PostgreSQL · MySQL 로 구현한다. 한 토큰을 두 번 쓰지 못하게 하는 것은 조건부 UPDATE 하나다 —
  * `update … set used_at = :now where token_hash = :h and used_at is null` 의 갱신 행 수가 1 인 쪽만 이긴다 (두 DB 모두 같은 의미).
@@ -57,7 +60,7 @@ class JdbcSessionStore(
     }
 
     override fun find(sessionId: String): SessionRecord? =
-        jdbc.query("select * from auth_sessions where id = :id", mapOf("id" to sessionId)) { rs, _ -> rs.session() }.firstOrNull()
+        jdbc.query("select $SESSION_COLUMNS from auth_sessions where id = :id", mapOf("id" to sessionId)) { rs, _ -> rs.session() }.firstOrNull()
 
     override fun touch(sessionId: String, now: Instant, ip: String?, userAgent: String?) {
         jdbc.update(
@@ -81,7 +84,7 @@ class JdbcSessionStore(
 
     override fun listActive(accountId: String, now: Instant, idleCutoff: Instant): List<SessionRecord> =
         jdbc.query(
-            "select * from auth_sessions where account_id = :account and revoked_at is null and expires_at > :now and last_used_at > :idle " +
+            "select $SESSION_COLUMNS from auth_sessions where account_id = :account and revoked_at is null and expires_at > :now and last_used_at > :idle " +
                 "order by created_at desc, id desc",
             MapSqlParameterSource().addValue("account", accountId).addValue("now", dialect.instantParam(now)).addValue("idle", dialect.instantParam(idleCutoff)),
         ) { rs, _ -> rs.session() }

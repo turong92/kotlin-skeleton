@@ -14,6 +14,11 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.support.TransactionOperations
 
+/** map 이 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val BROADCAST_COLUMNS = "id, status, type, title, body, link, channels, audience_kind, audience_param, scheduled_at, " +
+    "run_token, next_seq, cursor_id, estimate, recipients, created_by, sent_by, cancelled_by, created_at, updated_at, " +
+    "send_requested_at, started_at, finished_at, cancelled_at, failure_reason"
+
 /**
  * 표 `broadcasts`(공지 한 줄) · `broadcast_channel_stats`(고른 채널마다 한 줄 - 고리가 원자 증가로 센다). 받는 사람 데이터는 없다(수만 명을 담지 않는다).
  * 상태 전이는 모두 `where status = …` 조건부 갱신이라 동시에 눌러도 하나만 1 줄을 갱신한다. 단계 작업은 [findForUpdate] 로 줄을 잠근다(PostgreSQL · MySQL 모두 `for update`).
@@ -49,9 +54,9 @@ class JdbcBroadcastStore(
         )
     }
 
-    override fun find(id: String): Broadcast? = one("select * from broadcasts where id = :id", id)
+    override fun find(id: String): Broadcast? = one("select $BROADCAST_COLUMNS from broadcasts where id = :id", id)
 
-    override fun findForUpdate(id: String): Broadcast? = one("select * from broadcasts where id = :id for update", id)
+    override fun findForUpdate(id: String): Broadcast? = one("select $BROADCAST_COLUMNS from broadcasts where id = :id for update", id)
 
     override fun statusOf(id: String): BroadcastStatus? =
         jdbc.query("select status from broadcasts where id = :id", mapOf("id" to id)) { rs, _ -> BroadcastStatus.valueOf(rs.getString(1)) }.firstOrNull()
@@ -61,7 +66,7 @@ class JdbcBroadcastStore(
         val params = MapSqlParameterSource().addValue("limit", limit)
         status?.let { params.addValue("status", it.name) }
         before?.let { params.addValue("before", it) }
-        return jdbc.query("select * from broadcasts ${if (where.isEmpty()) "" else "where " + where.joinToString(" and ")} order by id desc limit :limit", params) { rs, _ -> map(rs) }
+        return jdbc.query("select $BROADCAST_COLUMNS from broadcasts ${if (where.isEmpty()) "" else "where " + where.joinToString(" and ")} order by id desc limit :limit", params) { rs, _ -> map(rs) }
     }
 
     override fun updateDraft(id: String, content: BroadcastContent, at: Instant): Boolean =

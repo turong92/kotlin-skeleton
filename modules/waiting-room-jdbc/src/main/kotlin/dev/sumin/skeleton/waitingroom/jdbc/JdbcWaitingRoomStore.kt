@@ -19,6 +19,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.core.namedparam.SqlParameterSource
 import org.springframework.transaction.support.TransactionTemplate
 
+/** toRoom 이 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val ROOM_COLUMNS = "id, scope_key, opens_at, prequeue_starts_at, entry_seconds, status, shuffled_at, queue_tail, created_at"
+
 /**
  * 대기열 저장소 — 두 방언이 같은 SQL 이다. 규칙:
  * - **번호는 방 줄(`waiting_rooms`)을 먼저 잠그고 준다**: `queue_tail = queue_tail + 1` 조건 없는 갱신이 방 줄 잠금이고, 같은 트랜잭션에서 읽은 값이 내 번호다.
@@ -55,10 +58,10 @@ class JdbcWaitingRoomStore(
     }
 
     override fun findRoom(id: String): WaitingRoom? =
-        jdbc.query("select * from waiting_rooms where id = :id", mapOf("id" to id)) { rs, _ -> rs.toRoom() }.firstOrNull()
+        jdbc.query("select $ROOM_COLUMNS from waiting_rooms where id = :id", mapOf("id" to id)) { rs, _ -> rs.toRoom() }.firstOrNull()
 
     override fun findRoomByScope(scopeKey: String): WaitingRoom? =
-        jdbc.query("select * from waiting_rooms where scope_key = :scope", mapOf("scope" to scopeKey)) { rs, _ -> rs.toRoom() }.firstOrNull()
+        jdbc.query("select $ROOM_COLUMNS from waiting_rooms where scope_key = :scope", mapOf("scope" to scopeKey)) { rs, _ -> rs.toRoom() }.firstOrNull()
 
     override fun rates(roomId: String): List<RateSegment> =
         jdbc.query("select from_at, per_minute from waiting_room_rates where room_id = :id order by from_at", mapOf("id" to roomId)) { rs, _ ->
@@ -90,7 +93,7 @@ class JdbcWaitingRoomStore(
     }!!
 
     override fun findTicket(roomId: String, accountId: String): WaitingTicket? =
-        jdbc.query("select * from waiting_room_tickets where room_id = :room and account_id = :account", mapOf("room" to roomId, "account" to accountId)) { rs, _ -> rs.toTicket() }.firstOrNull()
+        jdbc.query("select id, room_id, account_id, queue_no, created_at from waiting_room_tickets where room_id = :room and account_id = :account", mapOf("room" to roomId, "account" to accountId)) { rs, _ -> rs.toTicket() }.firstOrNull()
 
     override fun addPrequeueTicket(roomId: String, accountId: String, now: Instant): WaitingTicket {
         val ticket = WaitingTicket(ids.newId("wrt_"), roomId, accountId, null, now)

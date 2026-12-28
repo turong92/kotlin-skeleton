@@ -13,6 +13,10 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 
+/** [map] 이 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val ALERT_COLUMNS = "id, kind, alert_key, severity, title, detail, first_at, occurred_at, sent_at, " +
+    "occurrences, suppressed_count, last_suppressed"
+
 data class AlertRow(
     val id: Long,
     val kind: String,
@@ -98,12 +102,12 @@ class JdbcAlertStore(
     private fun counters(kind: String, key: String): AlertRow = find(kind, key) ?: error("alert row vanished inside its own transaction: $kind")
 
     fun find(kind: String, key: String): AlertRow? =
-        jdbc.sql("select * from alerts where kind = :kind and alert_key = :key").param("kind", kind).param("key", key)
+        jdbc.sql("select $ALERT_COLUMNS from alerts where kind = :kind and alert_key = :key").param("kind", kind).param("key", key)
             .query(::map).optional().orElse(null)
 
     /** 가장 최근에 온 것부터 */
     fun recent(limit: Int): List<AlertRow> =
-        jdbc.sql("select * from alerts order by occurred_at desc, id desc limit :limit").param("limit", limit).query(::map).list()
+        jdbc.sql("select $ALERT_COLUMNS from alerts order by occurred_at desc, id desc limit :limit").param("limit", limit).query(::map).list()
 
     /** 마지막으로 온 때가 [before] 보다 오래된 줄을 지운다. 지운 수를 돌려준다 */
     fun purgeOlderThan(before: Instant): Int =

@@ -29,7 +29,7 @@ class JdbcDisplayJobStore(
     }
 
     override fun find(keyHash: String): DisplayJob? =
-        jdbc.query("select * from video_display_jobs where key_hash = :h", mapOf("h" to keyHash)) { rs, _ -> rs.toJob() }.firstOrNull()
+        jdbc.query("select key_hash, object_key, state, attempts, lease_owner, lease_until from video_display_jobs where key_hash = :h", mapOf("h" to keyHash)) { rs, _ -> rs.toJob() }.firstOrNull()
 
     override fun claimNext(owner: String, leaseUntil: Instant, at: Instant): DisplayJob? = transactions.execute {
         val hash = jdbc.query("select key_hash from video_display_jobs where state = 'QUEUED' order by created_at, key_hash limit 1 for update skip locked", emptyMap<String, Any>()) { rs, _ -> rs.getString(1) }

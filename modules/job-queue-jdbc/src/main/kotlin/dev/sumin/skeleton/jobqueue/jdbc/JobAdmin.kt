@@ -35,14 +35,14 @@ class JdbcJobAdminReader(private val jdbc: JdbcClient, private val dialect: SqlD
             filter.type?.let { param("type", it) }
         }
         val total = jdbc.sql("select count(*) from jobs $where").bindFilter().query(Long::class.java).single()
-        val items = jdbc.sql("select * from jobs $where order by updated_at desc, id desc limit :limit offset :offset")
+        val items = jdbc.sql("select $JOB_COLUMNS from jobs $where order by updated_at desc, id desc limit :limit offset :offset")
             .bindFilter().param("limit", safeSize).param("offset", safePage.toLong() * safeSize)
             .query { rs, _ -> rs.toJob(dialect) }.list()
         return JobPage(items, total, safePage, safeSize)
     }
 
     fun get(id: Long): Job? =
-        jdbc.sql("select * from jobs where id = :id").param("id", id).query { rs, _ -> rs.toJob(dialect) }.optional().orElse(null)
+        jdbc.sql("select $JOB_COLUMNS from jobs where id = :id").param("id", id).query { rs, _ -> rs.toJob(dialect) }.optional().orElse(null)
 
     /** 끝난(DONE) 줄은 빼고 센다 — 쌓여 있는 일만 보여 준다 */
     fun counts(): List<JobCount> =

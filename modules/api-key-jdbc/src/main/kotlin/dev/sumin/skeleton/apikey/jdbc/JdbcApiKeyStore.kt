@@ -10,6 +10,10 @@ import java.time.Instant
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
+/** toKey 가 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val API_KEY_COLUMNS = "id, owner_type, owner_id, created_by, name, token_hash, token_hint, scopes, expires_at, " +
+    "revoked_at, revoked_by, revoked_reason, last_used_at, last_used_ip, created_at"
+
 /**
  * 표 하나(`api_keys`). 상태 전이는 모두 한 문장의 조건부 갱신이라 동시에 와도 한쪽만 이긴다 -
  * 회수는 `revoked_at is null`, 마지막 사용은 `last_used_at is null or last_used_at < :stale_before`(1분 해상도 - 같은 키의 요청이 몰려도 쓰기는 분당 한 번).
@@ -38,14 +42,14 @@ class JdbcApiKeyStore(
     }
 
     override fun findById(id: String): ApiKey? =
-        jdbc.query("select * from api_keys where id = :id", mapOf("id" to id)) { rs, _ -> rs.toKey() }.firstOrNull()
+        jdbc.query("select $API_KEY_COLUMNS from api_keys where id = :id", mapOf("id" to id)) { rs, _ -> rs.toKey() }.firstOrNull()
 
     override fun findByTokenHash(hash: String): ApiKey? =
-        jdbc.query("select * from api_keys where token_hash = :hash", mapOf("hash" to hash)) { rs, _ -> rs.toKey() }.firstOrNull()
+        jdbc.query("select $API_KEY_COLUMNS from api_keys where token_hash = :hash", mapOf("hash" to hash)) { rs, _ -> rs.toKey() }.firstOrNull()
 
     override fun listByOwner(ownerType: String, ownerId: String): List<ApiKey> =
         jdbc.query(
-            "select * from api_keys where owner_type = :t and owner_id = :o order by created_at desc, id desc",
+            "select $API_KEY_COLUMNS from api_keys where owner_type = :t and owner_id = :o order by created_at desc, id desc",
             mapOf("t" to ownerType, "o" to ownerId),
         ) { rs, _ -> rs.toKey() }
 
@@ -57,7 +61,7 @@ class JdbcApiKeyStore(
             ApiKeyStatus.ACTIVE -> " and revoked_at is null and (expires_at is null or expires_at > :now)"
         }
         return jdbc.query(
-            "select * from api_keys where (:owner_id is null or owner_id = :owner_id)$byStatus and (:before is null or id < :before) order by id desc limit :limit",
+            "select $API_KEY_COLUMNS from api_keys where (:owner_id is null or owner_id = :owner_id)$byStatus and (:before is null or id < :before) order by id desc limit :limit",
             MapSqlParameterSource().addValue("owner_id", ownerId, Types.VARCHAR).addValue("before", before, Types.VARCHAR)
                 .addValue("now", instant(now)).addValue("limit", limit),
         ) { rs, _ -> rs.toKey() }

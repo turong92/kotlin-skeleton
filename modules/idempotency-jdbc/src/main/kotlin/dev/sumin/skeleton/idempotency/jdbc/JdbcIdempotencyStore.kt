@@ -50,7 +50,7 @@ class JdbcIdempotencyStore(
                     .addValue("expires_at", dialect.instantParam(request.expiresAt))
                     .addValue("created_at", dialect.instantParam(now)),
             )
-            val row = jdbc.query("select * from idempotency_keys where scoped_key = :k", mapOf("k" to request.scopedKey)) { rs, _ ->
+            val row = jdbc.query("select fingerprint, state, claim, status, content_type, headers, body from idempotency_keys where scoped_key = :k", mapOf("k" to request.scopedKey)) { rs, _ ->
                 Row(rs.getString("fingerprint"), rs.getString("state"), rs.getString("claim"), rs.getInt("status"), rs.getString("content_type"), rs.getString("headers"), rs.getBytes("body"))
             }.firstOrNull() ?: return@repeat   // 읽기 전에 청소가 지웠다 - 다시 시도
             return when {

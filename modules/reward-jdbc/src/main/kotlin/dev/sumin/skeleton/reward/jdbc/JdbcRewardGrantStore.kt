@@ -15,6 +15,10 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 
+/** toRecord 가 읽는 칸 — select * 를 쓰지 않는다 (PgBouncer 준비 문장, NoSelectStarRulesTest) */
+private const val GRANT_COLUMNS = "id, account_id, reward_type, params_json, source_type, source_key, status, result_ref, " +
+    "last_error, created_at, issued_at"
+
 /**
  * `reward_grants` — 지급 건 한 줄. 넣기는 [SqlDialect.insertIgnore](PG 에서 유니크 위반 예외는 호출자 트랜잭션 전체를 abort 시킨다)이고,
  * **넣었는지는 갱신 행 수가 아니라 내가 만든 id 가 있는지로 본다**(MySQL 의 `on duplicate key update` 는 이미 있는 행에도 1 을 돌려준다).
@@ -49,7 +53,7 @@ class JdbcRewardGrantStore(
     }
 
     override fun lockPending(id: String): RewardGrantView? =
-        jdbc.query("select * from $TABLE where id = :id and status = 'PENDING' for update", mapOf("id" to id)) { rs, _ -> rs.toRecord() }
+        jdbc.query("select $GRANT_COLUMNS from $TABLE where id = :id and status = 'PENDING' for update", mapOf("id" to id)) { rs, _ -> rs.toRecord() }
             .firstOrNull()?.let { RewardGrantView(it.id, it.accountId, it.type, it.params, it.sourceType, it.sourceKey) }
 
     override fun markIssued(id: String, resultRef: String, at: Instant) {
@@ -69,11 +73,11 @@ class JdbcRewardGrantStore(
         jdbc.update("update $TABLE set status = 'CANCELED' where id = :id and status = 'PENDING'", mapOf("id" to id)) == 1
 
     override fun find(id: String): RewardGrantRecord? =
-        jdbc.query("select * from $TABLE where id = :id", mapOf("id" to id)) { rs, _ -> rs.toRecord() }.firstOrNull()
+        jdbc.query("select $GRANT_COLUMNS from $TABLE where id = :id", mapOf("id" to id)) { rs, _ -> rs.toRecord() }.firstOrNull()
 
     override fun page(status: RewardGrantStatus?, before: String?, limit: Int): List<RewardGrantRecord> =
         jdbc.query(
-            "select * from $TABLE where (:status is null or status = :status) and (:before is null or id < :before) order by id desc limit :limit",
+            "select $GRANT_COLUMNS from $TABLE where (:status is null or status = :status) and (:before is null or id < :before) order by id desc limit :limit",
             MapSqlParameterSource().addValue("status", status?.name, java.sql.Types.VARCHAR).addValue("before", before, java.sql.Types.VARCHAR).addValue("limit", limit),
         ) { rs, _ -> rs.toRecord() }
 
