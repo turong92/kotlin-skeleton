@@ -94,11 +94,13 @@ class SubscriptionCancellations(
 
     private fun seedOf(subscription: PaymentSubscription, orderId: String) = "subcancel:${subscription.id}:$orderId"
 
-    /** 주문에 「확인 필요」를 찍는다(운영자 확인 필요 목록에 뜬다) - 이미 표시가 있으면 그대로. */
+    /**
+     * 주문에 「확인 필요」를 찍는다(운영자 확인 필요 목록에 뜬다). 칸을 앞선 이유가 쥐고 있으면 경보를 내고 이력에 남긴다 — 칸을 쥔 `REFUND_MISMATCH` 가 풀릴 때 이 이유가 다시 선다([PaymentReviewFlags.flag]).
+     */
     private fun flagForReview(orderId: String) {
         store.inTransaction { tx ->
             val locked = tx.lockOrder(orderId) ?: return@inTransaction
-            convergence.flagReview(tx, locked, PaymentReviewReason.SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED, ConvergeContext(locked.providerMode, ConvergeSource.RECONCILE))
+            convergence.flagReview(tx, locked, PaymentReviewReason.SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED, ConvergeContext(locked.providerMode, ConvergeSource.RECONCILE), alertWhenHeld = true)
         }
     }
 

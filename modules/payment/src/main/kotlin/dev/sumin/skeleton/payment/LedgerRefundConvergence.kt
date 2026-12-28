@@ -114,7 +114,10 @@ class LedgerRefundConvergence(
             if (lines.any { it.failureCode in RefundSettlement.UNREVIEWED_LANDINGS }) return order
             // 사람이 봐야 하는 이상(풀리지 않은 PENDING 줄 · 다른 금액의 취소 · 늦게 도착한 성공 응답)은 사람이 누른 맞추기만 푼다
             if (context.source != ConvergeSource.SYNC && lines.any { it.status == PaymentRefundStatus.PENDING || it.failureCode == RefundSettlement.RESULT_MISMATCH || it.failureCode == RefundSettlement.LATE_RESULT }) return order
-            val released = writer.touch(tx, order, PaymentEventType.CONVERGED, context.actor, context.actorId, "REFUND_MISMATCH_CLEARED") { it.copy(reviewReason = null) }
+            val held = flags.heldSince(tx, order.id, PaymentReviewReason.REFUND_MISMATCH)
+            val cleared = writer.touch(tx, order, PaymentEventType.CONVERGED, context.actor, context.actorId, "REFUND_MISMATCH_CLEARED") { it.copy(reviewReason = null) }
+            // 표시가 칸을 쥔 동안 찍지 못한 이유(보내지 못한 해지 환불 등)는 칸이 비는 이 트랜잭션에서 다시 세운다 — 안 세우면 그 일은 아무 표시 없이 사라진다
+            val released = held?.let { flags.flag(tx, cleared, it, context) } ?: cleared
             // 돈 이유가 칸을 차지한 동안 죽은 지급 · 회수는 표시를 남기지 못했다 — 칸이 비는 이 트랜잭션에서 다시 넣는다. 사람이 누른 맞추기는 끝에서 스스로 다시 넣는다(겹쳐 넣지 않는다)
             if (context.source != ConvergeSource.SYNC) {
                 supply.requeueFulfil(released)

@@ -171,7 +171,7 @@ class SubscriptionCancelNowTest {
     }
 
     @Test
-    fun `an earlier refund that turns out to have gone through is not refunded again on top - the cancel ends without its refund and a person is told`() {
+    fun `an earlier refund that turns out to have gone through is not refunded again on top - the cancel refund waits and goes out after a person syncs`() {
         val kit = newKit()
         val active = kit.active()
         val order = kit.store.listSubscriptionOrders(active.id, 5).single()
@@ -182,8 +182,8 @@ class SubscriptionCancelNowTest {
 
         val result = kit.cancellations.cancelNow("acc_1", active.id)
 
-        // 해지 금액은 1,000 원을 모르는 장부로 셈했다 — 보내지 않고, 운영자가 맞춘 뒤 손으로 환불하는 길(구독 해지 환불을 못 보낸 주문과 같다)로 넘긴다
-        assertEquals(listOf(CancelRefundStatus.FAILED), result.refunds.map { it.status })
+        // 해지 금액은 1,000 원을 모르는 장부로 셈했다 — 보내지 않고 작업이 기다린다(운영자가 맞추면 금액을 다시 셈해 보낸다)
+        assertEquals(listOf(CancelRefundStatus.NOT_SENT), result.refunds.map { it.status })
         assertEquals(SubscriptionStatus.ENDED, kit.sub(active.id).status)
         assertEquals(1, kit.gateway.refundCalls.size)
         assertEquals(1_000, kit.order(order.id).refundedAmount)
@@ -192,9 +192,36 @@ class SubscriptionCancelNowTest {
 
         kit.time.advance(Duration.ofHours(1))
         kit.runTasks(setOf(PaymentTaskTypes.SUBSCRIPTION_CANCEL_REFUND))
+        assertEquals(1, kit.gateway.refundCalls.size, "the cancel task does not send while the order is held for a person")
 
-        assertEquals(1, kit.gateway.refundCalls.size, "the cancel task does not retry a refund a person has to decide")
+        kit.refunds.sync("op_2", order.id)
+        kit.runTasks(setOf(PaymentTaskTypes.SUBSCRIPTION_CANCEL_REFUND))
+
+        assertEquals(2, kit.gateway.refundCalls.size, "after the sync the cancel task sends the customer's share")
+        assertTrue(kit.order(order.id).refundedAmount in 1_001..3_900)
         assertEquals(kit.gateway.payment(kit.order(order.id).providerPaymentId!!)!!.remaining.amount, 3_900 - kit.order(order.id).refundedAmount)
+    }
+
+    @Test
+    fun `a held cancel refund whose task dies is not lost - the reason comes back when the refund mark is cleared`() {
+        val kit = newKit()
+        val active = kit.active()
+        val order = kit.store.listSubscriptionOrders(active.id, 5).single()
+        kit.gateway.scriptRefund(RefundScript.TimeoutAppliedLater)
+        kit.refunds.refund("op_1", order.id, "OPERATOR", 1_000, IdempotencyKey("op-k"))
+        kit.gateway.applyLate()
+        kit.time.advance(Duration.ofDays(1))
+        kit.cancellations.cancelNow("acc_1", active.id)
+
+        kit.time.advance(Duration.ofHours(1))
+        repeat(12) { kit.runTasks(setOf(PaymentTaskTypes.SUBSCRIPTION_CANCEL_REFUND)) }
+        assertEquals(1, kit.tasks.dead(PaymentTaskTypes.SUBSCRIPTION_CANCEL_REFUND).size)
+        assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(order.id).reviewReason, "the refund mark still holds the column")
+
+        kit.refunds.sync("op_2", order.id)
+
+        assertEquals(PaymentReviewReason.SUBSCRIPTION_CANCEL_REFUND_UNRESOLVED, kit.order(order.id).reviewReason, "the unsent cancel refund is raised again when the refund mark goes")
+        assertEquals(1, kit.gateway.refundCalls.size)
     }
 
     @Test

@@ -332,6 +332,9 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
             pendingEvents += event
         }
 
+        override fun listEvents(orderId: String): List<PaymentEvent> =
+            this@InMemoryPaymentLedgerStore.listEvents(orderId) + pendingEvents.filter { it.orderId == orderId }
+
         override fun listOrderDiscounts(orderId: String): List<OrderDiscount> {
             val saved = synchronized(commitMutex) { committedDiscounts.values.filter { it.orderId == orderId && (it.orderId to it.seq) !in pendingDiscounts } }
             return (saved + pendingDiscounts.values.filter { it.orderId == orderId }).sortedBy { it.seq }

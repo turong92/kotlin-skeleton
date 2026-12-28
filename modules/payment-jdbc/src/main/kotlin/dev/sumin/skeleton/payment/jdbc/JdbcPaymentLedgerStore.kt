@@ -448,6 +448,8 @@ class JdbcPaymentLedgerStore(
             }
         }
 
+        override fun listEvents(orderId: String): List<PaymentEvent> = this@JdbcPaymentLedgerStore.listEvents(orderId)
+
         override fun listOrderDiscounts(orderId: String): List<OrderDiscount> =
             jdbc.query("${discountRows.select} where order_id = :order order by seq", mapOf("order" to orderId)) { rs, _ -> discountRows.line(rs) }
 

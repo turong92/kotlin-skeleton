@@ -184,6 +184,9 @@ interface PaymentLedgerTx {
 
     fun appendEvent(event: PaymentEvent)
 
+    /** 이 트랜잭션에서 보이는 한 주문의 이력(커밋된 것 + 내 쓰기), 넣은 순서. 잠그지 않는다. */
+    fun listEvents(orderId: String): List<PaymentEvent>
+
     /** 이 트랜잭션에서 보이는 한 주문의 할인 내역(`seq` 순). 잠그지 않는다. */
     fun listOrderDiscounts(orderId: String): List<OrderDiscount>
 

@@ -208,11 +208,15 @@ internal val PROVIDER_RECEIVED_MARKS: Set<PaymentReviewReason> = setOf(PaymentRe
 internal class PaymentReviewFlags(private val writer: PaymentLedgerWriter, private val review: PaymentReviewNotifier) {
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
-    /** [alertWhenHeld] 면 칸을 앞선 이유가 쥐고 있어 찍지 못해도 경보는 낸다(같은 이유가 이미 찍혀 있으면 내지 않는다) — 줄의 표시가 대신 막는 이상(두 번 나간 환불 · 운영자가 못 본 환불 성공)에 쓴다. */
+    /**
+     * [alertWhenHeld] 면 칸을 앞선 이유가 쥐고 있어 찍지 못해도 경보는 내고 이력에 `HELD_<이유>` 한 줄을 남긴다(같은 이유가 이미 찍혀 있으면 아무것도 안 한다) —
+     * 줄의 표시가 대신 막는 이상(두 번 나간 환불 · 운영자가 못 본 환불 성공)과 보내지 못한 해지 환불에 쓴다. 칸을 쥔 `REFUND_MISMATCH` 가 풀리면 그 뒤에 남은 이 줄의 이유가 다시 선다([heldSince]).
+     */
     fun flag(tx: PaymentLedgerTx, order: PaymentOrder, reason: PaymentReviewReason, context: ConvergeContext, alertWhenHeld: Boolean = false): PaymentOrder {
         val existing = order.reviewReason
         if (existing != null && !reason.overrides(existing)) {
             if (alertWhenHeld && existing != reason) {
+                tx.appendEvent(writer.event(order.id, PaymentEventType.REVIEW_FLAGGED, context.actor, context.actorId, HELD_PREFIX + reason.name, order.status, order.status))
                 log.warn("payment order needs review order={} reason={} held={}", order.id, reason, existing)
                 review.flagged(order.id, reason)
             }
@@ -229,8 +233,23 @@ internal class PaymentReviewFlags(private val writer: PaymentLedgerWriter, priva
         return flagged
     }
 
+    /**
+     * 칸에 마지막으로 [holder] 가 찍힌 뒤 그 칸에 막혀 찍지 못한 이유(`HELD_` 이력) 중 가장 늦은 것 — 칸이 풀릴 때 다시 세운다. 없으면 null.
+     */
+    fun heldSince(tx: PaymentLedgerTx, orderId: String, holder: PaymentReviewReason): PaymentReviewReason? {
+        val flagged = tx.listEvents(orderId).filter { it.type == PaymentEventType.REVIEW_FLAGGED }
+        val since = flagged.indexOfLast { it.providerCode == holder.name }
+        if (since < 0) return null
+        return flagged.drop(since + 1).mapNotNull { event ->
+            event.providerCode?.takeIf { it.startsWith(HELD_PREFIX) }?.let { code -> PaymentReviewReason.entries.firstOrNull { it.name == code.removePrefix(HELD_PREFIX) } }
+        }.lastOrNull { it != holder }
+    }
+
     companion object {
         /** 이력의 `provider_code`: 이 표시가 앞서 찍힌 이유를 덮어썼다(`REPLACED_` + 앞선 이유). */
         const val REPLACED_PREFIX = "REPLACED_"
+
+        /** 이력의 `provider_code`: 칸을 앞선 이유가 쥐고 있어 이 이유를 찍지 못했다(`HELD_` + 찍지 못한 이유). */
+        const val HELD_PREFIX = "HELD_"
     }
 }
