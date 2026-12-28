@@ -114,7 +114,8 @@ class OrderExpireTaskHandler(
             when {
                 snapshot == null -> convergence.convergeAbsent(tx, locked, context).order
                 // 창 마감 결제사의 「진행 중」은 창만 열렸고 결제는 없다는 뜻이다(돈은 창이 끝나야 잡힌다) - 유예가 지났으면 영원히 재시도하지 않고 닫는다.
-                // 그 뒤 창이 끝나 결제되면 승인 요청이 닫힌 주문을 결제 키로 물어 다시 연다([PaymentOrders.confirm])
+                // 그 뒤 창이 끝나 결제되면 승인 요청이 닫힌 주문을 결제 키로 물어 다시 연다([PaymentOrders.confirm]) - 승인 요청이 오지 않으면(탭을 닫음) 웹훅만 다시 연다.
+                // 그래서 창 마감 결제사는 웹훅을 붙여야 늦은 결제가 돌아온다(둘 다 없으면 돈은 잡혔는데 표시 없는 `EXPIRED`)
                 snapshot.status == ProviderPaymentStatus.IN_PROGRESS && properties.capturesAtWindow(order.provider) -> convergence.expireUnpaid(tx, locked, context).order
                 else -> convergence.converge(tx, locked, snapshot, context).order
             }

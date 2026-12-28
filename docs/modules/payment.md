@@ -46,7 +46,7 @@
 
 결제사 모듈의 의무(확정/모름 분류 등)는 `payment-toss` 문서(결제사 모듈을 고른 프로젝트에 `docs/modules/payment-toss.md`). 결제창을 열 때 **결제사가 거래 번호를 먼저 정하는** 결제사(카카오페이 `ready`)는 `CheckoutInstruction.providerPaymentId` 로 돌려주고 장부가 주문에 박는다 - 승인 요청이 다른 번호를 들고 오면 결제사를 부르기 전에 막는다. 승인에 결제창이 돌려준 증거(`pg_token`)가 필요한 결제사는 `PaymentConfirmRequest.approvalToken` 으로 받는다. `PaymentProvider` 는 능력의 합(+`cancel`)이라 기존 구현은 고치지 않아도 된다.
 
-**창 마감 결제사**(`capturesAtWindowProviders` 에 적은 id — 결제창이 끝나는 순간 결제사가 돈을 잡아 위 계약이 서지 않는 결제사): 장부가 그 결제사의 `PENDING` 을 묻지 않고 닫지 않는다. 만료 작업은 마감 + `capture-close-grace` 에 돌고 그 전에는 재시도만 한다. 유예가 지나면 주문 번호로 한 번 묻는다 — 결제됐으면 `PAID`(지급), 「진행 중」이면 결제가 없다는 뜻이라 `EXPIRED`. 물을 수 없으면(결제사 빈 없음 · 모드가 다름 · 조회 능력 없음 · 주문 번호로 못 물음) 닫지 않고 `CONFIRM_UNRESOLVED` 를 표시하고 작업을 끝낸다(작업이 죽어도 같은 표시 — 사람이 본다). 마감이 지났어도 유예 안의 승인 요청은 받는다. 결제창 그만둠(`abandon`)은 닫지 않고 한 번 묻는다(결제됐으면 맞추고, 아니면 `PENDING` 그대로). 닫힌 주문(`FAILED` · `EXPIRED` · `CANCELED`)에 늦은 승인이 오면 승인을 다시 부르지 않고 그 결제 키로 묻는다 — 결제됐으면 `REOPENED_PAID` 로 다시 열고 지급, 결제가 없으면 원래처럼 거절(`PaymentOrderNotPayableException`), 묻지 못하면 `CONFIRM_UNRESOLVED`. 같은 품목의 새 주문은 그 결제사의 마감 지난 `PENDING` 을 닫지 않고 `409 PAYMENT.OPEN_ORDER_EXISTS`. 목록이 비면(기본) 지금과 같다.
+**창 마감 결제사**(`capturesAtWindowProviders` 에 적은 id — 결제창이 끝나는 순간 결제사가 돈을 잡아 위 계약이 서지 않는 결제사): 장부가 그 결제사의 `PENDING` 을 묻지 않고 닫지 않는다. 만료 작업은 마감 + `capture-close-grace` 에 돌고 그 전에는 재시도만 한다. 유예가 지나면 주문 번호로 한 번 묻는다 — 결제됐으면 `PAID`(지급), 「진행 중」이면 결제가 없다는 뜻이라 `EXPIRED`. 물을 수 없으면(결제사 빈 없음 · 모드가 다름 · 조회 능력 없음 · 주문 번호로 못 물음) 닫지 않고 `CONFIRM_UNRESOLVED` 를 표시하고 작업을 끝낸다(작업이 죽어도 같은 표시 — 사람이 본다). 그 표시의 출구: 「결제사와 맞추기」가 결제 없음 · 진행 중 · 실패 · 만료 답이면 `EXPIRED` 로 닫고, 물을 수 없으면 손 마감(`resolve-unpaid` · `resolve-paid`)이 표시된 `PENDING` 도 받는다 — 닫혀야 같은 품목을 다시 살 수 있다. 마감이 지났어도 유예 안의 승인 요청은 받는다. 결제창 그만둠(`abandon`)은 닫지 않고 한 번 묻는다(결제됐으면 맞추고, 아니면 `PENDING` 그대로). 닫힌 주문(`FAILED` · `EXPIRED` · `CANCELED`)에 늦은 승인이 오면 승인을 다시 부르지 않고 그 결제 키로 묻는다 — 결제됐으면 `REOPENED_PAID` 로 다시 열고 지급, 결제가 없으면 원래처럼 거절(`PaymentOrderNotPayableException`), 묻지 못하면(결제사 빈 없음 · 조회 능력 없음 · 조회 실패) 닫힌 줄에 `CONFIRM_UNRESOLVED` 를 달고 `503`(모드가 다르면 표시 없이 거절). 모양이 틀린 결제 키 · 다른 주문에 붙은 결제 키는 묻기 전에 거절한다. 늦은 결제가 승인 요청 없이(창을 닫아 화면이 돌아오지 않음) 끝나면 웹훅만 그 주문을 다시 연다 — **창 마감 결제사는 웹훅을 붙인다**. 같은 품목의 새 주문은 그 결제사의 마감 지난 `PENDING` 을 닫지 않고 `409 PAYMENT.OPEN_ORDER_EXISTS`. 목록이 비면(기본) 지금과 같다.
 
 ## 구독 (`skeleton.payment.subscription.enabled`, 기본 꺼짐)
 
@@ -269,7 +269,7 @@
 | `providers.<id>.{enabled, currencies, countries}` | — | 결제사 id 별로 라우팅에서 빼거나 통화 · 국가를 좁힌다 |
 | `checkout-ttl` | `30m` | 만든 주문으로 결제할 수 있는 시간. 지나면 만료 작업이 결제사에 묻고 닫는다. 양수 |
 | `captures-at-window-providers` | `[]` | 결제창이 끝나는 순간 돈을 잡는 결제사 id(서버 승인이 없는 결제창). 그 결제사의 `PENDING` 은 묻지 않고 닫지 않는다([결제사 능력](#결제사-능력) 아래 「창 마감 결제사」) |
-| `capture-close-grace` | `1h` | 창 마감 결제사의 마감 뒤 기다리는 시간 — 그동안 승인을 받고, 지나면 만료 작업이 한 번 묻는다. 음수 금지 |
+| `capture-close-grace` | `1h` | 창 마감 결제사의 마감 뒤 기다리는 시간 — 그동안 승인을 받고, 지나면 만료 작업이 한 번 묻는다. 음수 금지. 만료 작업 재시도 총합(job-queue 백오프)보다 짧게 — 검사하지 않는다; 넘기면 목록에 넣기 전에 만든 옛 주문의 작업이 유예 전에 죽어 `CONFIRM_UNRESOLVED` 로 남는다(「결제사와 맞추기」 · 손 마감이 닫는다) |
 | `open-order-guard.enabled` | `true` | 같은 품목의 열린 결제창 주문은 하나([같은 품목의 열린 주문](#같은-품목의-열린-주문-open-order-guard)). 같은 품목을 동시에 두 번 사는 것이 정상인 앱만 끈다 |
 | `reconcile.first-delay` | `60s` | 승인 선점 뒤 첫 조회까지. **결제사 응답 제한 시간보다 길어야** 한다(`payment-toss` 가드가 어기면 기동 실패) |
 | `reconcile.max-attempts` | `12` | 조회 작업의 시도 수 (큐 기본 백오프로 약 4시간). 1 이상 |

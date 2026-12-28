@@ -36,7 +36,8 @@ data class PaymentProperties(
     val capturesAtWindowProviders: Set<String> = emptySet(),
     /**
      * (장부) 그런 결제사의 주문은 결제 마감이 아니라 **마감 + 이 유예** 에 처음 만료 작업이 돈다 - 마감 뒤에도 결제창이 살아 있어 늦게 결제될 수 있다(재열기 · 인증 지연).
-     * 결제창이 마감 뒤에 살아 있을 수 있는 시간보다 길게, 만료 작업 재시도 총합보다 짧게. 목록 밖 결제사에는 쓰이지 않는다. 0 이상.
+     * 결제창이 마감 뒤에 살아 있을 수 있는 시간보다 길게, 만료 작업 재시도 총합(job-queue 백오프)보다 짧게 - 검사하지 않는다. 넘기면 목록에 결제사를 넣기 전에 만든 옛 주문(작업이 마감에 걸려 있다)의
+     * 만료 작업이 유예 전에 시도를 다 써 죽고 `CONFIRM_UNRESOLVED` 로 남는다 - 「결제사와 맞추기」 · 손 마감([stuckCapture])이 닫는다. 목록 밖 결제사에는 쓰이지 않는다. 0 이상.
      */
     val captureCloseGrace: Duration = Duration.ofHours(1),
 ) {

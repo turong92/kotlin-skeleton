@@ -102,6 +102,7 @@ interface PaymentLookupGateway : PaymentGateway {
  * **계약**: 결제창 결제사는 **서버 승인 없이 돈을 움직이지 않는다** — 결제창이 끝나도 우리 서버가 승인을 부르기 전에는 결제가 끝나지 않는다.
  * 그래서 승인을 선점하지 않은 `PENDING` 은 돈이 움직였을 수 없고, 모드가 다르거나 결제사 빈이 없는 `PENDING` 을 결제사에 묻지 않고 마감 뒤 닫는 규칙(`OrderExpireTaskHandler`)이 이것에 기댄다.
  * 서버 승인 없이 결제가 끝나는 결제사(결제창이 곧 결제인 방식)를 붙이려면 그 규칙을 먼저 고친다.
+ * 그 예외는 이미 있다: 그런 결제사의 id 를 [PaymentProperties.capturesAtWindowProviders] 에 적으면 장부가 그 결제사의 `PENDING` 을 묻지 않고 닫지 않는다.
  */
 interface PaymentCheckoutGateway : PaymentGateway {
     fun checkout(order: CheckoutOrder): CheckoutInstruction

@@ -108,7 +108,7 @@ class PaymentController(
         return if (order.status == PaymentOrderStatus.CONFIRMING) ResponseEntity.accepted().body(response) else ResponseEntity.ok(response)
     }
 
-    @Operation(summary = "The buyer left the checkout window", description = "PENDING becomes CANCELED. An order that is already over is returned as it is.")
+    @Operation(summary = "The buyer left the checkout window", description = "PENDING becomes CANCELED. An order that is already over is returned as it is. A provider that captures when its window ends (captures-at-window-providers) is asked once instead: PAID if it took the money, otherwise the order stays PENDING until the expiry task closes it after capture-close-grace.")
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = OrderResponse::class)
     @PostMapping("/orders/{id}/abandon")
     fun abandon(authentication: Authentication?, @PathVariable id: String): DataResponse<OrderResponse> {

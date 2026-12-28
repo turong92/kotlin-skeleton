@@ -128,7 +128,7 @@
 - 모드 전환(테스트 키 ↔ 실키) 직후: 모드가 다른 서버 승인형 `PENDING` 은 마감 전이라도 닫고 새 주문(`201`). 푸시형은 `409 OPEN_ORDER_EXISTS`.
 
 프런트가 할 일:
-- `409 OPEN_ORDER_EXISTS` → `data.orderId` 주문으로 이어 간다(`GET /orders/{id}` 로 보고 결제창을 다시 열거나, `POST /orders/{id}/abandon` 으로 그만둔 뒤 다시 산다). **`data.orderId` 가 없을 수 있다**(열린 주문이 동시에 두 번 닫힌 드문 경우) — 그때는 잠시 뒤 같은 요청을 다시 보낸다.
+- `409 OPEN_ORDER_EXISTS` → `data.orderId` 주문으로 이어 간다(`GET /orders/{id}` 로 보고 결제창을 다시 열거나, `POST /orders/{id}/abandon` 으로 그만둔 뒤 다시 산다 — 창 마감 결제사는 그만둬도 `PENDING` 이 남으니 유예가 끝날 때까지 기다리게 안내한다, 아래 abandon). **`data.orderId` 가 없을 수 있다**(열린 주문이 동시에 두 번 닫힌 드문 경우) — 그때는 잠시 뒤 같은 요청을 다시 보낸다.
 - `409 ORDER_CONFIRMING` → 「결제 확인 중이에요」로 안내하고 `GET /orders/{data.orderId}` 를 본다. 다시 결제하게 하지 않는다.
 - 승인이 `202`(`CONFIRMING`)로 끝난 뒤에도 같은 `Idempotency-Key` 를 버리지 않는다 — 새 키로 다시 사면 이 `409` 를 받는다.
 - 알려진 한계: 결제사가 「받았다」고 답한 적이 있는 `PENDING`(`AMOUNT_MISMATCH` · `ORDER_MISMATCH` 표시 줄)은 운영자가 처리할 때까지 같은 품목의 구매를 `OPEN_ORDER_EXISTS` 로 막는다. 푸시형 결제사의 만료 작업도 같은 조회로 닫으므로, 결제사에 물어 볼 수 없는 동안 그 주문은 열린 채 남는다.
@@ -157,7 +157,7 @@
 `CONFIRMING` 인 주문에 다시 승인을 보내면 **결제 키가 같든 다르든** 결제사를 부르지 않고 `202` 로 지금 주문을 돌려준다(다른 결제 키는 장부에 남지 않는다). `PAID` 인 주문에 **다른** 결제 키를 보내면 `409 ORDER_NOT_PAYABLE` 이다. 결과를 모르는 오류(네트워크 · 시간 초과 · 5xx)를 받은 화면은 **같은 주문의 승인을 다시 보내도 안전하다.**
 
 ### POST /orders/{id}/abandon — 결제창에서 그만뒀다
-본문 없음. `200 { value: order }` — `PENDING` 이면 `CANCELED`. **이미 끝난 주문이면 오류가 아니라 지금 상태 그대로** 돌려준다(`PAID` 여도).
+본문 없음. `200 { value: order }` — `PENDING` 이면 `CANCELED`. **이미 끝난 주문이면 오류가 아니라 지금 상태 그대로** 돌려준다(`PAID` 여도). **예외 — 창 마감 결제사**(`captures-at-window-providers`, 결제창이 끝날 때 돈이 잡히는 결제사): 닫지 않고 결제사에 한 번 묻는다. 결제됐으면 `PAID` 로, 아니면 **`PENDING` 그대로** 돌려준다 — 화면은 `CANCELED` 를 기다리지 말고, 같은 품목을 다시 사려면 마감 + `capture-close-grace` 가 지나 만료 작업이 닫을 때까지 기다리게 안내한다(그 전의 새 주문은 `409 OPEN_ORDER_EXISTS`).
 
 ### GET /orders/{id}
 한 건과 그 환불 줄. `200 { value: { order, refunds } }` — `refunds` 는 `Refund` 배열, 오래된 순. **`PENDING`(결제하지 않은 시도)도 본인에게는 준다.** 결과 화면이 `CONFIRMING` 동안 이것을 되풀이해 부른다.
