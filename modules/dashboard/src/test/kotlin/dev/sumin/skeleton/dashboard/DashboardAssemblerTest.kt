@@ -39,6 +39,15 @@ class DashboardAssemblerTest {
     }
 
     @Test
+    fun `a period without money takes the configured currency before the target currency, so the change stays comparable`() {
+        val quiet = FakeMetric("m", unit = DashboardUnit.MONEY, additive = true) { ok() }
+        val saved = mapOf("m" to DashboardTarget("m", 1000, "USD", "acc_admin", Instant.EPOCH))
+        val response = assembler(quiet, currency = "KRW", targets = saved, targetsAvailable = true).overview(period, compare = false).metrics.single()
+
+        assertEquals(listOf(DashboardAmount(0, "KRW")), response.value)
+    }
+
+    @Test
     fun `a tile can take a target only when it adds up and a target store is there`() {
         val count = FakeMetric("m", additive = true) { ok(DashboardAmount(1)) }
 
