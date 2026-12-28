@@ -63,6 +63,24 @@ class RefundLandingReviewTest {
     }
 
     @Test
+    fun `a console refund that a pressed sync brings in is marked too and the next sync clears it`() {
+        val kit = PaymentLedgerKit()
+        val order = kit.paid()
+        kit.gateway.consoleCancel("pay_1", 1000)
+        kit.advance(Duration.ofMinutes(1))
+
+        kit.refunds.sync(op, order.id) // 운영자 A 가 맞추기를 눌렀다 — 앞서 옛 화면을 연 운영자 B 는 그 줄을 보지 못했다
+        val added = kit.store.listRefunds(order.id).single { it.origin == PaymentRefundOrigin.PROVIDER }
+        assertEquals(RefundSettlement.LANDED_UNSEEN, added.failureCode, "the sync that brought the line in does not clear its own mark")
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund(op, order.id, "OPERATOR", 1000, IdempotencyKey("k-1")) }
+        assertEquals(0, kit.gateway.refundCalls.size)
+
+        kit.advance(Duration.ofMinutes(1))
+        kit.refunds.sync(op, order.id)
+        assertNull(kit.store.findRefund(added.id)!!.failureCode)
+    }
+
+    @Test
     fun `a twice-refunded line blocks the next refund and alerts even when another money reason holds the review column`() {
         val kit = PaymentLedgerKit()
         val order = kit.paid()

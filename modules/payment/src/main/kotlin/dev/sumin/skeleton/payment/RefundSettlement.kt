@@ -116,6 +116,6 @@ internal class RefundSettlement(
         const val LANDED_UNSEEN = "LANDED_UNSEEN"
 
         /** 사람이 누른 맞추기만 지우는 줄 표시 — 남아 있으면 새 환불을 보내지 않고 `REFUND_MISMATCH` 를 풀지 않는다. */
-        val UNREVIEWED_LANDINGS: Set<String> = setOf(REFUNDED_TWICE, LANDED_UNSEEN)
+        val UNREVIEWED_LANDINGS: Set<String> = setOf(REFUNDED_TWICE, LANDED_UNSEEN, RefundLines.CHARGEBACK_WARNING_UNSEEN)
     }
 }

@@ -118,6 +118,8 @@ class RefundReviewDbTest {
         kit.store.inTransaction { tx -> kit.convergence.converge(tx, tx.lockOrder(order.id)!!, snapshot, ConvergeContext(PaymentMode.TEST, ConvergeSource.WEBHOOK)) }
         assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(order.id).reviewReason)
 
+        // 다른 금액의 취소는 장부가 몰랐던 돈이라 PROVIDER 줄에 「못 본 환불」 표시가 붙는다 — 표시된 뒤에 누른 맞추기만 지운다
+        kit.time.advance(Duration.ofMinutes(1))
         kit.refunds.sync(op, order.id)
         assertNull(kit.order(order.id).reviewReason)
     }

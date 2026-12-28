@@ -225,7 +225,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `404 PAYMENT.ORDER_NOT_FOUND` | |
 | `409 PAYMENT.REFUND_IN_PROGRESS` | 이 주문에 열린 환불이 있다(본인의 `REQUESTED` 요청 포함 — 그것은 승인 · 거절로 처리한다) · **결제사가 검토 중으로 쥔 환불이 있는 거래**(Paddle — 환불 전 확인이 알아내고 보내지 않는다) |
 | `409 PAYMENT.REFUND_UNSUPPORTED` | 그 결제사는 서버에서 환불을 못 한다(환불 · 조회 능력이 없다 — 예 `payment-stripe`). **결제사를 부르기 전에** 나간다. 결제사 관리 화면에서 환불한 뒤 요청을 거절한다 — 응답의 `refundBlock` 이 미리 말해 준다 |
-| `409 PAYMENT.REFUND_NOT_ALLOWED` | 결제된 주문이 아니다 · 결제사 결제 번호가 없다 · **`REFUND_MISMATCH` 표시가 있다 · 환불 줄에 운영자가 못 본 성공 표시(`failureCode` `LANDED_UNSEEN` · `REFUNDED_TWICE` — 닫힌 줄이 웹훅 · 재조회 · 맞추기로 되살아났다)가 남아 있다 · 확인하는 사이 앞선 환불이 성공으로 끝났다 · 또는 환불 전 확인에서 결제사에 그 결제가 없거나 「받지 않았다」(진행 중 · 실패 · 만료)고 했거나 결제사의 남은 금액이 장부와 달랐다**(이 어긋남에는 `REFUND_MISMATCH` 가 찍히고 환불 호출 · 환불 줄은 없다) — 이때는 먼저 「결제사와 맞추기」 |
+| `409 PAYMENT.REFUND_NOT_ALLOWED` | 결제된 주문이 아니다 · 결제사 결제 번호가 없다 · **`REFUND_MISMATCH` 표시가 있다 · 환불 줄에 운영자가 못 본 성공 표시(`failureCode` `LANDED_UNSEEN` · `REFUNDED_TWICE` · `CHARGEBACK_WARNING_UNSEEN` — 닫힌 줄이 웹훅 · 재조회 · 맞추기로 되살아났거나, 장부가 몰랐던 결제사 쪽 취소 · 차지백이 들어왔다)가 남아 있다 · 확인하는 사이 앞선 환불이 성공으로 끝났다 · 또는 환불 전 확인에서 결제사에 그 결제가 없거나 「받지 않았다」(진행 중 · 실패 · 만료)고 했거나 결제사의 남은 금액이 장부와 달랐다**(이 어긋남에는 `REFUND_MISMATCH` 가 찍히고 환불 호출 · 환불 줄은 없다) — 이때는 먼저 「결제사와 맞추기」 |
 | `409 PAYMENT.MODE_MISMATCH` | 주문의 키 모드와 지금 키의 모드가 다르다 |
 | `409 PAYMENT.IDEMPOTENCY_CONFLICT` | 같은 키에 주문 · 사유 · 금액이 다르다 |
 | `503 PAYMENT.UNAVAILABLE` | **아무것도 보내지 않았다** — 환불 전 확인 조회가 실패했거나 결제사 빈이 지금 없다(§4). 다시 누르면 새 줄이다 |
@@ -349,6 +349,7 @@ CS 처럼 `payment.read` + `payment.refund` 만 가진 역할은 환불 줄만 �
 | `REFUND_DECLINED` | `FAILED` | 결제사가 **코드 없이** 확정 거절했다 |
 | `PROVIDER_REJECTED` | `FAILED` | 결제사(Paddle)가 검토한 뒤 환불을 **거절했다** — 돈은 움직이지 않았고 주문은 다시 환불할 수 있다 |
 | `CHARGEBACK_WARNING` | `SUCCEEDED` | 차지백 **경고**에서 온 줄(`reasonCode=CHARGEBACK`) — 이어서 같은 금액의 차지백이 와도 같은 이의라 두 번 세지 않는다 |
+| `CHARGEBACK_WARNING_UNSEEN` | `SUCCEEDED` | 운영자가 아직 못 본 차지백 경고 줄 — `LANDED_UNSEEN` 처럼 새 환불을 막고, 표시가 찍힌 뒤에 누른 `sync` 가 `CHARGEBACK_WARNING` 으로 돌린다(실패로 그리지 않는다) |
 | (결제사 코드) | `FAILED` | 결제사의 확정 거절 코드 그대로 |
 
 `PROVIDER_PENDING_EXPIRED` 는 **줄이 아니라 이력에만** 남는다(그렇게 닫힌 줄의 `failureCode` 는 `NOT_APPLIED`). 그렇게 닫은 주문에서 다시 환불하면 먼저 처리되던 요청이 늦게 적용됐을 수 있다는 경고가 맞다.

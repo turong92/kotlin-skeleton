@@ -130,13 +130,17 @@ class LedgerRefundConvergence(
     }
 
     /**
-     * 사람이 누른 맞추기: 스냅샷을 얻기 **전에** 찍힌 줄 표시([RefundSettlement.UNREVIEWED_LANDINGS])를 확인한 것으로 바꾼다 — `LANDED_UNSEEN` 은 지우고 `REFUNDED_TWICE` 는 [RefundSettlement.REFUNDED_TWICE_REVIEWED] 로 남긴다.
+     * 사람이 누른 맞추기: 스냅샷을 얻기 **전에** 찍힌 줄 표시([RefundSettlement.UNREVIEWED_LANDINGS])를 확인한 것으로 바꾼다 — `LANDED_UNSEEN` 은 지우고 `REFUNDED_TWICE` 는 [RefundSettlement.REFUNDED_TWICE_REVIEWED], `CHARGEBACK_WARNING_UNSEEN` 은 `CHARGEBACK_WARNING` 으로 남긴다.
      * 줄마다 주문 이력 한 줄(`CONVERGED`, `REFUND_LANDING_REVIEWED`, 누른 사람 · 환불 줄 id). 지운 표시는 나중의 다른 `REFUND_MISMATCH` 의 자동 풀림을 막지 않는다.
      */
     private fun reviewLandings(tx: PaymentLedgerTx, order: PaymentOrder, context: ConvergeContext) {
         val at = context.snapshotAt ?: return
         tx.listRefunds(order.id).filter { it.failureCode in RefundSettlement.UNREVIEWED_LANDINGS && at.isAfter(it.updatedAt) }.forEach { line ->
-            val reviewed = RefundSettlement.REFUNDED_TWICE_REVIEWED.takeIf { line.failureCode == RefundSettlement.REFUNDED_TWICE }
+            val reviewed = when (line.failureCode) {
+                RefundSettlement.REFUNDED_TWICE -> RefundSettlement.REFUNDED_TWICE_REVIEWED
+                RefundLines.CHARGEBACK_WARNING_UNSEEN -> RefundLines.CHARGEBACK_WARNING
+                else -> null
+            }
             tx.updateRefund(line.copy(failureCode = reviewed, updatedAt = writer.now()))
             tx.appendEvent(writer.event(order.id, PaymentEventType.CONVERGED, context.actor, context.actorId, LANDING_REVIEWED, order.status, order.status, line.id))
         }

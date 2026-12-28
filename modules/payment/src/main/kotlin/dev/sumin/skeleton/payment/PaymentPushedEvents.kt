@@ -328,7 +328,7 @@ class PaymentPushedEvents(
                 }
                 val landed = refundLines.addFromProvider(tx, order, ProviderRefund(number, event.amount, event.occurredAt, chargeback = true, warning = event.warning), flags, context)
                 // 경고와 금액이 다른 차지백 - 같은 이의로 볼 수 없으니 사람이 본다
-                if (chargebackLines.any { it.status == PaymentRefundStatus.SUCCEEDED && !it.amount.sameAs(event.amount) && (it.failureCode == RefundLines.CHARGEBACK_WARNING) != event.warning }) {
+                if (chargebackLines.any { it.status == PaymentRefundStatus.SUCCEEDED && !it.amount.sameAs(event.amount) && RefundLines.isWarning(it) != event.warning }) {
                     flags.flag(tx, landed, PaymentReviewReason.REFUND_MISMATCH, context)
                 }
                 chargebacks.chargeback(order.id)
@@ -336,7 +336,7 @@ class PaymentPushedEvents(
             event.kind == PushedRefundKind.CHARGEBACK_REVERSAL || (event.kind == PushedRefundKind.CHARGEBACK && event.status == PushedRefundStatus.REVERSED) -> {
                 // 원래 번호로 오면 번호로 짝짓는다. 되돌림 adjustment 는 번호가 달라 같은 금액의 줄로만 짝지을 수 있다 - 같은 금액이 둘 이상이면 어느 줄인지 알 수 없어 사람이 본다
                 // (잘못 고르면 원래 번호의 되돌림이 다른 줄을 또 되돌려 이중 되돌림이 된다). 같은 종류(경고 ↔ 차지백)의 줄과만 짝짓는다 - 경고의 되돌림이 접힌 차지백의 줄을 되돌리면 돈이 빠져 있는데 PAID 가 된다
-                val sameKind = chargebackLines.filter { (it.failureCode == RefundLines.CHARGEBACK_WARNING) == event.warning }
+                val sameKind = chargebackLines.filter { RefundLines.isWarning(it) == event.warning }
                 val byNumber = sameKind.firstOrNull { it.providerRefundId == number && event.kind == PushedRefundKind.CHARGEBACK }
                 val sameAmount = sameKind.filter { it.amount.sameAs(event.amount) }
                 if (byNumber == null && sameAmount.size > 1) {
@@ -347,7 +347,7 @@ class PaymentPushedEvents(
                 val pair = byNumber ?: sameAmount.singleOrNull()
                 if (pair == null) {
                     // 짝이 없다: 경고의 되돌림이 차지백으로 접힌 줄(번호가 차지백으로 옮겨졌다)을 만났을 때만 무시한다. 그 밖은 차지백이 아직 안 왔다 - 던져서 처리 작업이 다시 하게 한다
-                    if (event.warning && chargebackLines.any { it.failureCode != RefundLines.CHARGEBACK_WARNING && it.amount.sameAs(event.amount) && (it.status == PaymentRefundStatus.SUCCEEDED || it.status == PaymentRefundStatus.REVERSED) }) return null
+                    if (event.warning && chargebackLines.any { !RefundLines.isWarning(it) && it.amount.sameAs(event.amount) && (it.status == PaymentRefundStatus.SUCCEEDED || it.status == PaymentRefundStatus.REVERSED) }) return null
                     error("no chargeback line to reverse yet for webhook event ${event.eventId}")
                 }
                 if (pair.status != PaymentRefundStatus.SUCCEEDED) return null

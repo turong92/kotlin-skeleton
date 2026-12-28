@@ -22,7 +22,8 @@ class RefundSyncTest {
         assertEquals(PaymentRefundStatus.SUCCEEDED, line.status)
         assertEquals(cancel.providerRefundId, line.providerRefundId)
         assertEquals(1000, synced.refundedAmount)
-        assertNull(synced.reviewReason)
+        // 줄을 넣은 맞추기도 표시를 단다 — 앞서 옛 화면을 연 다른 운영자가 같은 돈을 또 보내지 않게(다음 맞추기가 지운다, RefundLandingReviewTest)
+        assertEquals(PaymentReviewReason.REFUND_MISMATCH, synced.reviewReason)
         kit.runTasks(setOf(PaymentTaskTypes.REFUND_APPLY))
         kit.refunds.sync(op, order.id) // 두 번째 맞추기는 같은 취소를 다시 세지 않는다
         assertEquals(1, kit.store.listRefunds(order.id).size)

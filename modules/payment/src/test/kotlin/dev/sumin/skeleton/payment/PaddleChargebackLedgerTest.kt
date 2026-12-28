@@ -79,6 +79,26 @@ class PaddleChargebackLedgerTest {
     }
 
     @Test
+    fun `a chargeback line blocks the old screen's refund until a sync, and a reviewed warning still folds its chargeback`() {
+        val order = paidOrder()
+        // 운영자가 화면을 연 뒤에 들어온 이의 — 화면에는 없다. 그 화면의 환불 전 확인이 결제사에서 그 줄을 처음 가져온다
+        push.consoleRefund(checkNotNull(order.providerPaymentId), usd(100), chargeback = true, warning = true)
+
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.refunds.refund("op_1", order.id, "OPERATOR", 100, IdempotencyKey("k-1")) }
+        assertTrue(push.refundCalls.isEmpty(), "the old screen's refund is not sent on top of the chargeback")
+        assertEquals(RefundLines.CHARGEBACK_WARNING_UNSEEN, lines(order).single().failureCode)
+        assertEquals(PaymentReviewReason.REFUND_MISMATCH, kit.order(order.id).reviewReason)
+
+        kit.advance(Duration.ofMinutes(1))
+        kit.refunds.sync("op_1", order.id)
+        assertEquals(RefundLines.CHARGEBACK_WARNING, lines(order).single().failureCode, "the sync clears the mark but the line stays a warning")
+
+        feed(chargeback(order, "adj_cb", amount = 100))
+        assertEquals(1, lines(order).size, "the chargeback of the reviewed warning is the same dispute")
+        assertEquals(100, kit.order(order.id).refundedAmount)
+    }
+
+    @Test
     fun `the chargeback coming before its warning is the same dispute too, and matching with the provider that lists both adds nothing`() {
         val order = paidOrder()
         feed(chargeback(order, "adj_cb"))
@@ -100,6 +120,7 @@ class PaddleChargebackLedgerTest {
         push.consoleRefund(txn, usd(100), chargeback = true)
 
         kit.refunds.sync("op_1", order.id)
+        kit.advance(Duration.ofMinutes(1)) // 줄을 넣은 맞추기는 그 줄의 「못 본 환불」 표시를 지우지 못한다 — 다음 맞추기가 지운다
         kit.refunds.sync("op_1", order.id)
 
         assertEquals(1, lines(order).size)
