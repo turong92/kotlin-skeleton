@@ -144,6 +144,7 @@ class LoginIdLeakIntegrationTest {
             "eventId" to listOf(eventId),
             "type" to listOf("terms", "privacy", "product"),   // 약관 종류 · 리뷰 대상 종류
             "key" to listOf("app.board-posts", "app.board-reactions", "coupon.top-used"),   // 대시보드 순위 하나 (/api/v1/admin/dashboard/rankings/{key}) - 견본 앱에 실제로 붙은 앱 통계 순위
+            "metricKey" to listOf("account.signed-up", "coupon.used"),   // 요일 × 시간 히트맵 (/api/v1/admin/dashboard/heatmap/{metricKey}) - 견본 앱에 붙은 시간별 타일
             "slug" to listOf(workspace.second),   // 팀 주소로 풀기 (/api/v1/workspaces/by-slug/{slug})
             "accountId" to listOf(w.xAcc, w.yAcc),   // 운영자의 포인트 잔액 조회 (/api/v1/admin/points/{accountId})
             // 비공개 영상 재생 (/api/v1/videos/play/{token}/{folder}/{file}) - 변환이 끝난 영상 하나의 출입증 · 재생 목록 위치
