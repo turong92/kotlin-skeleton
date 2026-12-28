@@ -249,6 +249,28 @@ class CaptureAtWindowOrderTest {
     }
 
     @Test
+    fun `a late confirm while the provider bean is missing marks the closed order and answers unavailable`() {
+        val kit = kit()
+        val closed = expiredAuthenticated(kit)
+        val router = PaymentProviderRouter(listOf(ScriptedGateway(providerId = "elsewhere")), kit.properties)
+
+        assertFailsWith<PaymentUnavailableException> {
+            CaptureAtWindowOrders(kit.store, router, kit.convergence).reopenIfPaid(closed, "pay_1", closed.amount)
+        }
+        assertEquals(PaymentReviewReason.CONFIRM_UNRESOLVED, kit.order(closed.id).reviewReason)
+    }
+
+    @Test
+    fun `a late confirm under another mode is still refused without a mark`() {
+        val kit = kit()
+        val closed = expiredAuthenticated(kit)
+        kit.gateway.mode = PaymentMode.LIVE
+
+        assertFailsWith<PaymentOrderNotPayableException> { kit.orders.confirm("acc_1", closed.id, "pay_1", closed.amount) }
+        assertNull(kit.order(closed.id).reviewReason)
+    }
+
+    @Test
     fun `a new order for the same item does not silently close a capturing order past its deadline`() {
         val kit = kit()
         val first = kit.createAuthenticated(key = "k1")
