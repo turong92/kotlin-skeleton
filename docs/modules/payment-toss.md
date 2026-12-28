@@ -30,6 +30,7 @@
 | 웹훅 해석 `PaymentWebhookGateway` | `PAYMENT_STATUS_CHANGED` | `signed=false`(주소의 비밀 조각이 필수). **결제 키 · 주문 번호만** 꺼낸다 — 본문의 상태 · 금액은 읽지 않는다. 이벤트 키 = 헤더 `tosspayments-webhook-transmission-id`, 없으면 본문 sha256 |
 | 자동결제 `PaymentBillingGateway` | 발급 `POST /v1/billing/authorizations/issue` · 승인 `POST /v1/billing/{billingKey}` · 삭제 `DELETE /v1/billing/{billingKey}` | 구독용(`payment` 의 구독 서비스가 쓴다). 카드 등록 창 값 `kind=TOSS_BILLING_AUTH`(클라이언트 키는 결제창과 같은 규칙). 승인은 `Idempotency-Key` = 주문 번호이고 응답을 결제 승인과 **같은 규칙**으로 읽는다. 삭제는 이미 없는 키(`INVALID_BILL_KEY_REQUEST` · `NOT_FOUND_BILLING`)를 정상으로 읽는다. 빌링키는 응답 · 로그 · `toString` 에 나오지 않는다. 진짜 토스로 잰 것은 [real-provider-setup §11.7](../real-provider-setup.md) |
 | 모드 | 시크릿 키 접두사 `test_` → TEST · `live_` → LIVE | 주문 줄에 박고 가드가 본다 |
+| 정산 내역 `PaymentSettlementSource` | `GET /v1/settlements`(`startDate` · `endDate`, `page` 1부터 · `size` 최대 5000) | `TossSettlementSource` — 장부의 정산 대사([payment](payment.md) 「정산 대사」)가 쓴다. 마지막 쪽 표시가 없어 받은 줄이 `size` 보다 적으면 멈추고, `max-calls` 를 넘으면 「읽지 못함」. `cancel` 이 있는 줄은 취소(`cancel.cancelAmount`), 없는 줄은 결제(`amount`). 날짜는 Asia/Seoul 로 읽는다(문서에 시간대가 없어 둔 가정). 설정 `settlement-path` · `settlement-page-size` · `settlement-timeout`(60초, 문서 권장). 프로젝트 모드에서는 서지 않는다 |
 
 상태 대응: `READY` · `IN_PROGRESS` · `WAITING_FOR_DEPOSIT` → 진행 중 / `DONE` → 받았다 / `PARTIAL_CANCELED` → 일부 환불 / `CANCELED` → 전액 환불 / `ABORTED` → 실패 / `EXPIRED` → 만료.
 **모르는 상태는 추측하지 않고 읽을 수 없는 응답으로 던진다**(모름으로 분류된다).

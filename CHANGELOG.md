@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### payment — 결제사 정산 내역 일괄 대사 (2026-12-28)
+
+- `skeleton.payment.settlement-reconcile`(기본 꺼짐): 결제사 모듈의 `PaymentSettlementSource`(지금은 `payment-toss` 의 `TossSettlementSource`, `GET /v1/settlements`)가 준 하루치 결제 · 취소 줄을 장부와 맞춘다 — 결제사엔 있고 장부엔 없음 · 장부 결제가 결제사에 없음 · 금액 · 통화 다름 · 취소 합계 다름. **장부를 고치지 않고** 날짜당 경보 한 번(`PAYMENT_SETTLEMENT_MISMATCH`, 읽지 못하면 `PAYMENT_SETTLEMENT_RECONCILE_FAILED`)과 `payment_settlement_runs` 한 줄(새 마이그레이션, 두 방언)만 남긴다 — 고치는 길은 운영자의 「결제사와 맞추기」. 날짜당 한 번은 DB 기본 키가 지킨다. 기동 때 가장 최근 날짜부터 걸고 지난 날짜는 소급하지 않는다.
+
 ### payment — 웹훅 없는 결제사의 결제 뒤 다시 조회 (2026-12-28)
 
 - `skeleton.payment.paid-recheck`(기본 꺼짐, `after: [1d, 3d, 7d]`, 1~5개): 웹훅이 없거나 꺼진, 조회되는 결제사의 주문을 지급할 때 회차마다 `payment-paid-recheck` 작업을 걸어 결제사에 다시 묻고 「결제사와 맞추기」와 같은 `converge` 로 맞춘다 — 결제사 콘솔에서 직접 한 취소 · 환불이 장부에 들어온다(`PROVIDER` 줄 + `REFUND_MISMATCH`). 조회 실패 회차는 다음 회차로(경보 없음). `PaymentFulfillment` 에 선택 인자 `paidRecheck`, 빈 `PaidRecheckTaskHandler`.

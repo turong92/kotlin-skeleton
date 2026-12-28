@@ -10,6 +10,7 @@ import dev.sumin.skeleton.common.project.ProjectsNotConfigured
 import dev.sumin.skeleton.payment.PaymentGatewaySource
 import dev.sumin.skeleton.payment.PaymentProperties
 import dev.sumin.skeleton.payment.PaymentProviderCredentialAlert
+import dev.sumin.skeleton.payment.PaymentSettlementSource
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionOutcome
@@ -42,6 +43,18 @@ class TossPaymentAutoConfiguration {
         credentialAlert: ObjectProvider<PaymentProviderCredentialAlert>,
     ): TossPaymentProvider =
         TossPaymentProvider(httpClient = httpClient, properties = properties, credentialAlert = credentialAlert.getIfAvailable { PaymentProviderCredentialAlert.NONE })
+
+    /** 정산 조회 — 공급자와 같은 조건(단건 모드만). 대사(`skeleton.payment.settlement-reconcile.enabled`)를 켰을 때만 불린다. */
+    @Bean("tossSettlementSource")
+    @ConditionalOnProperty(
+        prefix = "skeleton.payment-toss",
+        name = ["enabled"],
+        havingValue = "true",
+    )
+    @Conditional(TossSecretKeyConfigured::class, ProjectsNotConfigured::class)
+    @ConditionalOnMissingBean(name = ["tossSettlementSource"])
+    fun tossSettlementSource(httpClient: ExternalHttpClient, properties: TossPaymentProperties): PaymentSettlementSource =
+        TossSettlementSource(httpClient = httpClient, properties = properties)
 
     /**
      * 프로젝트 모드: 프로젝트마다 자기 `payment-toss.*` (공통 위에 덮어)로 토스 게이트웨이(= 그 프로젝트의 시크릿 키를 든 클라이언트)를 만든다.

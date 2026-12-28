@@ -25,6 +25,9 @@ object PaymentTaskTypes {
     /** 웹훅이 없거나 꺼진 결제사의 주문을 지급할 때(같은 트랜잭션) — `paid-recheck.after` 마다 하나씩. 결제사에 다시 물어 콘솔에서 직접 한 취소 · 환불을 장부에 넣는다. 대상 id 는 주문 id. */
     const val PAID_RECHECK = "payment-paid-recheck"
 
+    /** 정산 대사 자리(`payment_settlement_runs`)를 넣을 때(같은 트랜잭션) — 결제사 · 날짜마다 하나. 정산 내역과 장부를 맞춰 보고 다음 날짜를 잇는다. 대상 id 는 `<결제사 id>:<yyyy-MM-dd>`. */
+    const val SETTLEMENT_RECONCILE = "payment-settlement-reconcile"
+
     /** 웹훅을 받을 때(수신함 줄과 같은 트랜잭션). 대상 id 는 수신함 줄 id(숫자) — 결제사에 조회해 맞춘다. 재전송(상한 안에서)과 운영자의 다시 처리는 대기 없이 새 작업을 넣는다. 상한에 걸린 신호의 표식 줄은 창 끝에 도는 작업 하나를 가진다. */
     const val WEBHOOK = "payment-webhook"
 

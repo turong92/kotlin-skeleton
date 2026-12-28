@@ -6,6 +6,7 @@ import dev.sumin.skeleton.payment.PaymentCheckoutGateway
 import dev.sumin.skeleton.payment.PaymentLedgerStore
 import dev.sumin.skeleton.payment.PaymentLookupGateway
 import dev.sumin.skeleton.payment.PaymentProviderRouter
+import dev.sumin.skeleton.payment.PaymentSettlementSource
 import dev.sumin.skeleton.payment.PaymentWebhookGateway
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -38,6 +39,7 @@ class TossPaymentWiringTest {
                 assertThat(router.gateway("toss", PaymentLookupGateway::class)).isSameAs(context.getBean(TossPaymentProvider::class.java))
                 assertThat(router.gateway("toss", PaymentCheckoutGateway::class)).isNotNull
                 assertThat(router.gateway("toss", PaymentWebhookGateway::class)).isNotNull
+                assertThat(context.getBean(PaymentSettlementSource::class.java).providerId).isEqualTo("toss")
             }
     }
 
@@ -48,6 +50,7 @@ class TossPaymentWiringTest {
             .run { context ->
                 assertThat(context).hasNotFailed()
                 assertThat(context).doesNotHaveBean(TossPaymentProvider::class.java)
+                assertThat(context).doesNotHaveBean(PaymentSettlementSource::class.java)
                 assertThat(context).hasSingleBean(TossKeyGuard::class.java)
                 val guard = context.getBean(TossKeyGuard::class.java)
                 assertThat(guard.warnings(dev.sumin.skeleton.common.deploy.DeployContext(null, emptySet()))).hasSize(1)

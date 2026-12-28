@@ -175,6 +175,26 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
     override fun listRefundsByStatus(status: PaymentRefundStatus, before: RefundCursor?, limit: Int): List<PaymentRefund> =
         synchronized(commitMutex) { committedRefunds.values.filter { it.status == status }.refundsNewestFirst(before).take(limit) }
 
+    override fun listOrdersPaidBetween(provider: String, mode: dev.sumin.skeleton.payment.PaymentMode, from: Instant, until: Instant): List<PaymentOrder> =
+        synchronized(commitMutex) {
+            committed.values.filter { it.provider == provider && it.providerMode == mode && it.paidAt != null && it.paidAt!! >= from && it.paidAt!! < until }
+        }
+
+    override fun listRefundsCompletedBetween(provider: String, mode: dev.sumin.skeleton.payment.PaymentMode, from: Instant, until: Instant): List<PaymentRefund> =
+        synchronized(commitMutex) {
+            committedRefunds.values.filter { refund ->
+                val order = committed[refund.orderId]
+                refund.status == PaymentRefundStatus.SUCCEEDED && order?.provider == provider && order.providerMode == mode &&
+                    refund.completedAt?.let { it >= from && it < until } == true
+            }
+        }
+
+    /** 정산 대사 자리 — 트랜잭션을 흉내 내지 않는다(넣는 즉시 보인다 · 되돌려지지 않는다). 시험은 「한 번만」을 이 자리로 본다. */
+    private val settlementRuns = LinkedHashMap<Pair<String, java.time.LocalDate>, dev.sumin.skeleton.payment.PaymentSettlementRun>()
+
+    override fun findSettlementRun(provider: String, date: java.time.LocalDate): dev.sumin.skeleton.payment.PaymentSettlementRun? =
+        synchronized(commitMutex) { settlementRuns[provider to date] }
+
     override fun findSubscriptionDiscount(subscriptionId: String): SubscriptionDiscount? = synchronized(commitMutex) { committedSubscriptionDiscounts[subscriptionId] }
 
     override fun findSubscription(id: String): PaymentSubscription? = synchronized(commitMutex) { committedSubscriptions[id] }
@@ -467,6 +487,17 @@ class InMemoryPaymentLedgerStore : PaymentLedgerStore {
             checkActiveKey(subscription)
             checkProviderId(subscription)
             pendingSubscriptions[subscription.id] = subscription
+        }
+
+        override fun insertSettlementRunIfAbsent(provider: String, date: java.time.LocalDate, at: Instant): Boolean = synchronized(commitMutex) {
+            if (settlementRuns.containsKey(provider to date)) return@synchronized false
+            settlementRuns[provider to date] = dev.sumin.skeleton.payment.PaymentSettlementRun(provider, date, mismatches = null, checkedAt = null, createdAt = at)
+            true
+        }
+
+        override fun recordSettlementRun(provider: String, date: java.time.LocalDate, mismatches: Int, at: Instant): Unit = synchronized(commitMutex) {
+            val run = checkNotNull(settlementRuns[provider to date]) { "no settlement run for $provider $date" }
+            settlementRuns[provider to date] = run.copy(mismatches = mismatches, checkedAt = at)
         }
 
         /** `(provider, provider_subscription_id)` 유니크 — 결제사의 구독 하나는 우리 구독 하나에만 붙는다. */

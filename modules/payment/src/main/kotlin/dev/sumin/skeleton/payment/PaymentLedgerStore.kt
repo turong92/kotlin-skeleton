@@ -107,6 +107,16 @@ interface PaymentLedgerStore {
     /** 환불 줄 목록, **최신순**(요청한 시각, 같으면 id) — `idx_payment_refunds_status (status, requested_at, id)` 를 거꾸로 훑는다. */
     fun listRefundsByStatus(status: PaymentRefundStatus, before: RefundCursor?, limit: Int): List<PaymentRefund>
 
+    // --- 정산 대사([SettlementReconcileTaskHandler]) — 결제사 하루치를 읽는다. `idx_payment_orders_paid` · `idx_payment_refunds_completed` 를 탄다. ---
+
+    /** [provider] · [mode] 의 주문 중 `from <= paid_at < until` 인 것(상태 무관 — 뒤에 환불됐어도 그날 결제는 있었다). */
+    fun listOrdersPaidBetween(provider: String, mode: PaymentMode, from: Instant, until: Instant): List<PaymentOrder>
+
+    /** [provider] · [mode] 주문의 `SUCCEEDED` 환불 줄 중 `from <= completed_at < until` 인 것. */
+    fun listRefundsCompletedBetween(provider: String, mode: PaymentMode, from: Instant, until: Instant): List<PaymentRefund>
+
+    fun findSettlementRun(provider: String, date: java.time.LocalDate): PaymentSettlementRun?
+
     // --- 구독 (스펙 `2026-10-09-subscription-design.md` §4). 모두 잠그지 않고 커밋된 줄을 읽는다 — 상태를 바꾸는 판단은 [PaymentLedgerTx.lockSubscription] 으로. ---
 
     fun findSubscription(id: String): PaymentSubscription?
@@ -267,6 +277,12 @@ interface PaymentLedgerTx {
      * `active_key` 가 다른 줄과 겹치면 [PaymentLedgerConflictException](계정당 살아 있는 구독 하나) — PostgreSQL 에서는 이 트랜잭션을 더 쓸 수 없으니 던져서 되돌린다.
      */
     fun updateSubscription(subscription: PaymentSubscription)
+
+    /** 정산 대사 자리 `(provider, date)` 를 넣는다 — 이미 있으면 아무것도 하지 않고 false(서버가 여럿이어도 날짜마다 작업 하나). 주문 락과 무관하다. */
+    fun insertSettlementRunIfAbsent(provider: String, date: java.time.LocalDate, at: Instant): Boolean
+
+    /** 그 날짜를 맞춰 본 결과(불일치 줄 수)를 남긴다. */
+    fun recordSettlementRun(provider: String, date: java.time.LocalDate, mismatches: Int, at: Instant)
 }
 
 /** 유니크 제약이 막았다(예: 한 결제 키가 두 주문에 붙으려 했다). 저장소가 던진다 — 서비스는 "결제할 수 없는 주문"으로 읽는다. */

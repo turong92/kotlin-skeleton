@@ -52,12 +52,30 @@ class PaymentLedgerAutoConfigurationTest {
                 setOf(
                     PaymentTaskTypes.ORDER_EXPIRE, PaymentTaskTypes.ORDER_RECONCILE, PaymentTaskTypes.ORDER_FULFIL,
                     PaymentTaskTypes.REFUND_RECONCILE, PaymentTaskTypes.REFUND_APPLY, PaymentTaskTypes.REFUND_RECHECK, PaymentTaskTypes.PAID_RECHECK, PaymentTaskTypes.WEBHOOK,
+                    PaymentTaskTypes.SETTLEMENT_RECONCILE,
                 ),
                 context.getBean(PaymentTaskRunner::class.java).types,
             )
             val created = context.getBean(PaymentOrders::class.java).create(CreateOrderCommand("acc_1", "cheer", "cheer-3000", IdempotencyKey("k")))
             assertEquals(PaymentOrderStatus.PENDING, created.order.status)
             assertEquals(1, context.getBean(InMemoryPaymentLedgerStore::class.java).allOrders().size)
+        }
+    }
+
+    @Test
+    fun `settlement reconcile switched on puts one task per provider when the app is ready - off puts none`(): Unit {
+        val source = FakeSettlementSource("toss", java.time.ZoneId.of("Asia/Seoul"))
+        listOf(true to 1, false to 0).forEach { (enabled, expected) ->
+            withLedgerConfig.withUserConfiguration(Ledger::class.java)
+                .withBean(PaymentSettlementSource::class.java, java.util.function.Supplier { source })
+                .withPropertyValues("skeleton.payment.settlement-reconcile.enabled=$enabled")
+                .run { context ->
+                    context.publishEvent(
+                        org.springframework.boot.context.event.ApplicationReadyEvent(org.springframework.boot.SpringApplication(), emptyArray(), context.sourceApplicationContext, java.time.Duration.ZERO),
+                    )
+                    val tasks = context.getBean(PaymentTasks::class.java) as InMemoryPaymentTasks
+                    assertEquals(expected, tasks.all(PaymentTaskTypes.SETTLEMENT_RECONCILE).size, "enabled=$enabled")
+                }
         }
     }
 

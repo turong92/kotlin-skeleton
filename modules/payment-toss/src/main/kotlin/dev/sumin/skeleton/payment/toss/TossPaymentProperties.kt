@@ -27,16 +27,24 @@ data class TossPaymentProperties(
      * checkout 응답에 실려 프론트가 단추를 하나씩 그린다. 상점 계약(MID)에 있는 것만 열린다. 모르는 코드는 기동 실패.
      */
     val easyPays: List<String> = emptyList(),
+    /** 정산 조회(`GET /v1/settlements`) — `skeleton.payment.settlement-reconcile.enabled` 일 때만 쓴다. */
+    val settlementPath: String = "/v1/settlements",
+    /** 정산 조회 한 페이지의 줄 수(토스 최대 5000). */
+    val settlementPageSize: Int = 5000,
+    /** 정산 조회 한 번의 제한 시간 — 토스는 최대 60초 걸릴 수 있다며 60초 이상을 권한다. */
+    val settlementTimeout: Duration = Duration.ofSeconds(60),
 ) {
     init {
         TossEasyPays.normalize(easyPays)
+        require(settlementPageSize in 1..5000) { "skeleton.payment-toss.settlement-page-size must be between 1 and 5000" }
     }
 
     /** 시크릿 키를 찍지 않는다(`PaymentProperties.Webhook` 과 같은 방식) — 설정을 로그 · 예외 메시지에 찍어도 새지 않게. 주소(`baseUrl`)도 값 대신 기본값인지만 말한다(가드가 주소 값을 일부러 안 적는 것과 같다). */
     override fun toString(): String =
         "TossPaymentProperties(enabled=$enabled, providerId=$providerId, clientName=$clientName, secretKey=${if (secretKey.isBlank()) "<unset>" else "<redacted>"}, " +
             "baseUrl=${if (baseUrl == DEFAULT_BASE_URL) "<default>" else "<set>"}, confirmPath=$confirmPath, cancelPath=$cancelPath, supportedCurrencies=$supportedCurrencies, supportedCountries=$supportedCountries, " +
-            "clientKey=$clientKey, lookupPath=$lookupPath, lookupByOrderPath=$lookupByOrderPath, lookupTimeout=$lookupTimeout, allowTestKeysInProtectedEnv=$allowTestKeysInProtectedEnv, easyPays=$easyPays)"
+            "clientKey=$clientKey, lookupPath=$lookupPath, lookupByOrderPath=$lookupByOrderPath, lookupTimeout=$lookupTimeout, allowTestKeysInProtectedEnv=$allowTestKeysInProtectedEnv, easyPays=$easyPays, " +
+            "settlementPath=$settlementPath, settlementPageSize=$settlementPageSize, settlementTimeout=$settlementTimeout)"
 }
 
 private const val DEFAULT_BASE_URL = "https://api.tosspayments.com"

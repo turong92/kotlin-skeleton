@@ -25,7 +25,10 @@ import dev.sumin.skeleton.payment.PaymentWebhookStatus
 import dev.sumin.skeleton.payment.RecordedWebhookDelivery
 import dev.sumin.skeleton.payment.WebhookEventCursor
 import dev.sumin.skeleton.persistence.jdbc.SqlDialect
+import dev.sumin.skeleton.payment.PaymentMode
+import dev.sumin.skeleton.payment.PaymentSettlementRun
 import java.time.Instant
+import java.time.LocalDate
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
@@ -294,6 +297,30 @@ class JdbcPaymentLedgerStore(
         }
         return jdbc.query("${refundRows.refundSelect} where status = :status$cursor order by requested_at desc, id desc limit :limit", params) { rs, _ -> refundRows.refund(rs) }
     }
+
+    override fun listOrdersPaidBetween(provider: String, mode: PaymentMode, from: Instant, until: Instant): List<PaymentOrder> = jdbc.query(
+        "${rows.orderSelect} where paid_at >= :from and paid_at < :until and provider = :provider and provider_mode = :mode",
+        mapOf("from" to dialect.instantParam(from), "until" to dialect.instantParam(until), "provider" to provider, "mode" to mode.name),
+    ) { rs, _ -> rows.order(rs) }
+
+    override fun listRefundsCompletedBetween(provider: String, mode: PaymentMode, from: Instant, until: Instant): List<PaymentRefund> = jdbc.query(
+        "${refundRows.refundSelect} where completed_at >= :from and completed_at < :until and status = 'SUCCEEDED'" +
+            " and order_id in (select id from payment_orders where provider = :provider and provider_mode = :mode)",
+        mapOf("from" to dialect.instantParam(from), "until" to dialect.instantParam(until), "provider" to provider, "mode" to mode.name),
+    ) { rs, _ -> refundRows.refund(rs) }
+
+    override fun findSettlementRun(provider: String, date: LocalDate): PaymentSettlementRun? = jdbc.query(
+        "select provider, settle_date, mismatches, checked_at, created_at from payment_settlement_runs where provider = :provider and settle_date = :date",
+        mapOf("provider" to provider, "date" to java.sql.Date.valueOf(date)),
+    ) { rs, _ ->
+        PaymentSettlementRun(
+            provider = rs.getString("provider"),
+            date = rs.getObject("settle_date", LocalDate::class.java),
+            mismatches = rs.getInt("mismatches").takeUnless { rs.wasNull() },
+            checkedAt = dialect.readInstant(rs, "checked_at"),
+            createdAt = dialect.readInstant(rs, "created_at")!!,
+        )
+    }.firstOrNull()
 
     private fun orderCursor(before: OrderCursor?, params: MutableMap<String, Any?>): String {
         if (before == null) return ""
@@ -569,6 +596,24 @@ class JdbcPaymentLedgerStore(
                 // 겹칠 수 있는 유니크는 active_key(계정당 살아 있는 구독 하나)와 결제사 구독 id(하나는 우리 구독 하나에만)다. PostgreSQL 은 이 문장 때문에 트랜잭션이 못 쓰게 되므로 호출자가 이 트랜잭션을 끝내야 한다(서비스는 던져서 되돌린다)
                 throw PaymentLedgerConflictException("the account already has a live subscription")
             }
+        }
+
+        // 갱신 행 수로 「넣었는가」를 가른다 — 이 표엔 다시 읽을 id 가 없다. MySQL 의 `on duplicate key update`(SqlDialect.insertIgnore)는 이미 있는 행에도 1 을 돌려주므로
+        // 그쪽은 `insert ignore`(겹치면 0)를 쓴다. 넣는 값은 우리가 정한 짧은 문자열 · 날짜 · 시각뿐이라 insert ignore 가 다른 오류를 경고로 삼킬 자리가 없다.
+        override fun insertSettlementRunIfAbsent(provider: String, date: LocalDate, at: Instant): Boolean = jdbc.update(
+            if (dialect.vendor == "postgresql") {
+                dialect.insertIgnore("payment_settlement_runs", listOf("provider", "settle_date", "created_at"), listOf("provider", "settle_date"))
+            } else {
+                "insert ignore into payment_settlement_runs (provider, settle_date, created_at) values (:provider, :settle_date, :created_at)"
+            },
+            mapOf("provider" to provider, "settle_date" to java.sql.Date.valueOf(date), "created_at" to dialect.instantParam(at)),
+        ) == 1
+
+        override fun recordSettlementRun(provider: String, date: LocalDate, mismatches: Int, at: Instant) {
+            jdbc.update(
+                "update payment_settlement_runs set mismatches = :mismatches, checked_at = :at where provider = :provider and settle_date = :date",
+                mapOf("mismatches" to mismatches, "at" to dialect.instantParam(at), "provider" to provider, "date" to java.sql.Date.valueOf(date)),
+            )
         }
 
         override fun appendEvent(event: PaymentEvent) {

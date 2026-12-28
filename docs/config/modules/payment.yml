@@ -30,6 +30,10 @@ skeleton:
     paid-recheck:
       enabled: false               # 웹훅이 없거나(카카오페이 · 네이버페이) 웹훅 수신이 꺼진, 조회되는 결제사의 주문을 지급할 때 아래 지연마다 결제사에 다시 묻는다(payment-paid-recheck) — 결제사 콘솔에서 직접 한 취소 · 환불이 「결제사와 맞추기」 없이 장부에 들어온다. 켠 뒤 지급된 주문부터
       after: [1d, 3d, 7d]          # 결제 시각부터의 지연. 주문 하나당 결제사 호출 = 목록 길이(1~5개, 양수). 조회가 실패한 회차는 다시 하지 않고 다음 회차가 맡는다(경보 없음)
+    settlement-reconcile:
+      enabled: false               # 결제사 정산 내역(PaymentSettlementSource 빈, 예: payment-toss)과 장부를 날짜마다 맞춰 본다(payment-settlement-reconcile) — 날짜 D 는 결제사 시간대로 D+2 일 06:00. 고치지 않고 날짜당 경보 한 번(PAYMENT_SETTLEMENT_MISMATCH) · 로그 · payment_settlement_runs 줄만. 켜면 기동 때 가장 최근 날짜부터 걸고 지난 날짜는 소급하지 않는다
+      max-attempts: 5              # 날짜 하나의 시도 상한(조회 실패는 큐 백오프로 다시). 다 쓰면 「읽지 못함」 경보(PAYMENT_SETTLEMENT_RECONCILE_FAILED) 한 번. 1 이상
+      max-calls: 20                # 시도 한 번의 결제사 호출(페이지) 상한. 넘으면 그 날짜는 다시 하지 않고 「읽지 못함」. 1 이상
     # --- 웹훅 수신함 (장부가 있을 때만) ---
     webhook:
       enabled: true                # 웹훅 경로(POST <http.base-path>/webhooks/{provider}[/{token}])를 연다 — PaymentWebhookGateway 빈이 있을 때만 뜻이 있다. 수신함 서비스 · 처리 작업은 이 값과 무관하게 선다

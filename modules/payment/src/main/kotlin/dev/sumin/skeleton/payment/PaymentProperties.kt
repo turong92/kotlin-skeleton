@@ -42,6 +42,8 @@ data class PaymentProperties(
     val captureCloseGrace: Duration = Duration.ofHours(1),
     /** (장부) 웹훅이 없거나 꺼진 결제사의 결제된 주문을 지급 뒤 다시 조회 — 기본 꺼짐. [PaidRecheck] */
     val paidRecheck: PaidRecheck = PaidRecheck(),
+    /** (장부) 결제사 정산 내역과 장부를 날마다 맞춰 본다(고치지 않고 알리기만) — 기본 꺼짐. [SettlementReconcile] */
+    val settlementReconcile: SettlementReconcile = SettlementReconcile(),
 ) {
     init {
         require(checkoutTtl > Duration.ZERO) { "skeleton.payment.checkout-ttl must be positive" }
@@ -167,6 +169,24 @@ data class PaymentProperties(
         companion object {
             /** 주문 하나당 결제사 호출 상한. */
             const val MAX_ROUNDS = 5
+        }
+    }
+
+    /**
+     * `PaymentSettlementSource` 빈(결제사 모듈)마다 지난 날짜 하나씩 정산 내역과 장부를 맞춘다 — 날짜 D 는 결제사 시간대로 D+2 일 06:00 에 돈다
+     * (정산 내역은 결제 다음 날부터 나오고, 하루 앞뒤를 같이 읽는다). 불일치는 장부를 고치지 않고 날짜당 경보 한 번 · 로그 · 기록 줄로만 남긴다.
+     * 기본 꺼짐 — 켜면 기동한 서버가 지금 맞출 수 있는 가장 최근 날짜부터 걸고, 그 작업이 다음 날짜를 잇는다(지난 날짜를 소급하지 않는다).
+     */
+    data class SettlementReconcile(
+        val enabled: Boolean = false,
+        /** 날짜 하나의 시도 상한(정산 내역 조회가 실패하면 큐의 백오프로 다시). 다 쓰면 그 날짜는 「읽지 못함」 경보 한 번. 1 이상. */
+        val maxAttempts: Int = 5,
+        /** 시도 한 번의 결제사 호출(페이지) 상한. 넘으면 그 날짜는 다시 하지 않고 「읽지 못함」. 1 이상. */
+        val maxCalls: Int = 20,
+    ) {
+        init {
+            require(maxAttempts >= 1) { "skeleton.payment.settlement-reconcile.max-attempts must be at least 1" }
+            require(maxCalls >= 1) { "skeleton.payment.settlement-reconcile.max-calls must be at least 1" }
         }
     }
 

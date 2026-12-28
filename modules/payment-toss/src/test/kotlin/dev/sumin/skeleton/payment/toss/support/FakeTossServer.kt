@@ -30,6 +30,8 @@ internal class FakeTossServer(
         val path: String,
         val headers: Map<String, List<String>>,
         val body: String,
+        /** 쿼리 문자열(디코딩 전). 없으면 null. */
+        val query: String? = null,
     ) {
         fun header(name: String): String? = headers[name.lowercase()]?.firstOrNull()
     }
@@ -77,7 +79,7 @@ internal class FakeTossServer(
     private fun handle(exchange: HttpExchange) {
         val body = exchange.requestBody.readBytes().toString(StandardCharsets.UTF_8)
         val headers = exchange.requestHeaders.entries.associate { (name, values) -> name.lowercase() to values.toList() }
-        val request = Recorded(exchange.requestMethod, exchange.requestURI.path, headers, body)
+        val request = Recorded(exchange.requestMethod, exchange.requestURI.path, headers, body, exchange.requestURI.rawQuery)
         recorded += request
 
         val reply: Reply = when {

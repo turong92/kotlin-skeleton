@@ -17,6 +17,8 @@ import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.boot.context.event.ApplicationReadyEvent
+import org.springframework.context.ApplicationListener
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Conditional
 
@@ -179,6 +181,28 @@ class PaymentLedgerAutoConfiguration {
         audit: ObjectProvider<OperatorAuditLog>,
         properties: PaymentProperties,
     ): PaymentManualResolutions = PaymentManualResolutions(store, tasks, router, convergence, applier, writer, audit.getIfAvailable { NoOpOperatorAuditLog() }, properties.refund.settleDelay, properties)
+
+    /** 경보 연동(`alert`)이 없으면 정산 불일치는 정산 기록 줄(`payment_settlement_runs`)과 로그에만 남는다. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun paymentSettlementAlert(): PaymentSettlementAlert = PaymentSettlementAlert.NONE
+
+    /** 결제사 정산 대사 — 정산 내역 빈([PaymentSettlementSource], `payment-toss`)마다 날짜 하나씩. `skeleton.payment.settlement-reconcile.enabled` 가 꺼져 있으면 작업을 걸지 않는다. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun settlementReconcileTaskHandler(
+        store: PaymentLedgerStore,
+        tasks: PaymentTasks,
+        sources: ObjectProvider<PaymentSettlementSource>,
+        writer: PaymentLedgerWriter,
+        properties: PaymentProperties,
+        alert: PaymentSettlementAlert,
+    ): SettlementReconcileTaskHandler = SettlementReconcileTaskHandler(store, tasks, sources.orderedStream().toList(), writer, properties, alert)
+
+    /** 앱이 다 뜬 뒤(작업 큐 · 마이그레이션이 준비된 뒤) 결제사마다 가장 최근 날짜의 대사를 건다 — 그 뒤로는 작업이 다음 날을 스스로 건다. */
+    @Bean
+    fun settlementReconcileScheduler(handler: SettlementReconcileTaskHandler): ApplicationListener<ApplicationReadyEvent> =
+        ApplicationListener { handler.scheduleLatest() }
 
     @Bean
     @ConditionalOnMissingBean

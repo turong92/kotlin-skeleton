@@ -75,6 +75,23 @@ class PaymentAlertTest {
     }
 
     @Test
+    fun `a settlement mismatch or a failed settlement read emits one alert keyed by provider and date carrying only the line count`(): Unit {
+        val alerts = RecordingAlerts()
+        runner(alerts).run { context ->
+            val alert = context.getBean(dev.sumin.skeleton.payment.PaymentSettlementAlert::class.java)
+            alert.mismatched("toss", java.time.LocalDate.of(2026, 12, 26), 3)
+            alert.failed("toss", java.time.LocalDate.of(2026, 12, 27))
+        }
+
+        assertEquals(
+            listOf("PAYMENT_SETTLEMENT_MISMATCH" to "toss:2026-12-26", "PAYMENT_SETTLEMENT_RECONCILE_FAILED" to "toss:2026-12-27"),
+            alerts.emitted.map { it.kind.name to it.key },
+        )
+        assertEquals(listOf("3 lines", ""), alerts.emitted.map { it.detail })
+        assertEquals(listOf("ERROR", "WARN"), alerts.emitted.map { it.kind.severity.name })
+    }
+
+    @Test
     fun `a rejected credential emits PAYMENT_PROVIDER_CREDENTIALS_REJECTED keyed by the provider id with a minimum interval and nothing else`() {
         val alerts = RecordingAlerts()
         runner(alerts).run { context ->
