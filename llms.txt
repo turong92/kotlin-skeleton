@@ -181,6 +181,7 @@
 - payment-kakaopay: 카카오페이 직접 연동 단건 결제 — 토스 계약 없이 카카오페이 계약만… [카카오페이, 카카오페이 결제]
 - payment-naverpay: 네이버페이 직접 연동 단건 결제 — 토스 계약 없이 네이버페이 계약만… [네이버페이, 네이버페이 결제]
 - payment-paddle: Paddle 해외 결제(판매 대행) [패들, 해외 결제]
+- payment-portone: 포트원 V2 결제사 — 국내 PG 여럿을 포트원 한 계약으로(기본… [포트원, 아임포트]
 - payment-stripe: Stripe 결제 제공자 [스트라이프 결제, 해외 결제]
 - payment-toss: Toss 결제 제공자 — 결제 승인 · 취소를 payment 의… [토스 결제, 토스페이먼츠]
 - persistence-jdbc: Spring Data JDBC 의 audit 타임스탬프 콜백과 DB… [JDBC, Data JDBC]
