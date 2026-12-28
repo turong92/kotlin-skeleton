@@ -43,10 +43,10 @@ class TossSettlementSourceTest {
             "fees" to listOf(mapOf("type" to "BASE", "fee" to 60), mapOf("type" to "INSTALLMENT_DISCOUNT", "fee" to 39)), "payOutAmount" to amount - 99, "paidOutDate" to "2026-12-29", "cancel" to null,
         )
 
-    /** 취소 줄 — 거래 키는 취소의 것, 수수료 부호는 결제사가 준 그대로(되돌린 수수료 −33). */
+    /** 취소 줄 — 거래 키는 취소의 것, 수수료 부호는 결제사가 준 그대로(되돌린 수수료 −33 = 금액 −1,000 − 지급액 −967). */
     private fun canceled(key: String) =
         paid(key) + mapOf(
-            "transactionKey" to "tx_cancel_$key", "fees" to listOf(mapOf("type" to "BASE", "fee" to -33)), "payOutAmount" to -967,
+            "transactionKey" to "tx_cancel_$key", "amount" to -1_000, "fees" to listOf(mapOf("type" to "BASE", "fee" to -33)), "payOutAmount" to -967,
             "cancel" to mapOf("cancelAmount" to 1_000, "canceledAt" to "2026-12-27T11:30:00+09:00", "cancelReason" to TossFixtures.PLANTED.NAME),
         )
 
@@ -94,11 +94,31 @@ class TossSettlementSourceTest {
     }
 
     @Test
-    fun `a row without payOutAmount or fees fails the read - the fee is never guessed`(): Unit {
+    fun `a row without payOutAmount fails the read - the fee is never guessed`(): Unit {
         pages(listOf(paid("pay_a") - "payOutAmount"))
         assertFailsWith<IllegalStateException> { source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2) }
+    }
+
+    @Test
+    fun `the fee is amount minus payOutAmount - the documented rule, not the fees sum`(): Unit {
+        // fees[] 없이도 문서의 식(payOutAmount = amount − fee)으로 수수료가 나온다
         pages(listOf(paid("pay_a") - "fees"))
-        assertFailsWith<IllegalStateException> { source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2) }
+
+        val row = source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2).single()
+
+        assertEquals(99L, row.fee)
+        assertEquals(2_901L, row.payout)
+    }
+
+    @Test
+    fun `fees that disagree with amount minus payOutAmount leave the fee unknown`(): Unit {
+        // 무이자 할부(카드사 부담 INSTALLMENT_DISCOUNT)가 합에 들어 합이 실제로 빠진 돈보다 크다 — 어느 쪽도 고르지 않고 「모름」
+        pages(listOf(paid("pay_a") + mapOf("fees" to listOf(mapOf("type" to "BASE", "fee" to 99), mapOf("type" to "INSTALLMENT_DISCOUNT", "fee" to 150)))))
+
+        val row = source().transactions(LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 27), maxCalls = 2).single()
+
+        assertEquals(null, row.fee)
+        assertEquals(2_901L, row.payout)
     }
 
     @Test

@@ -61,6 +61,7 @@ class TossSettlementSource(
 
     private fun TossSettlementRow.toTransaction(): SettlementTransaction {
         val cancel = cancel
+        val payout = payOutAmount ?: unreadable("payOutAmount")
         return SettlementTransaction(
             providerPaymentId = paymentKey?.takeIf { it.isNotBlank() } ?: unreadable("paymentKey"),
             orderId = orderId?.takeIf { it.isNotBlank() },
@@ -68,12 +69,22 @@ class TossSettlementSource(
             currency = currency?.takeIf { it.isNotBlank() } ?: unreadable("currency"),
             kind = if (cancel == null) SettlementTransactionKind.PAYMENT else SettlementTransactionKind.CANCEL,
             occurredAt = OffsetDateTime.parse((if (cancel == null) approvedAt else cancel.canceledAt) ?: unreadable("time")).toInstant(),
-            // 수수료는 결제사가 말한 그대로(부호 포함) — 칸이 비면 추정하지 않고 읽기를 실패시킨다
-            fee = (fees ?: unreadable("fees")).sumOf { it.fee ?: unreadable("fees.fee") },
-            payout = payOutAmount ?: unreadable("payOutAmount"),
+            fee = fee(payout),
+            payout = payout,
             payoutDate = paidOutDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
             transactionKey = (transactionKey ?: cancel?.transactionKey)?.takeIf { it.isNotBlank() },
         )
+    }
+
+    /**
+     * 수수료 = `amount − payOutAmount`(부호 그대로) — 문서가 보장하는 식은 「payOutAmount = amount − fee」뿐이다.
+     * `fees[]` 합은 쓰지 않는다: 카드사 · 토스가 부담하는 무이자 할부(`INSTALLMENT_DISCOUNT`)가 섞이면 상점이 낸 돈보다 커질 수 있다.
+     * `fees[]` 가 있는데 합이 그 식과 다르면 어느 쪽도 고르지 않고 null(「모름」, 수수료 줄을 적지 않는다). 금액이 비어도 null.
+     */
+    private fun TossSettlementRow.fee(payout: Long): Long? {
+        val fee = (amount ?: return null) - payout
+        val listed = fees?.map { it.fee ?: return null }?.sum() ?: return fee
+        return fee.takeIf { it == listed }
     }
 
     /** 정산 줄에 `fees[]` · `payOutAmount` 를 싣는다 — 대사가 켜져 있으면 수수료 줄을 적는다. */
