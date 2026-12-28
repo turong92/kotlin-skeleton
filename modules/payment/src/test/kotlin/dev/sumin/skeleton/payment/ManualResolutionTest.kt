@@ -1,5 +1,6 @@
 package dev.sumin.skeleton.payment
 
+import dev.sumin.skeleton.common.FieldValidationException
 import dev.sumin.skeleton.payment.testing.PaymentLedgerKit
 import dev.sumin.skeleton.payment.testing.ScriptedGateway.ConfirmScript
 import dev.sumin.skeleton.payment.testing.ScriptedGateway.RefundScript
@@ -141,12 +142,44 @@ class ManualResolutionTest {
     }
 
     @Test
+    fun `a refund resolved as succeeded needs the provider's number so the same console refund is not counted again`() {
+        val (setup, line, _) = unresolvedRefund()
+        val kit = setup.kit
+
+        assertFailsWith<FieldValidationException> { kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = null, confirmedAtProvider = true) }
+        assertEquals(PaymentRefundStatus.PENDING, kit.store.findRefund(line.id)!!.status)
+
+        kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_console", confirmedAtProvider = true)
+        // 같은 콘솔 환불을 나중에 또 적으려 하면 번호로 걸린다 — 두 번 세지 않는다
+        assertFailsWith<PaymentRefundNotAllowedException> {
+            kit.manual.recordProviderRefund(op, setup.order.id, "OPERATOR", 1000, "rf_console", IdempotencyKey("r-again"), confirmedAtProvider = true)
+        }
+        assertEquals(1000, kit.order(setup.order.id).refundedAmount)
+    }
+
+    @Test
+    fun `a provider number already on another line of the order is refused when resolving`() {
+        val setup = paidWithoutLookup()
+        val kit = setup.kit
+        kit.manual.recordProviderRefund(op, setup.order.id, "OPERATOR", 500, "rf_other", IdempotencyKey("r-1"), confirmedAtProvider = true)
+        setup.inner.scriptRefund(RefundScript.TimeoutApplied)
+        val line = kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-1")).refund
+        kit.advance(Duration.ofHours(1))
+        kit.runTasks(setOf(PaymentTaskTypes.REFUND_RECONCILE))
+        check(kit.order(setup.order.id).reviewReason == PaymentReviewReason.REFUND_MISMATCH)
+
+        assertFailsWith<PaymentRefundNotAllowedException> { kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_other", confirmedAtProvider = true) }
+        assertEquals(PaymentRefundStatus.PENDING, kit.store.findRefund(line.id)!!.status)
+        assertEquals(500, kit.order(setup.order.id).refundedAmount)
+    }
+
+    @Test
     fun `a refund line that is not waiting for a person is not resolved by hand`() {
         val setup = paidWithoutLookup()
         setup.inner.scriptRefund(RefundScript.TimeoutApplied)
         val line = setup.kit.refunds.refund(op, setup.order.id, "OPERATOR", 1000, IdempotencyKey("k-1")).refund
         // 아직 정산 작업이 보지 않았다 — 표시가 없다
-        assertFailsWith<PaymentRefundNotAllowedException> { setup.kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = null, confirmedAtProvider = true) }
+        assertFailsWith<PaymentRefundNotAllowedException> { setup.kit.manual.resolveRefund(op, line.id, succeeded = true, providerRefundId = "rf_console", confirmedAtProvider = true) }
         assertEquals(PaymentRefundStatus.PENDING, setup.kit.store.findRefund(line.id)!!.status)
     }
 

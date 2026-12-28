@@ -213,8 +213,8 @@ class PaymentAdminController(
     @Operation(
         summary = "Resolve an unknown refund line by hand (operator)",
         description = "Only for a provider that cannot be looked up, on a PENDING line whose order is flagged REFUND_MISMATCH. Nothing is sent to the provider. " +
-            "Body { succeeded, providerRefundId (optional), confirmedAtProvider: true }: succeeded counts the line once (SUCCEEDED), otherwise it closes as FAILED (NOT_APPLIED). The order's flag clears when no other line is open or unreviewed. " +
-            "409 ORDER_CLOSE_NEEDS_CONFIRMATION · 409 REFUND_NOT_ALLOWED for a provider that can be looked up or a line that is not waiting for a person (also the second time) · 409 MANUAL_AMOUNT_MISMATCH · 404 REFUND_NOT_FOUND.",
+            "Body { succeeded, providerRefundId, confirmedAtProvider: true }: succeeded counts the line once (SUCCEEDED) and then needs the provider's refund id (400 without it), otherwise it closes as FAILED (NOT_APPLIED). The order's flag clears when no other line is open or unreviewed. " +
+            "409 ORDER_CLOSE_NEEDS_CONFIRMATION · 409 REFUND_NOT_ALLOWED for a provider that can be looked up, a line that is not waiting for a person (also the second time) or a provider refund id already on another line · 409 MANUAL_AMOUNT_MISMATCH · 404 REFUND_NOT_FOUND.",
     )
     @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = AdminRefundResponse::class)
     @OperatorPermission(PaymentPermissions.OPERATE)

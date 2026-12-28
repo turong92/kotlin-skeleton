@@ -43,6 +43,9 @@ class PaymentManualResolutions(
      */
     fun resolveRefund(operatorId: String, refundId: String, succeeded: Boolean, providerRefundId: String?, confirmedAtProvider: Boolean): RefundOutcome {
         store.requireNoOpenTransaction("PaymentManualResolutions.resolveRefund")
+        // 이뤄졌다고 닫는 줄은 결제사 취소 번호를 꼭 싣는다 — 없으면 같은 환불이 웹훅 · 기록으로 다시 들어올 때 짝을 못 찾아 두 번 센다
+        val cancelId = providerRefundId?.trim()?.takeIf { it.isNotEmpty() }
+        if (succeeded && cancelId == null) throw FieldValidationException("providerRefundId", "NotBlank", "providerRefundId is required when the refund succeeded")
         if (!confirmedAtProvider) throw PaymentOrderCloseNeedsConfirmationException()
         val refund0 = store.findRefund(refundId) ?: throw PaymentRefundNotFoundException()
         val order0 = store.findOrder(refund0.orderId) ?: throw PaymentRefundNotFoundException()
@@ -54,8 +57,11 @@ class PaymentManualResolutions(
             val now = writer.now()
             val ctx = ConvergeContext(order.providerMode, ConvergeSource.SYNC, PaymentActor.OPERATOR, operatorId, now)
             val after = if (succeeded) {
+                if (tx.listRefunds(order.id).any { it.id != refund.id && it.providerRefundId == cancelId }) {
+                    throw PaymentRefundNotAllowedException("This provider refund is already in the ledger.")
+                }
                 if (!lines.fits(order, refund.amount)) throw PaymentManualAmountMismatchException()
-                lines.succeed(tx, order, refund, providerRefundId?.trim()?.takeIf { it.isNotEmpty() }, now, PaymentActor.OPERATOR, operatorId)
+                lines.succeed(tx, order, refund, cancelId, now, PaymentActor.OPERATOR, operatorId)
             } else {
                 writer.transitionRefund(tx, refund, PaymentRefundStatus.FAILED, PaymentEventType.REFUND_FAILED, PaymentActor.OPERATOR, operatorId, RefundSettlement.NOT_APPLIED) {
                     it.copy(failureCode = RefundSettlement.NOT_APPLIED, completedAt = now)
