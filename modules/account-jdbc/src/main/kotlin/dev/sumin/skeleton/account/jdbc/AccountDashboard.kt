@@ -23,6 +23,7 @@ class SignedUpMetric(private val jdbc: NamedParameterJdbcTemplate, private val d
     override val label = "New sign-ups"
     override val unit = DashboardUnit.PEOPLE
     override val additive = true
+    override val hourly = true   // created_at 이 사건 시각이다 — 요일 × 시간 히트맵에 나온다
     override val source = "db"
     override val order = 20
 

@@ -10,6 +10,7 @@
 | `GET` · `PUT /api/v1/admin/dashboard/layout` | **자기** 화면 설정(꺼진 카드 · 타일, 카드 순서) 읽기 · 통째 저장. 저장소(`dashboard-jdbc`)가 없으면 404 `DASHBOARD.LAYOUT_UNAVAILABLE` → 프런트는 브라우저 저장 | `dashboard.read` |
 | `GET /api/v1/admin/dashboard/targets` | 타일 목표(모두의 값) 목록. 저장소(`dashboard-jdbc`)가 없으면 404 `DASHBOARD.TARGETS_UNAVAILABLE` | `dashboard.read` |
 | `PUT` · `DELETE /api/v1/admin/dashboard/targets/{metricKey}` | 하루 목표 넣기 · 덮기(돈 타일은 통화 함께) · 지우기(멱등, 204). 더해지는 타일(`additive`)만, 아니면 400 `DASHBOARD.TARGET_INVALID` | `dashboard.manage` |
+| `GET /api/v1/admin/dashboard/heatmap/{metricKey}?from&to` | 시간별 타일(`hourly`) 하나의 요일 × 시간 칸(행 0 = 월요일, 대시보드 시간대). 칸마다 사건 수(`totals`)와 그 기간에 실제 있던 그 시의 수(`hours`). 시간별이 아니거나 없는 키는 404 `DASHBOARD.HEATMAP_NOT_FOUND` | `dashboard.read` |
 
 `from` · `to` 는 대시보드 시간대의 날짜(양 끝 포함), 둘 다 없으면 오늘. 하루면 시간별, 92일까지 일별, 그 위는 주별, 최대 366일. 잘못된 기간은 400 `DASHBOARD.RANGE_INVALID`, 없는 순위는 404 `DASHBOARD.RANKING_NOT_FOUND`. 카드 하나가 터지거나 키가 없어도 그 카드만 `status`(`ERROR` · `NOT_CONNECTED` · `NO_HISTORY`)로 말하고 응답 전체는 200 이다.
 
@@ -44,6 +45,7 @@
 - 저장 포트(`DashboardDailyStore` · `DashboardIngestor` · `DashboardLayoutStore` · `DashboardTargetStore`)는 이 모듈이 타입만 가진다 — 구현은 `dashboard-jdbc`(일별 집계 · 화면 설정 · 목표), 외부 출처의 적재기(`DashboardIngestor` 빈)는 각 출처 모듈이 낸다. 이 모듈에는 메모리 구현이 없다.
 - **일별 적재 작업**(`DashboardIngestRunner`, `skeleton.dashboard.ingest`): 저장소와 적재기 빈이 있을 때만 일한다 — 기동 직후 한 번, 그다음 매일 `ingest.at`(대시보드 시간대)에 어제부터 `backfill-days` 일을 다시 적재한다. 프로젝트 모드에서는 프로젝트마다. 적재기 하나가 실패해도 다른 적재기는 돌고 기동은 막지 않으며, 실패는 로그와(`alert` 가 있으면 출처당 하루 한 번) 알림으로 알린다 — 예외 메시지는 싣지 않는다. 여러 인스턴스가 같은 시각에 돌 수 있지만 같은 날을 다시 써도 같은 행(upsert)이라 결과가 같다.
 - **목표**(`DashboardTargets`): 타일마다 하루 목표 하나를 관리 화면에서 넣는다(앱 yml 로 두지 않는다). 기간 목표 = 하루 목표 × 기간 일수, 칸 목표 = 하루 목표 × 그 칸의 날짜 수라서 하루 · 주 · 달 어느 기간에도 맞는다. 그래서 날마다 더한 값이 기간 값인 타일(`DashboardMetric.additive = true`)만 받는다 — 서로 다른 사람 수(`auth-session.active`)는 더하면 틀리므로 기본 `false`. 앱 타일도 더해지면 `additive = true` 로 연다. 돈 타일 목표는 통화 하나이고, 타일의 첫 통화와 다르면 개요에 싣지 않는다. 목표는 캐시에 담고 넣거나 지우면 바로 버린다.
+- **히트맵**(`DashboardHeatmap`): `DashboardMetric.hourly = true` 인 타일의 `series(range, HOUR)` 를 한 번 불러 칸 시작 시각의 현지 요일 · 시로 접는다. 그래서 서머타임 시작에 빠진 시는 `hours` 0, 끝에 겹친 시는 2 이고, 범위 끝은 지금에서 자른다. 사건 시각이 있는 건수 타일(`account.signed-up` · `payment.paid-count` · `coupon.used`)만 연다 — 돈 타일은 환불로 음수 칸이 나와 `hourly = true` 면 기동이 실패한다. 앱 건수 타일도 사건 시각이 있으면 `hourly = true` 로 연다.
 - **지난 날짜 읽기**(`DailySeries`): 외부 출처 카드가 기간을 「표에서 읽는 어제까지」와 「오늘(실시간)」로 가를 때 쓴다.
 
 ## Decisions and rejected alternatives

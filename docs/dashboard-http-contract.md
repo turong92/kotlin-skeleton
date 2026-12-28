@@ -43,6 +43,7 @@ Conventions (envelope, error body, tokens): [account-http-contract.md](account-h
 - `freshness.kind`: `LIVE` (`asOf` = when the server computed it) · `CACHED` (`asOf` = when it was fetched from the outside) · `DAILY` (`asOf` = when the daily load ran).
 - `rankings` hold the top 10 rows; `group` is `traffic` · `pages` · `geo` · `app` (a card per group, a tab per ranking). `funnel` is `null` when the app has no cohort source; otherwise it has a `status`: `OK` · `TOO_LARGE` (the cohort of the period exceeds 50,000 accounts — `steps` is empty, shorten the period) · `ERROR` (the calculation failed — `steps` is empty). With `OK` the first step is the cohort itself (`rate` 1.0), the other `rate`s are against the cohort size. The funnel is cached for 5 minutes, the other numbers for 75 seconds (`skeleton.dashboard.cache`). `reference` (anonymous visits, not part of the cohort) is `null` when the app has no such metric or it is not `OK`; its `rate` is cohort size / visits.
 - **Targets** (each metric, always present): `canSetTarget` — `true` for a tile whose daily values add up to the period value (`payment.net-revenue` · `payment.paid-count` · `account.signed-up` · `coupon.used` · `cloudflare.visits` · `cloudflare.pageviews`) when a target store (`dashboard-jdbc`) is there; `false` for distinct-people tiles like `auth-session.active`, and for every tile without a store. `target` — `null` unless a target is stored for the tile (§3b), otherwise `{ "perDay": 100, "value": { "amount": 700, "currency": null }, "series": [ { "at": "2026-10-19T15:00:00Z", "value": 100 } ] }`: `value.amount` = `perDay` × days in the period, `series` has one point per bucket of `series` (same `at`) with `perDay` × the days of that bucket (a cut-off last week is shorter), and is `null` for `interval: HOUR` (one day). A money target is in one currency: `target` is `null` when `value[0].currency` (the series currency) differs from it or is unknown.
+- **Hourly** (each metric, always present): `hourly` — `true` for a count tile whose events have a time of their own (`account.signed-up` · `payment.paid-count` · `coupon.used`); its weekday × hour heatmap is §3c. Money tiles are never hourly (refunds would make negative cells).
 - `ga.returning` is a **ranking**, not a tile: group `traffic`, columns `["Visitors", "Users"]`, exactly two rows `New` and `Returning` with the user counts (`values: [n]`). The screen computes the share from the two counts. (Five GA rankings in all, as in the key list below.)
 - Tile keys: `cloudflare.visits` · `cloudflare.pageviews` · `account.signed-up` · `auth-session.active` · `payment.net-revenue` · `payment.paid-count`. Ranking keys: `cloudflare.{referrers,paths,countries,devices}` · `ga.{channels,campaigns,landing-pages,page-transitions,returning}` · `app.*`.
 
@@ -94,6 +95,22 @@ Needs `dashboard.manage`. Body `{ "perDay": 100000, "currency": "KRW" }` (`curre
 ### DELETE /api/v1/admin/dashboard/targets/{metricKey}
 Needs `dashboard.manage`. `204`, also when there was no target.
 
+## 3c. Weekday × hour heatmap
+
+### GET /api/v1/admin/dashboard/heatmap/{metricKey}?from&to
+Needs `dashboard.read`. `from` · `to` as in §1. Only a tile with `hourly: true`, otherwise `404 DASHBOARD.HEATMAP_NOT_FOUND`. Cached like the overview DB numbers.
+
+```json
+{ "value": { "metric": "account.signed-up", "zone": "Asia/Seoul", "status": "OK",
+  "freshness": { "kind": "LIVE", "asOf": "2026-10-28T05:30:00Z" },
+  "totals": [[0, 0, 3, …24 numbers], …7 rows], "hours": [[1, 1, 1, …24 numbers], …7 rows] } }
+```
+
+- Row 0 is **Monday** … row 6 Sunday, column = hour 0–23, both in the dashboard time zone (`zone`). `totals[d][h]` = events in that cell over the period; `hours[d][h]` = how many such clock hours the period really had, so the average is `totals / hours` and a cell with `hours` 0 is drawn empty (not 0).
+- `hours` follows the calendar: a 10-day range has 48 hours for the weekdays seen twice; on a daylight-saving start the skipped hour has 0, on the end the repeated hour has 2 (and its events add up in one cell).
+- The range ends **now**: hours after now are not counted (the running hour counts as one). A range wholly in the future is all zeros with `OK`.
+- `status` as in §1; anything but `OK` has both grids all zeros (7 × 24) and `freshness: null`.
+
 ## 4. Errors
 
 | `code` | status | when |
@@ -104,4 +121,5 @@ Needs `dashboard.manage`. `204`, also when there was no target.
 | `DASHBOARD.LAYOUT_INVALID` | 400 | the screen settings cannot be stored |
 | `DASHBOARD.TARGETS_UNAVAILABLE` | 404 | the app has no target store (no `dashboard-jdbc`) |
 | `DASHBOARD.TARGET_INVALID` | 400 | the target cannot be stored |
+| `DASHBOARD.HEATMAP_NOT_FOUND` | 404 | no tile with that key, or the tile is not `hourly` |
 | `COMMON.FORBIDDEN` | 403 | no `dashboard.read` (or `dashboard.manage` to change targets) |

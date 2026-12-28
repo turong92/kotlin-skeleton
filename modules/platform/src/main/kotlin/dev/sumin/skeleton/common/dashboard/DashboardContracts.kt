@@ -49,6 +49,12 @@ interface DashboardMetric {
      */
     val additive: Boolean get() = false
 
+    /**
+     * 지난 날도 시간 칸이 진짜 시각인가(가입 · 결제 건수 · 쿠폰 사용처럼 사건 시각이 찍힌 숫자). true 면 요일 × 시간 히트맵에 나온다 — `series(range, HOUR)` 를 그 범위 전체로 부른다.
+     * 하루 단위로만 남는 숫자(활성 이용자 …)는 false. 돈 타일은 켤 수 없다(환불이 음수 칸을 만든다 — 켜면 기동이 실패한다)
+     */
+    val hourly: Boolean get() = false
+
     fun value(range: DashboardRange): DashboardResult<List<DashboardAmount>>
 
     /**

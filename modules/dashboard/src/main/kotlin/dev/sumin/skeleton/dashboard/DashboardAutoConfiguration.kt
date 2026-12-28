@@ -10,6 +10,7 @@ import dev.sumin.skeleton.common.dashboard.DashboardRanking
 import dev.sumin.skeleton.common.project.ProjectRegistry
 import dev.sumin.skeleton.common.time.TimeProvider
 import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.SmartInitializingSingleton
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -56,6 +57,7 @@ class DashboardAutoConfiguration {
         cohorts: ObjectProvider<DashboardCohortSource>,
         steps: ObjectProvider<DashboardFunnelStep>,
         targets: DashboardTargets,
+        time: TimeProvider,
     ): DashboardAssembler = DashboardAssembler(
         metrics = { metrics.orderedStream().toList() },
         rankings = { rankings.orderedStream().toList() },
@@ -68,7 +70,14 @@ class DashboardAutoConfiguration {
         maxCohort = properties.funnel.maxCohort,
         targets = targets::current,
         targetsAvailable = targets::available,
+        now = time::now,
     )
+
+    /** 기동 검사 — 돈 타일이 `hourly` 를 켰으면 시작이 실패한다(히트맵은 한 색 농도라 음수 칸을 못 그린다) */
+    @Bean
+    @ConditionalOnMissingBean(name = ["dashboardMetricRules"])
+    fun dashboardMetricRules(metrics: ObjectProvider<DashboardMetric>): SmartInitializingSingleton =
+        SmartInitializingSingleton { DashboardHeatmap.check(metrics.orderedStream().toList()) }
 
     @Bean
     @ConditionalOnMissingBean

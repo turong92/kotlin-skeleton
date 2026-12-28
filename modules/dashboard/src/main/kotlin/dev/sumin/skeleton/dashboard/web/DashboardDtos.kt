@@ -35,6 +35,21 @@ data class DashboardMetricResponse(
     val target: DashboardTargetResponse? = null,
     /** 목표를 둘 수 있는 타일인가(= 기여의 `additive`) */
     val canSetTarget: Boolean = false,
+    /** 요일 × 시간 히트맵(`GET /heatmap/{key}`)을 열 수 있는 타일인가(= 기여의 `hourly`) */
+    val hourly: Boolean = false,
+)
+
+/**
+ * `GET /heatmap/{metricKey}` — [totals] · [hours] 는 7 × 24(행 0 = 월요일, 열 = [zone] 의 시). [hours] 는 그 칸에 든 시간 칸 수 — 화면은 칸 평균 = totals ÷ hours 로 칠하고 0 이면 빈 칸.
+ * [status] 가 OK 가 아니면 두 표 모두 0
+ */
+data class DashboardHeatmapResponse(
+    val metric: String,
+    val zone: String,
+    val status: DashboardResult.Status,
+    val freshness: DashboardFreshnessResponse?,
+    val totals: List<List<Long>>,
+    val hours: List<List<Int>>,
 )
 
 /** [value] = 하루 목표 × 기간 일수. [series] 는 칸마다 하루 목표 × 그 칸의 날짜 수, 하루 범위(시간 간격)는 null */

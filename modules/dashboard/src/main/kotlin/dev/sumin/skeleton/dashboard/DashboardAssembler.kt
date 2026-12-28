@@ -4,6 +4,7 @@ import dev.sumin.skeleton.common.dashboard.DashboardAmount
 import dev.sumin.skeleton.common.dashboard.DashboardFreshness
 import dev.sumin.skeleton.common.dashboard.DashboardFunnel
 import dev.sumin.skeleton.common.dashboard.DashboardFunnelStep
+import dev.sumin.skeleton.common.dashboard.DashboardInterval
 import dev.sumin.skeleton.common.dashboard.DashboardMetric
 import dev.sumin.skeleton.common.dashboard.DashboardRange
 import dev.sumin.skeleton.common.dashboard.DashboardRanking
@@ -13,6 +14,7 @@ import dev.sumin.skeleton.dashboard.web.DashboardFreshnessResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelReferenceResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelResponse
 import dev.sumin.skeleton.dashboard.web.DashboardFunnelStepResponse
+import dev.sumin.skeleton.dashboard.web.DashboardHeatmapResponse
 import dev.sumin.skeleton.dashboard.web.DashboardMetricResponse
 import dev.sumin.skeleton.dashboard.web.DashboardOverviewResponse
 import dev.sumin.skeleton.dashboard.web.DashboardPointResponse
@@ -20,6 +22,7 @@ import dev.sumin.skeleton.dashboard.web.DashboardPreviousResponse
 import dev.sumin.skeleton.dashboard.web.DashboardRangeResponse
 import dev.sumin.skeleton.dashboard.web.DashboardRankingResponse
 import java.time.Duration
+import java.time.Instant
 import org.slf4j.LoggerFactory
 
 /**
@@ -36,6 +39,7 @@ class DashboardAssembler(
     private val maxCohort: Int = 50_000,
     private val targets: () -> Map<String, DashboardTarget> = { emptyMap() },
     private val targetsAvailable: () -> Boolean = { false },
+    private val now: () -> Instant = Instant::now,
 ) {
     fun overview(period: DashboardPeriod, compare: Boolean): DashboardOverviewResponse {
         val tiles = metrics().sortedWith(compareBy({ it.order }, { it.key }))
@@ -49,6 +53,22 @@ class DashboardAssembler(
             rankings = rankings().sortedWith(compareBy({ it.group }, { it.order }, { it.key })).map { ranking(it, period.range, OVERVIEW_ROWS) },
             funnel = funnel(period.range, responses),
         )
+    }
+
+    /**
+     * 요일 × 시간 히트맵 — 범위를 지금에서 잘라 `series(range, HOUR)` 를 한 번 읽고 대시보드 시간대의 (요일, 시) 칸에 접는다.
+     * 모르는 키 · 시간별이 아닌 타일은 `DASHBOARD.HEATMAP_NOT_FOUND`. 캐시 키는 자르기 전 범위라 같은 기간은 캐시 주기당 한 번 읽는다
+     */
+    fun heatmap(key: String, period: DashboardPeriod): DashboardHeatmapResponse {
+        val m = metrics().firstOrNull { it.key == key && it.hourly }
+            ?: throw DashboardException(DashboardErrorCode.HEATMAP_NOT_FOUND, "Unknown hourly metric: $key")
+        val cached = cache.get("h|${m.key}|${period.range.from}|${period.range.to}", cacheable = ::cacheable) {
+            val range = DashboardHeatmap.cut(period.range, now())
+            if (range == null) DashboardResult(DashboardResult.Status.OK, emptyList()) else safe(m.key) { m.series(range, DashboardInterval.HOUR) }
+        }
+        val result = cached.value
+        val grid = if (result.status == DashboardResult.Status.OK) DashboardHeatmap.fold(result.data.orEmpty(), period.zone) else DashboardHeatmap.EMPTY
+        return DashboardHeatmapResponse(m.key, period.zone.id, result.status, freshness(cached), grid.totals, grid.hours)
     }
 
     /** 「전체 보기」 — 없는 키는 `DASHBOARD.RANKING_NOT_FOUND` */
@@ -97,6 +117,7 @@ class DashboardAssembler(
             target = target?.takeIf { m.additive }?.let { DashboardTargets.periodTarget(it, period, seriesCurrency) },
             // 저장소(dashboard-jdbc)가 없으면 넣어도 404 라 단추를 내지 않는다
             canSetTarget = m.additive && canSet,
+            hourly = m.hourly,
         )
     }
 

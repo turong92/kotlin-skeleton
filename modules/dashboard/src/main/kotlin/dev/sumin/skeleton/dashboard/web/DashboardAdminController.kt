@@ -53,6 +53,19 @@ class DashboardAdminController(
         return Response.ok(assembler.ranking(key, parser.parse(from, to), limit.coerceIn(1, MAX_LIMIT)))
     }
 
+    @Operation(summary = "Weekday x hour grid of one hourly tile, in the dashboard time zone (dashboard.read)")
+    @ApiResponseEnvelope(type = ApiEnvelopeType.VALUE, value = DashboardHeatmapResponse::class)
+    @GetMapping("/heatmap/{metricKey}")
+    fun heatmap(
+        authentication: Authentication?,
+        @PathVariable metricKey: String,
+        @RequestParam(required = false) from: String?,
+        @RequestParam(required = false) to: String?,
+    ): DataResponse<DashboardHeatmapResponse> {
+        access.require(DashboardCallers.operatorOf(authentication), DashboardPermissions.READ)
+        return Response.ok(assembler.heatmap(metricKey, parser.parse(from, to)))
+    }
+
     private companion object {
         const val MAX_LIMIT = 500
     }
