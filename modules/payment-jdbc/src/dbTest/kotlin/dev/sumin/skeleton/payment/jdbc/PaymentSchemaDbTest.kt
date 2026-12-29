@@ -111,6 +111,10 @@ class PaymentSchemaDbTest {
                 "idx_payment_webhook_events_order" to listOf("order_id", "received_at"),                // 주문 단위 창 상한 (주문 줄 락 안에서 센다)
                 "uq_payment_webhook_events" to listOf("provider", "event_key"),
             ),
+            "payment_fee_lines" to mapOf(
+                "idx_payment_fee_lines_order" to listOf("order_id"),     // 대시보드: 주문별 수수료
+                "idx_payment_fee_lines_refund" to listOf("refund_id"),
+            ),
         )
         PaymentDb.dataSource.connection.use { connection ->
             expected.forEach { (table, indexes) ->
@@ -243,6 +247,11 @@ class PaymentSchemaDbTest {
             putAll(cols("payment_webhook_events", ColumnClass.CODE, "event_type", "resource_type", "status", "deliveries", "last_error"))
             putAll(cols("payment_webhook_events", ColumnClass.RAW, "payload"))
             putAll(cols("payment_webhook_events", ColumnClass.TIME, "received_at", "processed_at"))
+            // 결제사가 말한 수수료 - 계정 id 없이 주문 id 로 잇는다
+            putAll(cols("payment_fee_lines", ColumnClass.IDENTIFIER, "line_key", "order_id", "refund_id"))
+            putAll(cols("payment_fee_lines", ColumnClass.CODE, "provider", "kind", "currency"))
+            putAll(cols("payment_fee_lines", ColumnClass.AMOUNT, "amount", "fee", "withheld_tax", "payout"))
+            putAll(cols("payment_fee_lines", ColumnClass.TIME, "payout_date", "recorded_at"))
 
             // 정산 대사 실행 기록 - 결제사 · 정산일 · 어긋난 건수뿐이다(개인정보 없음)
             putAll(cols("payment_settlement_runs", ColumnClass.CODE, "provider", "mismatches"))
