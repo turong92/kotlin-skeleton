@@ -10,7 +10,8 @@ import org.springframework.test.context.TestPropertySource
 class CheerOrderRateLimitIntegrationTest : CheerIntegrationBase() {
     @Test
     fun `the fourth order of one account in the window is 429, another account is not held back`() {
-        repeat(3) { post("$PAYMENTS/orders", user, """{"itemType":"cheer","itemRef":"cheer-1000","quantity":1}""", UUID.randomUUID().toString()).andExpect { status { isCreated() } } }
+        // 요청마다 다른 품목 - 같은 품목의 열린 주문은 하나라(open-order-guard) 같은 품목이면 두 번째가 새 주문(201)이 아니라 200 replay 다
+        listOf("cheer-1000", "cheer-3000", "cheer-5000").forEach { item -> post("$PAYMENTS/orders", user, """{"itemType":"cheer","itemRef":"$item","quantity":1}""", UUID.randomUUID().toString()).andExpect { status { isCreated() } } }
         post("$PAYMENTS/orders", user, """{"itemType":"cheer","itemRef":"cheer-1000","quantity":1}""", UUID.randomUUID().toString())
             .andExpect { status { isTooManyRequests() }; header { exists("Retry-After") }; jsonPath("$.code") { value("COMMON.TOO_MANY_REQUESTS") } }
         post("$PAYMENTS/orders", stranger, """{"itemType":"cheer","itemRef":"cheer-1000","quantity":1}""", UUID.randomUUID().toString()).andExpect { status { isCreated() } }

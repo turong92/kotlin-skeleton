@@ -31,6 +31,12 @@ val ADMIN_SURFACE: Set<Mapped> = setOf(
     Mapped(HttpMethod.POST, "$ADMIN/refunds/{id}/reject"),
     Mapped(HttpMethod.POST, "$ADMIN/orders/{id}/sync"),
     Mapped(HttpMethod.POST, "$ADMIN/orders/{id}/close"),
+    // 조회 없는 결제사의 운영자 손 마감 (817b56a1) · 남은 REFUND_MISMATCH 풀기 (a4f1d9b8)
+    Mapped(HttpMethod.POST, "$ADMIN/orders/{id}/resolve-paid"),
+    Mapped(HttpMethod.POST, "$ADMIN/orders/{id}/resolve-unpaid"),
+    Mapped(HttpMethod.POST, "$ADMIN/orders/{id}/clear-refund-review"),
+    Mapped(HttpMethod.POST, "$ADMIN/orders/{id}/record-refund"),
+    Mapped(HttpMethod.POST, "$ADMIN/refunds/{id}/resolve"),
     Mapped(HttpMethod.GET, "$ADMIN/webhook-events"),
     Mapped(HttpMethod.POST, "$ADMIN/webhook-events/{id}/retry"),
 )

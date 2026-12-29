@@ -63,6 +63,7 @@ class WriteGateCensusTest {
             "POST /api/v1/account/discard",
             "POST /api/v1/account/delete",
             "POST /api/v1/account/delete/confirmation",
+            "POST /api/v1/account/delete/reauth",   // 소셜 재인증으로 받는 1회용 삭제 표 (CHANGELOG 2026-12-28 「계정 탈퇴」, docs/accounts.md 허용 목록)
             // 아이디 정하기와 실시간 확인 (GatePathRule.LOGIN_ID_PATHS)
             "POST /api/v1/account/login-id",
             "POST /api/v1/account/login-id/availability",

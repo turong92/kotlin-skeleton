@@ -25,7 +25,7 @@ class CheerAccessIntegrationTest : CheerIntegrationBase() {
         gateway.authenticate("pay_other", orderId, dev.sumin.skeleton.payment.PaymentAmount(3000, "KRW"))
         post("$PAYMENTS/orders/$orderId/confirm", stranger, """{"providerPaymentId":"pay_other","amount":3000}""").andExpect { status { isNotFound() } }
         assertEquals(0, gateway.confirmCalls.size, "the provider is not called for someone else's order")
-        val paid = buy(user)
+        val paid = buy(user, "cheer-5000", 5000)   // 다른 품목 - 같은 품목의 열린 주문(위 orderId, PENDING)이 있으면 새 주문이 아니라 그 주문의 200 replay 다(open-order-guard)
         post("$PAYMENTS/orders/$paid/refund-requests", stranger, """{"reasonCode":"CUSTOMER_REQUEST"}""", UUID.randomUUID().toString()).andExpect { status { isNotFound() } }
         val list = get("$PAYMENTS/orders", stranger).andExpect { status { isOk() } }.andReturn().response.contentAsString
         assertEquals("[]", JsonPath.read<Any>(list, "$.values").toString())
