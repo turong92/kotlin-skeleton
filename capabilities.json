@@ -2492,6 +2492,73 @@
       }
     },
     {
+      "id": "follow",
+      "kind": "module",
+      "module": "follow",
+      "path": "modules/follow",
+      "status": "experimental",
+      "summary": "대상 팔로우 — 로그인한 사람이 (kind, id) 대상을 팔로우 · 취소하고 대상마다 알림을 켜고 끈다. 내 목록(커서), 여러 대상의 상태 · 수를 질의 한 번에, 알림 받을 계정을 묶음으로(서버 안에서만). 기본 꺼짐.",
+      "starter": false,
+      "newProjectFlag": "--modules follow,follow-jdbc",
+      "autoIncludes": [],
+      "needs": {
+        "requires": ["follow-jdbc"],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.follow"],
+        "snippet": "docs/config/modules/follow.yml"
+      },
+      "basePaths": ["/api/v1/follows"],
+      "secrets": [],
+      "docs": ["docs/modules/follow.md"],
+      "frontend": {
+        "capabilities": ["follow"],
+        "newProjectFlag": "--packages follow",
+        "packages": ["@skeleton/follow"]
+      },
+      "notFor": [
+        "follow 는 저장소를 모른다 — follow-jdbc 를 같이 고른다",
+        "무엇을 팔로우할 수 있는지는 앱이 FollowTargetSource 빈으로 답한다",
+        "알림을 보내지 않는다 — 앱이 alertAudience 로 받을 사람을 얻어 notification 으로 보낸다"
+      ],
+      "keywords": {
+        "ko": ["팔로우", "구독", "새 글 알림", "알림 받기"],
+        "en": ["follow", "subscribe", "follower", "new post alert"]
+      }
+    },
+    {
+      "id": "follow-jdbc",
+      "kind": "module",
+      "module": "follow-jdbc",
+      "path": "modules/follow-jdbc",
+      "status": "experimental",
+      "summary": "팔로우를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나(follows), 동시에 눌러도 한 줄.",
+      "starter": false,
+      "newProjectFlag": "--modules follow-jdbc",
+      "autoIncludes": ["follow"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": null,
+      "basePaths": [],
+      "secrets": [],
+      "docs": ["docs/modules/follow-jdbc.md"],
+      "frontend": {
+        "capabilities": ["follow"],
+        "newProjectFlag": "--packages follow",
+        "packages": ["@skeleton/follow"]
+      },
+      "notFor": ["DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다"],
+      "keywords": {
+        "ko": ["팔로우 저장"],
+        "en": ["follow storage"]
+      }
+    },
+    {
       "id": "idempotency",
       "kind": "module",
       "module": "idempotency",
@@ -5172,6 +5239,73 @@
       }
     },
     {
+      "id": "tagging",
+      "kind": "module",
+      "module": "tagging",
+      "path": "modules/tagging",
+      "status": "experimental",
+      "summary": "정해 둔 목록의 태그 — 설정의 종류 · 묶음 · 태그 안에서만 골라 (kind, id) 대상에 단다(통째 교체, 상한). 여러 대상을 질의 한 번에 읽고, 태그로 대상을 찾고 센다. 목록 경로 GET /api/v1/tags/{kind}. 기본 꺼짐.",
+      "starter": false,
+      "newProjectFlag": "--modules tagging,tagging-jdbc",
+      "autoIncludes": [],
+      "needs": {
+        "requires": ["tagging-jdbc"],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": {
+        "prefixes": ["skeleton.tagging"],
+        "snippet": "docs/config/modules/tagging.yml"
+      },
+      "basePaths": ["/api/v1/tags"],
+      "secrets": [],
+      "docs": ["docs/modules/tagging.md"],
+      "frontend": {
+        "capabilities": ["tagging"],
+        "newProjectFlag": "--packages tagging",
+        "packages": ["@skeleton/tagging"]
+      },
+      "notFor": [
+        "tagging 은 저장소를 모른다 — tagging-jdbc 를 같이 고른다",
+        "사용자가 새 태그를 짓는 자유 태그 — 목록은 설정이 정한다",
+        "태그를 다는 경로 · 공개 여부 거르기는 앱이 만든다"
+      ],
+      "keywords": {
+        "ko": ["태그", "분류", "주제 고르기", "태그 목록"],
+        "en": ["tag", "tagging", "category", "topic", "facet"]
+      }
+    },
+    {
+      "id": "tagging-jdbc",
+      "kind": "module",
+      "module": "tagging-jdbc",
+      "path": "modules/tagging-jdbc",
+      "status": "experimental",
+      "summary": "대상에 단 태그를 DB 에 둔다 (PostgreSQL · MySQL) — 표 둘(content_tags · content_tag_targets), 같은 대상을 동시에 바꿔도 섞이지 않는다.",
+      "starter": false,
+      "newProjectFlag": "--modules tagging-jdbc",
+      "autoIncludes": ["tagging"],
+      "needs": {
+        "requires": [],
+        "oneOf": [],
+        "optional": []
+      },
+      "config": null,
+      "basePaths": [],
+      "secrets": [],
+      "docs": ["docs/modules/tagging-jdbc.md"],
+      "frontend": {
+        "capabilities": ["tagging"],
+        "newProjectFlag": "--packages tagging",
+        "packages": ["@skeleton/tagging"]
+      },
+      "notFor": ["DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다"],
+      "keywords": {
+        "ko": ["태그 저장"],
+        "en": ["tag storage"]
+      }
+    },
+    {
       "id": "time",
       "kind": "module",
       "module": "time",
@@ -5830,6 +5964,10 @@
         "storage-s3",
         "user-block",
         "user-block-jdbc",
+        "tagging",
+        "tagging-jdbc",
+        "follow",
+        "follow-jdbc",
         "video",
         "video-cloudrun",
         "video-jdbc",

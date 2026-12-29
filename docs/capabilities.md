@@ -135,6 +135,8 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `db-mysql` | MySQL 방언 — 드라이버 · Flyway MySQL 지원 · SqlDialect · Data JDBC 시간 변환, 세션을 UTC 로 고정한다. | `--db mysql` | MySQL, 마이SQL, DB 변경, MySQL 로 바꾸기 / mysql, mariadb, use mysql, switch database | — |
 | `db-postgresql` | PostgreSQL 방언(기본) — 드라이버 · Flyway PostgreSQL 지원 · SqlDialect · Data JDBC 시간 변환. | 스타터(apps/api)에 기본 포함 | PostgreSQL, 포스트그레스, DB 방언, 데이터베이스 / postgresql, postgres, database dialect, database | — |
 | `event-kafka` | 이벤트를 Kafka 로 발행하는 KafkaEventPublisher 와 키 · 메시지 · 직렬화 전략(켜기 전에는 로그만 남긴다). | `--modules event-kafka` | 카프카, 이벤트 발행, 메시지 큐, 이벤트 스트림 / kafka, event publishing, message broker, event stream | — |
+| `follow` | 대상 팔로우 — 로그인한 사람이 (kind, id) 대상을 팔로우 · 취소하고 대상마다 알림을 켜고 끈다. 내 목록(커서), 여러 대상의 상태 · 수를 질의 한 번에, 알림 받을 계정을 묶음으로(서버 안에서만). 기본 꺼짐. | `--modules follow,follow-jdbc` | 팔로우, 구독, 새 글 알림, 알림 받기 / follow, subscribe, follower, new post alert | `@skeleton/follow` |
+| `follow-jdbc` | 팔로우를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나(follows), 동시에 눌러도 한 줄. | `--modules follow-jdbc` | 팔로우 저장 / follow storage | `@skeleton/follow` |
 | `idempotency` | Idempotency-Key 헤더로 명령 요청(결제 · 생성)의 중복 실행을 막고 첫 응답을 재생한다. | 스타터(apps/api)에 기본 포함 | 멱등, 중복 요청 방지, 두 번 눌러도 한 번, 멱등 키, 중복 결제 방지 / idempotency, idempotency key, duplicate request, replay response | — |
 | `idempotency-jdbc` | 멱등 키를 DB 에 둔다 (PostgreSQL · MySQL) — 여러 인스턴스 · 재시작에도 같은 Idempotency-Key 는 한 번만 실행되고 첫 응답을 재생한다. stage · prod 에서 인메모리 저장소면 기동 실패하는 가드를 푼다. | `--modules idempotency-jdbc` | 멱등 키 저장소, 멱등 DB, 여러 인스턴스 멱등 / idempotency storage, idempotency key table, multi-instance idempotency | — |
 | `inquiry` | 문의 · 의견 받기 — 로그인 없이도 보내는 한 줄 폼(질문 · 기능 제안 · 오류 신고 · 기타). 값 검사 → 한도(IP · 계정별) → 사람 확인 → 저장 → 접수 경보, 로그인한 호출은 계정이 붙고 사람 확인을 건너뛴다. captcha-turnstile · alert 가 있으면 자동으로 잇고, 운영자 목록 · 처리 표시는 켜서 쓴다(권한 inquiry.read · inquiry.handle). | `--modules inquiry` | 문의, 문의하기, 의견 보내기, 피드백, 기능 제안, 오류 신고, 고객 문의, 연락하기 / inquiry, contact form, feedback, feature request, bug report, support request | `@skeleton/inquiry` |
@@ -207,6 +209,8 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 | `storage-image-jdbc` | 이미지 상태 저장소 — PostgreSQL · MySQL 로 storage-image 의 상태 포트를 구현한다(이미지 원본 하나당 한 줄). | `--modules storage-image-jdbc` | 이미지 상태 저장소, 썸네일 상태 DB / image status storage, thumbnail status database | `@skeleton/storage` |
 | `storage-image-pdfbox` | PDF 첫 쪽 썸네일 — storage-image 의 변환 작업에서 PDFBox 로 1쪽을 그린다(쪽 수 · 크기 · 렌더 시간 상한, 기본 꺼짐). | `--modules storage-image-pdfbox` | PDF 썸네일, PDF 미리보기 / pdf thumbnail, pdf preview | — |
 | `storage-s3` | S3 호환 저장소(AWS S3 · Cloudflare R2 · MinIO) — presign PUT/GET · 멀티파트 · 복사 · 일괄 삭제, 공개 URL RAW \| OPAQUE. | `--modules storage-s3` | S3, R2, 클라우드 스토리지, 파일 저장소, 이미지 저장 / s3, r2, cloudflare r2, minio, object storage | `@skeleton/storage` |
+| `tagging` | 정해 둔 목록의 태그 — 설정의 종류 · 묶음 · 태그 안에서만 골라 (kind, id) 대상에 단다(통째 교체, 상한). 여러 대상을 질의 한 번에 읽고, 태그로 대상을 찾고 센다. 목록 경로 GET /api/v1/tags/{kind}. 기본 꺼짐. | `--modules tagging,tagging-jdbc` | 태그, 분류, 주제 고르기, 태그 목록 / tag, tagging, category, topic, facet | `@skeleton/tagging` |
+| `tagging-jdbc` | 대상에 단 태그를 DB 에 둔다 (PostgreSQL · MySQL) — 표 둘(content_tags · content_tag_targets), 같은 대상을 동시에 바꿔도 섞이지 않는다. | `--modules tagging-jdbc` | 태그 저장 / tag storage | `@skeleton/tagging` |
 | `time` | 글로벌 시간 — 요청마다 뷰어 시간대 · 로케일 · ZonedMoment(미래 현지 시각) · 사람이 읽는 이중 포맷 · 국가 → 시간대. | 스타터(apps/api)에 기본 포함 | 시간대, 타임존, 날짜 표시, 현지 시간, 예약 시각, 글로벌 / timezone, time zone, locale, zoned moment, date format, global time | `@skeleton/time` |
 | `user-block` | 사용자 차단 — 글 · 댓글을 가리켜 그 작성자를 차단 · 해제하고 내 목록을 본다(/api/v1/blocks). 공개 작성자 id 단위이고 계정 id 는 응답에 나가지 않는다. 차단한 작성자 전부를 주는 읽기 포트 BlockedAuthors, 탈퇴 때 양쪽 줄 삭제. 기본 꺼짐. | `--modules user-block,user-block-jdbc` | 차단, 사용자 차단, 작성자 차단 / block user, user block, mute author | — |
 | `user-block-jdbc` | 사용자 차단을 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나(user_blocks), 같은 차단이 동시에 와도 한 줄. | `--modules user-block-jdbc` | 차단 저장 / user block storage | — |
@@ -1214,6 +1218,34 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - 소비(consumer)는 없다 — 발행만
   - 작은 프로젝트의 재시도 큐는 job-queue-jdbc 가 더 가볍다(브로커 불필요)
 - 키워드: 카프카, 이벤트 발행, 메시지 큐, 이벤트 스트림 / kafka, event publishing, message broker, event stream
+
+### `follow` — 대상 팔로우 — 로그인한 사람이 (kind, id) 대상을 팔로우 · 취소하고 대상마다 알림을 켜고 끈다. 내 목록(커서), 여러 대상의 상태 · 수를 질의 한 번에, 알림 받을 계정을 묶음으로(서버 안에서만). 기본 꺼짐.
+
+- 종류 · 상태: module · experimental — 위치 `modules/follow`
+- 켜는 법: `--modules follow,follow-jdbc`
+- 의존 한 줄: `implementation(project(":modules:follow"))`
+- 함께 골라야 한다: `follow-jdbc`
+- 설정 접두사 `skeleton.follow` — 키와 기본값 `docs/config/modules/follow.yml`
+- HTTP 경로: `/api/v1/follows`
+- 문서: `docs/modules/follow.md`
+- 짝 프런트(react-skeleton): 항목 `follow` · 패키지 `@skeleton/follow` · 조각 `--packages follow`
+- 쓰지 않는 경우:
+  - follow 는 저장소를 모른다 — follow-jdbc 를 같이 고른다
+  - 무엇을 팔로우할 수 있는지는 앱이 FollowTargetSource 빈으로 답한다
+  - 알림을 보내지 않는다 — 앱이 alertAudience 로 받을 사람을 얻어 notification 으로 보낸다
+- 키워드: 팔로우, 구독, 새 글 알림, 알림 받기 / follow, subscribe, follower, new post alert
+
+### `follow-jdbc` — 팔로우를 DB 에 둔다 (PostgreSQL · MySQL) — 표 하나(follows), 동시에 눌러도 한 줄.
+
+- 종류 · 상태: module · experimental — 위치 `modules/follow-jdbc`
+- 켜는 법: `--modules follow-jdbc`
+- 의존 한 줄: `implementation(project(":modules:follow-jdbc"))`
+- 자동으로 따라온다: `follow`
+- 문서: `docs/modules/follow-jdbc.md`
+- 짝 프런트(react-skeleton): 항목 `follow` · 패키지 `@skeleton/follow` · 조각 `--packages follow`
+- 쓰지 않는 경우:
+  - DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다
+- 키워드: 팔로우 저장 / follow storage
 
 ### `idempotency` — Idempotency-Key 헤더로 명령 요청(결제 · 생성)의 중복 실행을 막고 첫 응답을 재생한다.
 
@@ -2263,6 +2295,34 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
   - 버킷이 없으면 클라이언트만 있고 저장소 빈은 없다
 - 키워드: S3, R2, 클라우드 스토리지, 파일 저장소, 이미지 저장 / s3, r2, cloudflare r2, minio, object storage
 
+### `tagging` — 정해 둔 목록의 태그 — 설정의 종류 · 묶음 · 태그 안에서만 골라 (kind, id) 대상에 단다(통째 교체, 상한). 여러 대상을 질의 한 번에 읽고, 태그로 대상을 찾고 센다. 목록 경로 GET /api/v1/tags/{kind}. 기본 꺼짐.
+
+- 종류 · 상태: module · experimental — 위치 `modules/tagging`
+- 켜는 법: `--modules tagging,tagging-jdbc`
+- 의존 한 줄: `implementation(project(":modules:tagging"))`
+- 함께 골라야 한다: `tagging-jdbc`
+- 설정 접두사 `skeleton.tagging` — 키와 기본값 `docs/config/modules/tagging.yml`
+- HTTP 경로: `/api/v1/tags`
+- 문서: `docs/modules/tagging.md`
+- 짝 프런트(react-skeleton): 항목 `tagging` · 패키지 `@skeleton/tagging` · 조각 `--packages tagging`
+- 쓰지 않는 경우:
+  - tagging 은 저장소를 모른다 — tagging-jdbc 를 같이 고른다
+  - 사용자가 새 태그를 짓는 자유 태그 — 목록은 설정이 정한다
+  - 태그를 다는 경로 · 공개 여부 거르기는 앱이 만든다
+- 키워드: 태그, 분류, 주제 고르기, 태그 목록 / tag, tagging, category, topic, facet
+
+### `tagging-jdbc` — 대상에 단 태그를 DB 에 둔다 (PostgreSQL · MySQL) — 표 둘(content_tags · content_tag_targets), 같은 대상을 동시에 바꿔도 섞이지 않는다.
+
+- 종류 · 상태: module · experimental — 위치 `modules/tagging-jdbc`
+- 켜는 법: `--modules tagging-jdbc`
+- 의존 한 줄: `implementation(project(":modules:tagging-jdbc"))`
+- 자동으로 따라온다: `tagging`
+- 문서: `docs/modules/tagging-jdbc.md`
+- 짝 프런트(react-skeleton): 항목 `tagging` · 패키지 `@skeleton/tagging` · 조각 `--packages tagging`
+- 쓰지 않는 경우:
+  - DataSource · db-* 모듈과 이 모듈의 마이그레이션이 적용된 스키마가 필요하다
+- 키워드: 태그 저장 / tag storage
+
 ### `time` — 글로벌 시간 — 요청마다 뷰어 시간대 · 로케일 · ZonedMoment(미래 현지 시각) · 사람이 읽는 이중 포맷 · 국가 → 시간대.
 
 - 종류 · 상태: module · stable — 위치 `modules/time`
@@ -2451,7 +2511,7 @@ Kotlin + Spring Boot 백엔드 스켈레톤 — 새 프로젝트가 필요한 �
 
 - 종류 · 상태: app · stable — 위치 `apps/workbench`
 - 켜는 법: `--with-workbench`
-- 자동으로 따라온다: `admin-access-cloudflare`, `admin-service-caller`, `admin-service-relay`, `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `ai`, `ai-anthropic`, `ai-gemini`, `ai-usage-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `screening`, `screening-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `inquiry-read`, `job-queue-wake-cloudtasks`, `json`, `moderation`, `moderation-jdbc`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-danal`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-portone`, `payment-portone-v1`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `user-block`, `user-block-jdbc`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
+- 자동으로 따라온다: `admin-access-cloudflare`, `admin-service-caller`, `admin-service-relay`, `ads-admob`, `ads-web-rewarded`, `ads-web-rewarded-jdbc`, `ai`, `ai-anthropic`, `ai-gemini`, `ai-usage-jdbc`, `alert-jdbc`, `api-key`, `api-key-jdbc`, `app-control`, `app-control-jdbc`, `screening`, `screening-jdbc`, `async`, `async-notification`, `audit-jdbc`, `auth-magic-link`, `auth-mfa`, `auth-mfa-jdbc`, `auth-social-apple`, `auth-social-google`, `auth-social-kakao`, `auth-social-naver`, `auth-social-oidc`, `auth-social-x`, `auth-web-handoff`, `author-profile`, `author-profile-jdbc`, `authz`, `authz-jdbc`, `badge`, `badge-jdbc`, `board`, `board-jdbc`, `booking`, `booking-jdbc`, `campaign`, `campaign-jdbc`, `catalog`, `catalog-jdbc`, `config-aws-ssm`, `coupon`, `coupon-jdbc`, `crypto`, `dashboard`, `dashboard-cloudflare`, `dashboard-ga`, `dashboard-jdbc`, `db-mysql`, `event-kafka`, `idempotency-jdbc`, `inquiry`, `inquiry-jdbc`, `inquiry-read`, `job-queue-wake-cloudtasks`, `json`, `moderation`, `moderation-jdbc`, `notification`, `notification-broadcast`, `notification-broadcast-jdbc`, `notification-fcm`, `notification-jdbc`, `notification-legal`, `notification-push`, `notification-push-jdbc`, `notification-push-legal`, `notification-scheduled`, `notification-scheduled-jdbc`, `notification-slack`, `notification-sse`, `notification-webpush`, `notification-websocket`, `payment`, `payment-appstore`, `payment-danal`, `payment-googleplay`, `payment-iap`, `payment-jdbc`, `payment-kakaopay`, `payment-naverpay`, `payment-paddle`, `payment-portone`, `payment-portone-v1`, `payment-stripe`, `payment-toss`, `persistence-jooq`, `persistence-jpa`, `point`, `point-jdbc`, `redis-cache`, `redis-core`, `redis-lock`, `redis-rate-limit`, `request-routing`, `request-routing-jdbc`, `review`, `review-jdbc`, `reward`, `reward-jdbc`, `scheduler`, `search`, `search-jdbc`, `storage`, `storage-image`, `storage-image-ffmpeg`, `storage-image-imageio`, `storage-image-imgproxy`, `storage-image-jdbc`, `storage-image-pdfbox`, `storage-s3`, `user-block`, `user-block-jdbc`, `tagging`, `tagging-jdbc`, `follow`, `follow-jdbc`, `video`, `video-cloudrun`, `video-jdbc`, `waiting-room`, `waiting-room-jdbc`, `workspace`, `workspace-jdbc`
 - HTTP 경로: `/api/v1`, `/api/v1/examples`, `/api/v1/skeleton`, `/api/v1/skeleton/enums`, `/api/v1/skeleton/json`, `/api/v1/skeleton/payments`, `/api/v1/skeleton/polymorphic/contents`
 - 문서: `docs/minimal-composition.md`, `docs/modules/README.md`
 - 짝 프런트(react-skeleton): 항목 `app-workbench` · 조각 `--with-workbench`

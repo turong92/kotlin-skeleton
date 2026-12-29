@@ -1,0 +1,10 @@
+spring:
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/{vendor}
+skeleton:
+  follow:
+    enabled: true
+    max-per-account: 50
+    rate-limit:
+      capacity: 100

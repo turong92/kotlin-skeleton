@@ -1,0 +1,15 @@
+# tagging — 정해 둔 목록의 태그. 기본 꺼짐. 접두사는 skeleton.tagging. 저장은 tagging-jdbc.
+skeleton:
+  tagging:
+    enabled: false                 # true 면 ContentTags 와 목록 경로가 선다 (켰는데 tagging-jdbc 나 kinds 가 없으면 기동 실패)
+    http:
+      public-endpoint: false       # true 면 GET /api/v1/tags/{kind} 를 로그인 없이 연다. 보안 모듈이 없는 앱에서는 이 값과 상관없이 열려 있다
+    # kinds:                       # 필수, 기본값 없음. 적은 순서가 보이는 순서
+    #   article:                   # 대상의 종류 [a-z0-9._-]{1,64}. 점이 들면 "[travel.guide]" 로 적는다
+    #     max-per-target: 3        # 필수. 한 대상에 달 수 있는 수
+    #     groups:
+    #       - code: topic          # [a-z0-9_]{1,40}. 저장되는 값이라 태그 코드는 바꾸지 않는다. on · off · yes · no 나 숫자 꼴은 따옴표로 감싼다(yml 이 다른 값으로 읽는다)
+    #         label: 주제          # 1~40자
+    #         tags:
+    #           - code: travel
+    #             label: 여행

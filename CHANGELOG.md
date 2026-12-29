@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - jdbc 모듈 저장소가 select * 대신 칸을 적는다 — PgBouncer 트랜잭션 풀링 뒤에서 칸을 더하는 마이그레이션이 남은 준비 문장 때문에 0A000(cached plan must not change result type) 간헐 500 을 냈다. NoSelectStarRulesTest 가 모든 모듈 main 을 막는다(허용 목록 없음).
 - payment: `PaymentService` 를 폐기 예정(`@Deprecated`)으로 — 락 · 중복 막기 없이 결제사를 바로 불러 같은 요청이 두 번 오면 두 번 결제 · 환불된다. 장부 없는 조립 호환으로 빈은 그대로 등록되고, 장부(`PaymentOrders`)가 있는 조립에서 부르면 첫 호출에 WARN 한 줄(동작은 그대로). 결제 · 환불은 장부의 `PaymentOrders` · `PaymentRefunds` 로. 다음 큰 판에서 지운다. 공개된 `PaymentProviderRouter.resolve` 나 결제사 빈을 직접 부르는 것도 같은 우회다.
 
+### follow — 대상 팔로우와 알림 켜고 끄기 (2026-12-29)
+
+- 새 모듈 `follow` · `follow-jdbc`(`skeleton.follow`, 기본 꺼짐): 로그인한 사람이 `(kind, id)` 대상을 팔로우 · 취소하고 대상마다 알림을 켜고 끈다(`/api/v1/follows/{kind}/{id}` · `…/alert` · 목록 `/api/v1/follows/{kind}`). 앱은 `FollowTargetSource` 빈으로 종류와 볼 수 있는 대상을 답하고, `Follows` 로 여러 대상의 상태 · 수를 질의 한 번에 읽고 `alertAudience` 로 알림 받을 계정을 묶음으로 얻는다(서버 안에서만). `max-per-account` 는 기본값이 없어 빠지면 기동에 실패한다. 탈퇴하면 그 계정의 줄을 지운다. 새 마이그레이션 `follows`(두 방언). 알림 보내기와 대상을 지울 때 `removeTarget` 부르기는 앱의 일이다.
+
+### tagging — 정해 둔 목록의 태그 (2026-12-29)
+
+- 새 모듈 `tagging` · `tagging-jdbc`(`skeleton.tagging`, 기본 꺼짐): 설정이 정한 종류 · 묶음 · 태그 안에서만 골라 `(kind, id)` 대상에 단다. `ContentTags` 의 `replace`(통째 교체, 모르는 코드 · 상한 초과는 400 `errors[].field=tags`) · `of`(여럿도 질의 한 번) · `targets`(id 커서) · `counts` · `remove`, 목록 경로 `GET /api/v1/tags/{kind}`(`http.public-endpoint` 로 공개). 목록과 `max-per-target` 은 기본값이 없고 틀린 자리를 말하며 기동에 실패한다. 새 마이그레이션 `content_tags` · `content_tag_targets`(두 방언). 태그를 다는 경로와 공개 여부는 앱의 일이다.
+
 ### payment — 운영자 응답에 손 마감 칸 (2026-12-28)
 
 - `AdminOrder.manualResolution`(늘 온다): 손 마감의 문이 열린 주문 — 조회 없는 결제사이거나 창 마감 결제사의 표시된 `PENDING`(`stuckCapture`). `PaymentManualResolutions` 가 받아 주는 판정을 그대로 쓴다(판정 함수 하나를 응답과 경로가 같이 부른다). `AdminRefund.manualResolvableAt`(늘 온다): `PENDING` 줄을 손으로 닫을 수 있는 가장 이른 때(보낸 때 + `refund.settle-delay`), 조회되는 결제사 · 닫힌 줄은 `null`. 화면이 기본 결제사(모두 조회됨)에서 늘 `409` 로 끝나는 단추를 보이지 않게.

@@ -111,6 +111,8 @@ fails when this table and the prefixes found in module code differ.
 | `app-control` | `skeleton.app-control` |
 | `moderation` | `skeleton.moderation` |
 | `user-block` | `skeleton.user-block` |
+| `tagging` | `skeleton.tagging` |
+| `follow` | `skeleton.follow` |
 | `screening` | `skeleton.screening` |
 | `inquiry` | `skeleton.inquiry` |
 | `audit-jdbc` | `skeleton.audit` |
@@ -281,6 +283,10 @@ test proving a context with only that module (and its declared dependencies) boo
 | `moderation-jdbc` | wired only when moderation is on | a `DataSource` + one `db-*` module + `job-queue-jdbc` enabled (+ its migration `moderation_targets` · `moderation_reports`, as above) | — |
 | `user-block` | off until `skeleton.user-block.enabled=true` | a `UserBlockStore` bean — `user-block-jdbc` provides it; startup fails naming what is missing | a `UserContentSource` bean per content kind |
 | `user-block-jdbc` | wired only when user-block is on | a `DataSource` + one `db-*` module (+ its migration `user_blocks`, as above) | — |
+| `tagging` | off until `skeleton.tagging.enabled=true` | `skeleton.tagging.kinds` (no default) + a `TagStore` bean — `tagging-jdbc` provides it; startup fails naming what is missing | `skeleton.tagging.http.public-endpoint=true` to open the list route |
+| `tagging-jdbc` | wired only when tagging is on | a `DataSource` + one `db-*` module (+ its migration `content_tags` · `content_tag_targets`, as above) | — |
+| `follow` | off until `skeleton.follow.enabled=true` | `skeleton.follow.max-per-account` (no default) + at least one `FollowTargetSource` bean + a `FollowStore` bean — `follow-jdbc` provides it; startup fails naming what is missing | — |
+| `follow-jdbc` | wired only when follow is on | a `DataSource` + one `db-*` module (+ its migration `follows`, as above) | — |
 | `screening` | off until `skeleton.screening.enabled=true` | a `ScreeningStore` bean — `screening-jdbc` provides it; startup fails naming what is missing | an `OperatorAccess` for the operator routes (`admin.enabled`) |
 | `screening-jdbc` | wired only when screening is on | a `DataSource` + one `db-*` module (+ its migration `screening_terms` · `screening_stats` · `screening_rejections`, as above) | — |
 | `notification-scheduled` | off until `skeleton.notification.scheduled.enabled=true` + `type` | the `ScheduledPushStore` bean — `notification-scheduled-jdbc` provides it, startup fails naming the module | `notification-push` (+ `push.types`) to reach devices, `notification-legal` for advertising pushes |

@@ -1,0 +1,30 @@
+spring:
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/{vendor}
+skeleton:
+  tagging:
+    enabled: true
+    kinds:
+      article:
+        max-per-target: 3
+        groups:
+          - code: topic
+            label: Topic
+            tags:
+              - { code: travel, label: Travel }
+              - { code: food, label: Food }
+              - { code: music, label: Music }
+          - code: mood
+            label: Mood
+            tags:
+              - { code: calm, label: Calm }
+              - { code: bright, label: Bright }
+              - { code: slow, label: Slow }
+      guide:
+        max-per-target: 1
+        groups:
+          - code: topic
+            label: Topic
+            tags:
+              - { code: travel, label: Travel }

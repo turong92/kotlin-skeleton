@@ -113,6 +113,10 @@
 | `moderation-jdbc` | 신고 · 대상 상태를 DB 에 두기 (대상 행 잠금, 열린 신고 부분 인덱스) | [moderation-jdbc](moderation-jdbc.md) |
 | `user-block` | 사용자 차단 — 글 · 댓글을 가리켜 그 작성자를 차단 · 해제 · 내 목록, 여러 작성자 가운데 차단한 사람 묻기 (계정 id 를 내보내지 않는다) | [user-block](user-block.md) |
 | `user-block-jdbc` | 차단을 DB 에 두기 | [user-block-jdbc](user-block-jdbc.md) |
+| `tagging` | 정해 둔 목록의 태그 — 설정의 종류 · 묶음 · 태그에서 골라 대상에 달기(통째 교체 · 상한), 여러 대상 한 번에 읽기, 태그로 대상 찾기 · 세기, 목록 경로 | [tagging](tagging.md) |
+| `tagging-jdbc` | 대상에 단 태그를 DB 에 두기 (대상마다 잠금 줄) | [tagging-jdbc](tagging-jdbc.md) |
+| `follow` | 대상 팔로우 — 팔로우 · 취소 · 대상마다 알림 켜고 끄기 · 내 목록(커서) · 수 · 알림 받을 사람. 대상은 앱의 `FollowTargetSource` 가 답한다 | [follow](follow.md) |
+| `follow-jdbc` | 팔로우를 DB 에 두기 | [follow-jdbc](follow-jdbc.md) |
 | `screening` | 글 올리기 전 사전 검사 — 정규화 · 메모리 사전 · reload · 일별 횟수 · 거절 기록, 운영자 경로로 사전 고치기 | [screening](screening.md) |
 | `screening-jdbc` | 사전 · 횟수 · 거절 기록을 DB 에 두기 (키셋 커서 인덱스) | [screening-jdbc](screening-jdbc.md) |
 | `inquiry` | 문의 · 의견 받기 (질문 · 기능 제안 · 오류 신고 — 공개 POST · 접수 경보 · 운영자 목록 · 처리 표시) | [inquiry](inquiry.md) |

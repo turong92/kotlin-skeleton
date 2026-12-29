@@ -1,0 +1,8 @@
+# follow — 대상 팔로우와 알림 켜고 끄기. 기본 꺼짐. 접두사는 skeleton.follow. 저장은 follow-jdbc.
+skeleton:
+  follow:
+    enabled: false                 # true 면 Follows 와 경로가 선다 (켰는데 follow-jdbc · max-per-account · FollowTargetSource 빈이 없으면 기동 실패)
+    # max-per-account: 1000        # 필수, 기본값 없음. 한 계정이 팔로우할 수 있는 수(모든 종류를 합쳐)
+    rate-limit:                    # 한 계정의 팔로우 요청 한도 (거절된 시도도 센다). RateLimitStore 빈이 없으면 서버마다 따로 센다
+      capacity: 60
+      window: 1h

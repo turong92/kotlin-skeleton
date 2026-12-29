@@ -25,6 +25,8 @@ dependencies {
     implementation(project(":modules:app-control-jdbc"))   // + app-control (api) - 기능 스위치 · 점검 · 최소 버전. 꺼짐이 기본이라 클래스패스에만 둔다(설정 스니펫 시험)
     implementation(project(":modules:moderation-jdbc"))   // + moderation (api) - 신고 · 자동 숨김. 꺼짐이 기본이라 클래스패스에만 둔다(설정 스니펫 시험)
     implementation(project(":modules:user-block-jdbc"))   // + user-block (api) - 사용자 차단. 꺼짐이 기본이라 클래스패스에만 둔다(설정 스니펫 시험)
+    implementation(project(":modules:tagging-jdbc"))   // + tagging (api) - 정해 둔 목록의 태그. 꺼짐이 기본이라 클래스패스에만 둔다(설정 스니펫 시험)
+    implementation(project(":modules:follow-jdbc"))   // + follow (api) - 대상 팔로우와 알림 켜기. 꺼짐이 기본이라 클래스패스에만 둔다(설정 스니펫 시험)
     implementation(project(":modules:notification-broadcast-jdbc"))   // + notification-broadcast (api) - 공지 발송. 꺼짐이 기본이라 클래스패스에만 둔다(설정 스니펫 시험). 견본 조립은 apps/sample
     implementation(project(":modules:notification-scheduled-jdbc"))   // + notification-scheduled (api) - 사람마다 예약 푸시. 꺼짐이 기본이라 클래스패스에만 둔다(설정 스니펫 시험)
     implementation(project(":modules:notification-webpush"))   // 웹 푸시(VAPID) 전달 수단 - 꺼짐이 기본이라 클래스패스에만 둔다(설정 스니펫 시험). 견본 조립은 apps/sample
